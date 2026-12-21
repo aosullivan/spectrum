@@ -3,8 +3,8 @@
 // without forking the drawing code. The defaults are the day key over Relief
 // with the peopled skyline ring (adopted 2026-08-15, last of four rounds that
 // day: Dusk, Relief, the graveyard-concept night key, then the sun coming up
-// over it); every earlier look survives as a preset for A/B, the moonlit
-// night among them.
+// over it) and cast shadows under either light (adopted 2026-12-21); every
+// earlier look survives as a preset for A/B, the moonlit night among them.
 //
 // Two dials from the first prototype round — undergrowth cover and the
 // banded distance fade — retired in the merge with main's dither-shading
@@ -73,6 +73,30 @@ export interface Look {
   shades: boolean;
   key: KeyMode;
   skyline: SkylineMode;
+  /**
+   * Cast shadows: every tree, stone, wall and creature lays its own
+   * silhouette on the ground away from the light, as the ground's own ramp
+   * stepped down. See shadow.ts.
+   */
+  shadows: boolean;
+  /**
+   * Masonry that reads under either light. The stone ladder was authored for
+   * moonlight — it floors at black, and a wall turned from the light is
+   * charcoal — and black is not a surface the sun can produce: with this on,
+   * a day wall keeps an ambient floor, its mortar is shadowed stone rather
+   * than ink, thatch is darker than the wall under it, and a timbered house
+   * is pale daub in a dark frame instead of the reverse. At either hour it
+   * also stops a wall that runs past the eye from losing its courses.
+   */
+  masonry: boolean;
+  /** Fair-weather cloud drifting over the day sky. */
+  clouds: boolean;
+  /**
+   * Slope light graded rather than switched: a hillside eases into its
+   * shadow through a dithered half-step instead of crossing a threshold, so
+   * the relief stops drawing hard-edged bands along every fold.
+   */
+  softSlope: boolean;
 }
 
 /** The look as first shipped: void-black moor and the 8x8 clash. */
@@ -85,6 +109,10 @@ const CLASSIC: Look = {
   shades: false,
   key: "off",
   skyline: "off",
+  shadows: false,
+  masonry: false,
+  clouds: false,
+  softSlope: false,
 };
 
 /** Earth-floored ground, horizon glow, 8x1 weave. */
@@ -97,6 +125,10 @@ const DUSK: Look = {
   shades: false,
   key: "off",
   skyline: "off",
+  shadows: false,
+  masonry: false,
+  clouds: false,
+  softSlope: false,
 };
 
 /** Dusk under ULAplus value ramps, standing on the rolling heightfield. */
@@ -128,7 +160,26 @@ const RINGED_NIGHT: Look = { ...MOONLIT_NIGHT, skyline: "peopled" };
  */
 const RINGED_DAY: Look = { ...RINGED_NIGHT, key: "day" };
 
-export const LOOK: Look = { ...RINGED_DAY };
+/**
+ * The day with shadows on the ground, adopted 2026-12-21 — the one change
+ * the user took from a round of four. `N` only swaps the key, so the
+ * moonlit night casts them too, shallower.
+ */
+const SHADOWED_DAY: Look = { ...RINGED_DAY, shadows: true };
+
+/**
+ * The rest of that round, built and rendered but not adopted: sunlit
+ * masonry, cloud, and slopes that ease into their shade. Kept as dials so
+ * the question can be asked again against whatever the look becomes.
+ */
+const GROUNDED_DAY: Look = {
+  ...SHADOWED_DAY,
+  masonry: true,
+  clouds: true,
+  softSlope: true,
+};
+
+export const LOOK: Look = { ...SHADOWED_DAY };
 
 export function setLook(look: Partial<Look>): void {
   Object.assign(LOOK, look);
@@ -168,6 +219,11 @@ export const LOOK_PRESETS: Record<string, Look> = {
   nightmoonlit: { ...MOONLIT_NIGHT },
   skysites: { ...MOONLIT_NIGHT, skyline: "sites" },
   skypeopled: { ...RINGED_NIGHT },
-  night: { ...RINGED_NIGHT },
-  day: { ...RINGED_DAY },
+  ringedday: { ...RINGED_DAY },
+  night: { ...SHADOWED_DAY, key: "moonlit" },
+  day: { ...SHADOWED_DAY },
+  masonry: { ...SHADOWED_DAY, masonry: true },
+  clouds: { ...SHADOWED_DAY, clouds: true },
+  softslope: { ...SHADOWED_DAY, softSlope: true },
+  grounded: { ...GROUNDED_DAY },
 };

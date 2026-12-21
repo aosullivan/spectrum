@@ -12,7 +12,7 @@ import {
   textWidth,
 } from "@/lib/rpg/assets";
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
-import { rampColour, type Ramp } from "@/lib/rpg/dither";
+import { bayer, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { LOOK, daylight } from "@/lib/rpg/look";
 import {
   B,
@@ -28,6 +28,7 @@ import {
   RAMP_S_N,
   W,
   Y,
+  dimmed,
   isLeyLight,
 } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
@@ -48,6 +49,12 @@ import {
   type CameraState,
 } from "@/lib/rpg/projection";
 import { drawPanel, type Blip, type DialPlan } from "@/lib/rpg/panel";
+import {
+  LIGHT_AZIMUTH,
+  SHADOW_RANGE,
+  setShadowCasters,
+  shadowAt,
+} from "@/lib/rpg/shadow";
 import { collectFaces, collectLeaf, type FaceDraw } from "@/lib/rpg/structures";
 import { HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
 import {
@@ -86,7 +93,7 @@ function wrapAngle(a: number): number {
 
 // The opening view mirrors the reference frame: moon over the western stones,
 // wyrm to the left, and the keep straight up the leyline.
-const MOON_AZIMUTH = -0.72;
+const MOON_AZIMUTH = LIGHT_AZIMUTH;
 
 /** Where the sun went down, and where the old woods' afterglow still sits. */
 const EMBER_AZIMUTH = 2.5;
@@ -317,12 +324,89 @@ function drawSkylineRing(s: Screen, cam: CameraState): void {
   }
 }
 
+/** Row the sun's disc is centred on. */
+const SUN_ROW = 18;
+
+/** Cloud cells per turn of the sky. SKY_PERIOD divides by it exactly. */
+const CLOUD_CELLS = 13;
+
+/**
+ * Fair-weather cloud (the `clouds` look). Day took the stars away and put
+ * nothing back: two-thirds of the sky was a bare gradient, and the only
+ * thing in it that moved when you turned was the sun.
+ *
+ * Built the way a cloud is on this hardware — a row of overlapping discs
+ * cut off flat along the bottom, bright on top, plain white in the belly,
+ * and a broken base where the underside is in its own shade. Two decks: a
+ * few big ones overhead and a line of flat ones low down, which is the
+ * cheapest depth cue a sky has. They are anchored to azimuth like the stars
+ * were, so they wheel as you turn, and each deck drifts at its own pace.
+ */
+function drawClouds(
+  s: Screen,
+  scroll: number,
+  t: number,
+  /** Screen column of the sun's disc, or null when it is out of frame. */
+  sunX: number | null,
+): void {
+  const cell = SKY_PERIOD / CLOUD_CELLS;
+  for (let deck = 0; deck < 2; deck++) {
+    const high = deck === 0;
+    const offset = scroll + Math.round(t * (high ? 2.4 : 1.3));
+    const first = Math.floor((offset - 48) / cell);
+    const last = Math.floor((offset + SCREEN_W + 48) / cell);
+    for (let c = first; c <= last; c++) {
+      const id = ((c % CLOUD_CELLS) + CLOUD_CELLS) % CLOUD_CELLS;
+      const h = hash(id * 7 + deck * 131, 4409 + deck * 17);
+      if (h >= (high ? 640 : 560)) continue;
+      const cx = c * cell + cell / 2 + (h % 17) - 8 - offset;
+      const base = high ? 12 + (h % 12) : 36 + (h % 8);
+      const half = high ? 12 + ((h >> 3) % 13) : 10 + ((h >> 3) % 12);
+      const big = high ? 5 + ((h >> 5) % 4) : 2 + ((h >> 5) % 2);
+      const puffs = 3 + ((h >> 2) % 3);
+      for (let x = Math.floor(cx - half - big - 1); x <= cx + half + big + 1; x++) {
+        if (x < 0 || x >= SCREEN_W) continue;
+        // The cloud's upper edge in this column: the highest disc over it.
+        let top = base + 1;
+        for (let i = 0; i < puffs; i++) {
+          const along = puffs === 1 ? 0 : (i / (puffs - 1)) * 2 - 1;
+          const r =
+            big * (0.55 + 0.45 * Math.cos(along * 1.25)) + ((h >> (i + 1)) & 1);
+          const dx = x - (cx + along * half);
+          if (Math.abs(dx) >= r) continue;
+          top = Math.min(top, base - r * 0.55 - Math.sqrt(r * r - dx * dx));
+        }
+        const from = Math.max(0, Math.ceil(top));
+        const depth = base - from + 1;
+        for (let y = from; y <= base; y++) {
+          if (sunX !== null) {
+            // The sun burns through whatever drifts across it. A white disc
+            // behind a white cloud is no disc at all, and the one light in
+            // the sky should not go out every half a minute.
+            const r = Math.hypot(x - sunX, y - SUN_ROW);
+            if (r < 14 || (r < 20 && hash(x, y * 3 + 1) < ((20 - r) / 6) * 1000)) {
+              continue;
+            }
+          }
+          if (y === base && depth > 2) {
+            // The underside, in its own shade: a broken line in the sky's
+            // darker air, so the base reads flat without being ruled.
+            s.px(x, y, ((x + (h & 1)) & 1) === 0 ? W : RAMP_S0 + 2);
+          } else {
+            s.px(x, y, (y - from) / depth < 0.6 ? BW : W);
+          }
+        }
+      }
+    }
+  }
+}
+
 /**
  * `dead` is how much of the sky the old woods own, 0..1 — a fade rather than
  * the hard switch at DEAD_WOOD_X it used to be, so the band's own weather
  * comes up as you walk into it instead of snapping over in one step.
  */
-function drawSky(s: Screen, cam: CameraState, dead: number): void {
+function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
   const yaw = cam.yaw;
   const deep = dead > 0.5;
   const day = daylight();
@@ -383,7 +467,17 @@ function drawSky(s: Screen, cam: CameraState, dead: number): void {
   // great star drawn as a cross — the one light in the sky you could name.
   const rich = LOOK.key !== "off";
   const stepX = rich ? 5 : 7;
-  for (let y = 2; y < HORIZON - 3; y += rich ? 2 : 3) {
+  if (day && LOOK.clouds) {
+    const toSun = wrapAngle(MOON_AZIMUTH - yaw);
+    drawClouds(
+      s,
+      scroll,
+      t,
+      Math.abs(toSun) < 1.1 ? Math.round(128 + toSun * SKY_PX_PER_RAD) + 1 : null,
+    );
+  }
+  // No stars at noon: on pale air the faintest magnitude is a dark blue speck.
+  for (let y = 2; !day && y < HORIZON - 3; y += rich ? 2 : 3) {
     for (let x = 0; x < SCREEN_W; x += stepX) {
       const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
       const h = hash(wx - (wx % stepX), y);
@@ -441,7 +535,7 @@ function drawSky(s: Screen, cam: CameraState, dead: number): void {
           if (r > 5.4 && hash(mx + hx, hy * 5 + 3) > 700 * (1 - (r - 5.4) / 5.6)) {
             continue;
           }
-          s.px(mx + 11 + hx, 18 + hy, BW);
+          s.px(mx + 11 + hx, SUN_ROW + hy, BW);
         }
       }
     } else {
@@ -628,7 +722,10 @@ function drawGround(s: Screen, cam: CameraState, t: number): number[] {
         ley.push(rowBase + sx, colour);
         continue;
       }
-      s.fb[rowBase + sx] = colour;
+      s.fb[rowBase + sx] =
+        LOOK.shadows && shadowReaches(z, sx, sy) && shadowAt(wx, wy)
+          ? inShadow(colour)
+          : colour;
     }
   }
   return ley;
@@ -645,6 +742,35 @@ function shiftInRamp(colour: number, shade: number, top = Infinity): number {
   if (i < 0) return colour;
   const ceiling = Math.min(ramp.length - 1, top);
   return ramp[Math.min(ceiling, Math.max(0, i + shade))];
+}
+
+/**
+ * Ground in shadow: the same ground, further down its own ramp. Things that
+ * are not on the ramp — a cobble, a fallen leaf, standing water — take their
+ * hue's dim rung instead, so a shadow never leaves sunlit grit inside it.
+ *
+ * The drop is a fraction of the ladder rather than a count of rungs, because
+ * the ladders differ in length and a shadow should cost the same share of
+ * the light on any of them. Moonlight is the weaker lamp and its shadows are
+ * shallower: the night ground starts dark, and a deep step there is a hole.
+ */
+function inShadow(colour: number): number {
+  const ramp = groundRamp();
+  const i = ramp.indexOf(colour);
+  if (i < 0) return colour === K ? K : dimmed(colour, 1);
+  const drop = Math.max(1, Math.round((ramp.length - 1) * (daylight() ? 0.42 : 0.3)));
+  return ramp[Math.max(0, i - drop)];
+}
+
+/**
+ * Does the shadow mask have anything to say at this depth? Past the range it
+ * does not, and over the last quarter of it the answer thins through the
+ * dither, so shadows fade out up the moor rather than ending on a line.
+ */
+function shadowReaches(z: number, sx: number, sy: number): boolean {
+  if (z >= SHADOW_RANGE) return false;
+  const edge = SHADOW_RANGE * 0.72;
+  return z < edge || bayer(sx, sy) > (z - edge) / (SHADOW_RANGE - edge);
 }
 
 /**
@@ -665,6 +791,7 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   // records its depth, and blitScaled refuses to paint a farther sprite
   // over a nearer hillside.
   const gz = s.acquireGroundZ();
+  const cast = LOOK.shadows;
   /** Ridges may climb this far into the sky before a column stops. */
   const CAP = 14;
   for (let sx = 0; sx < SCREEN_W; sx++) {
@@ -688,6 +815,12 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
         const grade = (h - prevH) / Math.max(1, z - prevZ);
         const step = LOOK.shades ? 2 : 1;
         const shade = grade > 0.055 ? step : grade < -0.055 ? -step : 0;
+        // Graded, the same light arrives over twice the run of slope: half
+        // of it by the old threshold, all of it by double that, and the
+        // fraction in between resolved per pixel through the dither below.
+        const soft = LOOK.softSlope
+          ? Math.max(-1, Math.min(1, grade / 0.11)) * step
+          : 0;
         // The same falloff as the flat renderer, so a hillside recedes on
         // exactly the terms the level moor does.
         const far = 1 - Math.min(1, (z / 2400) ** 0.55);
@@ -703,6 +836,15 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
             // under it is mid-ramp soil, not a hole.
             ley.push(idx, colour);
             colour = rampColour(groundRamp(), groundLevel(0.45, far), sx, y);
+          } else if (LOOK.softSlope) {
+            if (soft !== 0) {
+              const whole = Math.floor(soft);
+              colour = shiftInRamp(
+                colour,
+                whole + (bayer(sx, y) < soft - whole ? 1 : 0),
+                deadness(swx) > 0.5 ? bareRampTop() : Infinity,
+              );
+            }
           } else if (shade !== 0) {
             // A moonlit slope steps one rung up the ground ladder — and that
             // ladder runs on past bare soil into turf, so in the dead wood a
@@ -715,6 +857,9 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
               shade,
               deadness(swx) > 0.5 ? bareRampTop() : Infinity,
             );
+          }
+          if (cast && shadowReaches(z, sx, y) && shadowAt(swx, swy)) {
+            colour = inShadow(colour);
           }
           s.fb[idx] = colour;
           gz[idx] = z;
@@ -1041,7 +1186,36 @@ export function renderFrame(
   doors?: ReadonlyMap<string, number>,
 ): void {
   s.clear();
-  drawSky(s, cam, deadness(cam.x));
+  if (LOOK.shadows) {
+    // Whatever walks casts too, the mage included — though his own shadow
+    // mostly falls behind the sprite or under the HUD, and only shows when
+    // the light is off to one side.
+    //
+    // Up on the leads nobody does: everyone in the scene is standing on the
+    // platform, and their shadows belong on it, not on the moor below.
+    const near = entities.filter(
+      (e) =>
+        !e.elevate &&
+        !e.stands &&
+        e.height >= 3 &&
+        Math.abs(e.x - cam.x) < SHADOW_RANGE &&
+        Math.abs(e.y - cam.y) < SHADOW_RANGE,
+    );
+    setShadowCasters(
+      platform
+        ? []
+        : [
+            ...near,
+            {
+              x: cam.x,
+              y: cam.y,
+              sprite: REFERENCE_HERO_BACK,
+              height: (REFERENCE_HERO_BACK.h * CAM_BACK) / FOCAL,
+            },
+          ],
+    );
+  }
+  drawSky(s, cam, deadness(cam.x), t);
   const ley = LOOK.hills ? drawGroundRelief(s, cam, t) : drawGround(s, cam, t);
   // The far sites' silhouettes stand where the drawn land actually meets the
   // sky — after the ground pass so the relief cannot swallow them, before

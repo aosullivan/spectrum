@@ -11,7 +11,7 @@
 // their orientation to the light is a property of the world, not of you.
 
 import { rampColour, type Ramp } from "@/lib/rpg/dither";
-import { LOOK } from "@/lib/rpg/look";
+import { LOOK, daylight } from "@/lib/rpg/look";
 import { BC, BW, BY, K, RAMP_K0, W } from "@/lib/rpg/palette";
 import {
   CAM_HEIGHT,
@@ -100,6 +100,37 @@ const STONE_RAMP: Ramp = [
   BW,
 ];
 
+/**
+ * The same ladder with the sun on it (the `masonry` look). Moonlight could
+ * leave a wall black; daylight cannot — the sky is a lamp on every side, and
+ * a face turned from the sun is still lit by all of it. So the black rung
+ * goes, the floor of the ladder is shadowed stone, and what was a charcoal
+ * block against a bright sky becomes a building with a lit side and a shaded
+ * one.
+ */
+const STONE_RAMP_DAY: Ramp = [
+  RAMP_K0,
+  RAMP_K0 + 1,
+  RAMP_K0 + 2,
+  RAMP_K0 + 3,
+  W,
+  RAMP_K0 + 5,
+  BW,
+];
+
+/** Is masonry being drawn under the sun, by the day ladder? */
+function sunlit(): boolean {
+  return LOOK.masonry && LOOK.shades && daylight();
+}
+
+/**
+ * Ink for a line cut INTO a sunlit wall — a mortar joint, a thatch course.
+ * Black by moonlight; by day a joint is only stone in its own shadow.
+ */
+function scoreInk(): number {
+  return sunlit() ? RAMP_K0 : K;
+}
+
 interface CamPoint {
   lat: number;
   z: number;
@@ -138,6 +169,7 @@ function paintPolygon(
   s: Screen,
   pts: { x: number; y: number }[],
   level: number,
+  ramp: Ramp = STONE_RAMP,
 ): void {
   if (pts.length < 3) return;
   let minY = Infinity;
@@ -172,7 +204,7 @@ function paintPolygon(
         // white: on a lit wall that is still very nearly BW, but on a wall
         // turned away it stops drawing a wireframe around a dark shape.
         const at = edge ? Math.min(1, level + 0.29) : level;
-        s.fb[y * SCREEN_W + x] = rampColour(STONE_RAMP, at, x, y);
+        s.fb[y * SCREEN_W + x] = rampColour(ramp, at, x, y);
       } else if (edge) {
         s.fb[y * SCREEN_W + x] = BW;
       } else if (BAYER[(y & 3) * 4 + (x & 3)] < level * 16) {
@@ -244,9 +276,43 @@ function paintFaceDetail(
     toHeight: number,
     colour: number,
   ) => {
-    const from = point(fromAlong, fromHeight);
-    const to = point(toAlong, toHeight);
-    if (from && to) drawLine(s, from.x, from.y, to.x, to.y, colour);
+    let fa = fromAlong;
+    let fh = fromHeight;
+    let ta = toAlong;
+    let th = toHeight;
+    if (LOOK.masonry) {
+      // A stroke with one end behind the eye used to be dropped whole, so a
+      // wall you walked beside lost every course along its length and stood
+      // there as a blank slab. Cut it at the near plane instead, exactly as
+      // the face it is drawn on was cut.
+      const az = (along: number) =>
+        toCam(a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along, 0).z;
+      const z0 = az(fa);
+      const z1 = az(ta);
+      const near = NEAR + 0.5;
+      if (z0 < near && z1 < near) return;
+      if (z0 < near) {
+        const k = (near - z0) / (z1 - z0);
+        fa += (ta - fa) * k;
+        fh += (th - fh) * k;
+      } else if (z1 < near) {
+        const k = (near - z1) / (z0 - z1);
+        ta += (fa - ta) * k;
+        th += (fh - th) * k;
+      }
+    }
+    const from = point(fa, fh);
+    const to = point(ta, th);
+    if (!from || !to) return;
+    // Clipped at the near plane a stroke can still project far off the
+    // glass; the line walker should not have to walk there.
+    if (Math.max(from.x, to.x) < 0 || Math.min(from.x, to.x) >= SCREEN_W) return;
+    if (LOOK.masonry) {
+      const lim = 4096;
+      if (Math.abs(from.x) > lim || Math.abs(to.x) > lim) return;
+      if (Math.abs(from.y) > lim || Math.abs(to.y) > lim) return;
+    }
+    drawLine(s, from.x, from.y, to.x, to.y, colour);
   };
 
   // An opening is the hole itself: black, rimmed by the fill, and carrying no
@@ -286,17 +352,22 @@ function paintFaceDetail(
     // bays rather than more of them, and a pair of storey-high cross braces
     // stretches into a lattice. Blown up over a real building that read as
     // greenhouse glazing.
-    stroke(0.02, box.base + 7, 0.98, box.base + 7, BW);
-    stroke(0.02, box.top - 7, 0.98, box.top - 7, BW);
+    // By moonlight the frame is the bright thing on a dark wall. Under the
+    // sun it is the other way about, as it is on any real timbered house:
+    // black oak standing in pale daub.
+    const beam = sunlit() ? K : BW;
+    const brace = sunlit() ? K : W;
+    stroke(0.02, box.base + 7, 0.98, box.base + 7, beam);
+    stroke(0.02, box.top - 7, 0.98, box.top - 7, beam);
     const bays = Math.max(2, Math.round(length / 40));
     for (let i = 1; i < bays; i++) {
-      stroke(i / bays, box.base + 5, i / bays, box.top - 5, BW);
+      stroke(i / bays, box.base + 5, i / bays, box.top - 5, beam);
     }
     // Braces stiffen the end bays, as they do on a real frame — corner to
     // eave, and nowhere else. Two of them, however long the wall.
     const bay = 1 / bays;
-    stroke(0.03, box.base + 9, bay * 0.9, box.top - 9, W);
-    stroke(0.97, box.base + 9, 1 - bay * 0.9, box.top - 9, W);
+    stroke(0.03, box.base + 9, bay * 0.9, box.top - 9, brace);
+    stroke(0.97, box.base + 9, 1 - bay * 0.9, box.top - 9, brace);
     return;
   }
 
@@ -310,19 +381,20 @@ function paintFaceDetail(
         stroke(along, box.base + 1, along, box.top - 1, W);
       }
     }
-    stroke(0.01, box.base + 2, 0.99, box.base + 2, K);
+    stroke(0.01, box.base + 2, 0.99, box.base + 2, scoreInk());
     stroke(0.01, box.top - 2, 0.99, box.top - 2, BW);
     return;
   }
 
   const course = box.detail === "tower" ? 13 : 15;
+  const joint = scoreInk();
   let band = 0;
   for (let h = box.base + course; h < box.top - 2; h += course) {
-    stroke(0.02, h, 0.98, h, K);
+    stroke(0.02, h, 0.98, h, joint);
     const offset = band % 2 === 0 ? 0 : 11;
     for (let d = 22 + offset; d < length - 7; d += 22) {
       const along = d / length;
-      stroke(along, h - course + 2, along, h - 2, K);
+      stroke(along, h - course + 2, along, h - 2, joint);
     }
     band++;
   }
@@ -479,24 +551,43 @@ export function collectFaces(
       // instead of falling into one of three buckets: the fit runs through
       // the same three tones the buckets used, so a wall lands where it
       // always did and the angles between them stop snapping as you circle.
-      const level = LOOK.shades
-        ? Math.max(0.05, 0.22 + 0.4 * lit - band * 0.17)
-        : TONES[Math.min(3, band + (lit > 0.62 ? 0 : lit > 0.3 ? 1 : 2))];
+      // Under the sun a wall keeps an ambient floor — skylight reaches the
+      // face the sun does not — and distance costs it less, because day air
+      // pales a far wall where night air swallowed it.
+      const day = sunlit();
+      const level = day
+        ? Math.min(0.97, 0.38 + 0.46 * lit - band * 0.07)
+        : LOOK.shades
+          ? Math.max(0.05, 0.22 + 0.4 * lit - band * 0.17)
+          : TONES[Math.min(3, band + (lit > 0.62 ? 0 : lit > 0.3 ? 1 : 2))];
       const screen = poly.map((p) => ({
         x: 128 + (p.lat * FOCAL) / p.z,
         y: heightRow(p.h, p.z),
       }));
+      const dark = DARK_FACE.has(b.detail ?? "");
       out.push({
         z,
         paint: (s) => {
           paintPolygon(
             s,
             screen,
-            DARK_FACE.has(b.detail ?? "")
+            dark
               ? 0
               : b.detail === "timber"
-                ? level * PANEL_TONE
-                : level,
+                ? day
+                  ? // Daub, not shadow: a plaster panel is the palest thing
+                    // on the house, and the frame is drawn dark across it.
+                    Math.min(0.97, level + 0.04)
+                  : level * PANEL_TONE
+                : day && b.detail === "roof"
+                  ? // Thatch is the dark thing on a sunlit house. At wall
+                    // value the roofs came out as white as the daub under
+                    // them and a cottage read as a tent.
+                    level * 0.5
+                  : level,
+            // A hole stays a hole at any hour: openings and oak keep the
+            // ladder with black at the bottom of it.
+            day && !dark ? STONE_RAMP_DAY : STONE_RAMP,
           );
           paintFaceDetail(s, b, f.pts, toCam, z);
         },
@@ -521,12 +612,16 @@ export function collectFaces(
         x: 128 + (p.lat * FOCAL) / p.z,
         y: heightRow(p.h, p.z),
       }));
-      const level = LOOK.shades
-        ? Math.max(0.05, TONES[0] - band * 0.17)
-        : TONES[Math.min(3, band)];
+      const day = sunlit();
+      const level = day
+        ? 0.86 - band * 0.07
+        : LOOK.shades
+          ? Math.max(0.05, TONES[0] - band * 0.17)
+          : TONES[Math.min(3, band)];
       out.push({
         z: z + 0.5, // ties broken behind the walls that meet it
-        paint: (s) => paintPolygon(s, screen, level),
+        paint: (s) =>
+          paintPolygon(s, screen, level, day ? STONE_RAMP_DAY : STONE_RAMP),
       });
     }
   }
