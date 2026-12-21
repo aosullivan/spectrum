@@ -14,6 +14,12 @@ import {
 type JSSpeccyInstance = {
   setZoom: (zoom: number) => void;
   setMachine: (model: 48 | 128 | 5) => void;
+  // Resolves as soon as the worker has started, the ROMs are in and the
+  // machine is set. Loading before that races machine setup, which resets the
+  // Spectrum and silently throws away whatever was just loaded.
+  onReady: (callback: () => void) => void;
+  // Returns undefined, not a promise, and reports failure by alert() — so a
+  // load that goes nowhere still looks like success from out here.
   openUrl: (url: string) => Promise<void> | void;
   openFileDialog: () => void;
   toggleFullscreen: () => void;
@@ -106,6 +112,74 @@ function loadJSSpeccy(): Promise<void> {
   return scriptLoaded;
 }
 
+/**
+ * JSSpeccy opens its AudioContext as soon as the machine starts, which is before
+ * the page has had a click or a key. Browsers hold such a context suspended, and
+ * JSSpeccy never resumes it or exposes it, so the game is silent for good.
+ *
+ * This catches that one context as it is made and wakes it on the first real
+ * gesture. `onState` reports whether sound is getting out.
+ */
+function wakeAudio(onState: (state: AudioContextState) => void): () => void {
+  const Native = window.AudioContext;
+  if (!Native) return () => {};
+  let context: AudioContext | null = null;
+  let node: ScriptProcessorNode | null = null;
+
+  const hold = (made: AudioContext) => {
+    context = made;
+  };
+
+  class Caught extends Native {
+    constructor(options?: AudioContextOptions) {
+      super(options);
+      hold(this);
+      uninstall();
+      this.addEventListener("statechange", () => {
+        if (this.state === "running") dropBacklog();
+        onState(this.state);
+      });
+      onState(this.state);
+    }
+    createScriptProcessor(size?: number, inputs?: number, outputs?: number) {
+      node = super.createScriptProcessor(size, inputs, outputs);
+      return node;
+    }
+  }
+  const uninstall = () => {
+    if (window.AudioContext === Caught) window.AudioContext = Native;
+  };
+
+  // While suspended the machine goes on filling a 65536-sample ring that nobody
+  // empties, and playback would then trail the picture by up to 1.4 seconds for
+  // ever. Pull it dry through JSSpeccy's own callback, which leaves the output
+  // alone once there is less than a buffer to give.
+  const dropBacklog = () => {
+    const pull = node?.onaudioprocess as ((e: unknown) => void) | null | undefined;
+    if (!node || !pull) return;
+    const scratch = new Float32Array(node.bufferSize);
+    const event = { outputBuffer: { getChannelData: () => scratch } };
+    for (let i = Math.ceil(65536 / node.bufferSize); i > 0; i--) {
+      scratch[0] = NaN;
+      pull.call(node, event);
+      if (Number.isNaN(scratch[0])) return;
+    }
+  };
+
+  const wake = () => {
+    if (context?.state === "suspended") void context.resume();
+  };
+  window.AudioContext = Caught;
+  // Capture phase: JSSpeccy claims keydown for the Spectrum keyboard.
+  window.addEventListener("pointerdown", wake, true);
+  window.addEventListener("keydown", wake, true);
+  return () => {
+    uninstall();
+    window.removeEventListener("pointerdown", wake, true);
+    window.removeEventListener("keydown", wake, true);
+  };
+}
+
 // The Spectrum screen is 320x240; JSSpeccy wraps it in a menu bar and a status
 // bar and hard-codes the resulting pixel size inline from an integer zoom, so
 // CSS alone cannot make it fit. Pick the largest zoom that still fits instead.
@@ -125,10 +199,13 @@ type Props = {
   // The instance is built asynchronously (script fetch, then wasm), so a ref
   // alone can't tell a caller when loadTap will actually work.
   onReady?: () => void;
+  // 48 unless the game needs the 128's AY chip. A 128K snapshot will not boot
+  // on a 48, so this has to match what the caller is about to load.
+  machine?: 48 | 128 | 5;
 };
 
 export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
-  { onReady },
+  { onReady, machine = 48 },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -138,6 +215,10 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
   const zoomRef = useRef<number>(0);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  // Read inside the mount effect and by reset(); kept in a ref so changing it
+  // never re-runs the effect and tears down a live emulator.
+  const machineRef = useRef(machine);
+  machineRef.current = machine;
 
   // JSSpeccy builds its own container div, gives it tabIndex 0 and routes key
   // events through it, so the Spectrum keyboard is dead until that div holds
@@ -166,13 +247,17 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
 
   useEffect(() => {
     let cancelled = false;
+    let stopWaking = () => {};
     loadJSSpeccy()
       .then(() => {
         if (cancelled || !hostRef.current || !containerRef.current || !window.JSSpeccy)
           return;
-        instanceRef.current = window.JSSpeccy(hostRef.current, {
+        stopWaking = wakeAudio((state) => {
+          if (containerRef.current) containerRef.current.dataset.audio = state;
+        });
+        const instance = window.JSSpeccy(hostRef.current, {
           zoom: fittingZoom(containerRef.current),
-          machine: 48,
+          machine: machineRef.current,
           autoStart: true,
           // Defaults to false, which inserts the tape but leaves the Spectrum
           // sitting at its boot screen until someone types LOAD "".
@@ -180,8 +265,11 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
           sandbox: true,
           keyboardEnabled: true,
         });
+        instanceRef.current = instance;
         zoomRef.current = fittingZoom(containerRef.current);
-        onReadyRef.current?.();
+        instance.onReady(() => {
+          if (!cancelled) onReadyRef.current?.();
+        });
       })
       .catch((err) => {
         console.error(err);
@@ -189,6 +277,10 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
 
     return () => {
       cancelled = true;
+      stopWaking();
+      // Otherwise the machine, and now its music, plays on after the page is left.
+      instanceRef.current?.exit();
+      instanceRef.current = null;
       if (hostRef.current) hostRef.current.innerHTML = "";
       if (lastUrlRef.current) {
         URL.revokeObjectURL(lastUrlRef.current);
@@ -214,7 +306,7 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
       await instanceRef.current.openUrl(`${url}#${filename}`);
     },
     reset() {
-      instanceRef.current?.setMachine(48);
+      instanceRef.current?.setMachine(machineRef.current);
     },
     focus: focusEmulator,
     /**

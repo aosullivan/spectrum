@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { resolveGame } from "@/lib/games";
+import { toSna128 } from "@/lib/sna128";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,6 +19,11 @@ type CompileResult =
 // go — 49K on the wire instead of 4K, and worth it for the iteration loop.
 // .tap is still what you'd hand to a real Spectrum, so it stays available.
 type Format = "sna" | "tap";
+
+// The AY-3-8912 only exists on a 128. zcc has no 128K snapshot subtype, so a
+// caller wanting one gets the ordinary 48K build rewritten into a 128K
+// container (see lib/sna128.ts) — the compiled code is identical either way.
+type Machine = 48 | 128;
 
 const MAX_SOURCE_BYTES = 1_000_000;
 
@@ -156,7 +162,7 @@ function parseFirstError(log: string, srcPath: string, label: string): string | 
 }
 
 export async function POST(req: NextRequest) {
-  let body: { source?: unknown; path?: unknown; format?: unknown };
+  let body: { source?: unknown; path?: unknown; format?: unknown; machine?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -200,6 +206,17 @@ export async function POST(req: NextRequest) {
   }
   const format: Format = body.format === "tap" ? "tap" : "sna";
 
+  if (body.machine !== undefined && body.machine !== 48 && body.machine !== 128) {
+    return NextResponse.json({ error: "machine must be 48 or 128" }, { status: 400 });
+  }
+  const machine: Machine = body.machine === 128 ? 128 : 48;
+  if (machine === 128 && format !== "sna") {
+    return NextResponse.json(
+      { error: "machine 128 is only available for snapshots" },
+      { status: 400 },
+    );
+  }
+
   const dir = await mkdtemp(join(tmpdir(), "spectrum-build-"));
 
   try {
@@ -225,7 +242,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return new NextResponse(new Uint8Array(result.binary), {
+    let binary = result.binary;
+    if (machine === 128) {
+      try {
+        binary = toSna128(binary);
+      } catch (err) {
+        return NextResponse.json(
+          { error: `128K conversion failed: ${(err as Error).message}`, log: result.log },
+          { status: 500 },
+        );
+      }
+    }
+
+    return new NextResponse(new Uint8Array(binary), {
       status: 200,
       headers: {
         "Content-Type": "application/octet-stream",

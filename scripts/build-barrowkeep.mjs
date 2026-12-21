@@ -1,0 +1,45 @@
+// Build games/barrowkeep.c into the committed 128K snapshot the /barrowkeep
+// page boots, plus a symbol map for the headless harness.
+//
+// Same zcc invocation as /api/compile, with -m added for the map file, then
+// the 48K .sna is rewritten as a 128K one (see lib/sna128.ts).
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { toSna128 } from "../lib/sna128.ts";
+
+const root = path.resolve(import.meta.dirname, "..");
+const src = path.join(root, "games", "barrowkeep.c");
+const outSna = path.join(root, "public", "barrowkeep.sna");
+const outMap = path.join(root, "build", "barrowkeep.map");
+
+const dir = mkdtempSync(path.join(tmpdir(), "barrowkeep-"));
+try {
+  copyFileSync(src, path.join(dir, "game.c"));
+  const args = [
+    "run", "--rm", "--platform", "linux/amd64",
+    "-v", `${dir}:/src`, "-w", "/src", "z88dk/z88dk:latest",
+    "zcc", "+zx", "-vn", "-SO3", "-clib=sdcc_iy", "-subtype=sna", "-m",
+    "-o", "game", "game.c", "-create-app",
+  ];
+  const log = execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  if (log.trim()) console.log(log.trim());
+
+  const sna48 = readFileSync(path.join(dir, "game.sna"));
+  const sna128 = toSna128(sna48);
+  writeFileSync(outSna, sna128);
+  mkdirSync(path.dirname(outMap), { recursive: true });
+  copyFileSync(path.join(dir, "game.map"), outMap);
+
+  // The interrupt table is at a fixed address the linker knows nothing about.
+  const end = parseInt(/^__BSS_END_tail\s*=\s*\$([0-9A-F]+)/m.exec(readFileSync(outMap, "utf8"))[1], 16);
+  if (end >= 0xd000) throw new Error(`program ends at 0x${end.toString(16)}, over the interrupt table at 0xd000`);
+  console.log(`memory:   ends 0x${end.toString(16)}, ${0xd000 - end} bytes below the interrupt table`);
+  console.log(`48K in:  ${sna48.length} bytes`);
+  console.log(`128K out: ${sna128.length} bytes -> ${path.relative(root, outSna)}`);
+  console.log(`map:      ${path.relative(root, outMap)}`);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
