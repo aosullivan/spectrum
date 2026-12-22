@@ -519,16 +519,5 @@ function drum(s, cx, w = 4, h = 6) {             // courses bow, so it bulges ou
   s.stamp((cx + (w >> 1) - 1) * 8 + (w > 4 ? 0 : 0), w > 4 ? 8 : 24, LOOP, YEL | BR, { opaque: true });
 }
 
-/**
- * The first six rooms as a place. Outside is a 2x2 block that goes round at its
- * edges; the castle lies through the gate. An exit names a room; "^" means you
- * come out of that room's own north door, as the stair in the hall does.
- */
-export const WORLD = {
-  bailey:     { title: "THE OUTER BAILEY", north: 8,  exits: ["curtain", "curtain", "barbican", "barbican"], foe: ["BOAR", 136, 56], piece: [27, 16], flame: [5, 14] },
-  barbican:   { title: "THE BARBICAN",     north: 48, exits: ["hall", "curtain2", "bailey", "bailey"], foe: ["GUARD", 176, 72], flame: [7, 16] },
-  curtain:    { title: "THE CURTAIN WALL", north: 40, exits: ["bailey", "bailey", "curtain2", "curtain2"], foe: ["BOAR", 192, 56], flame: CURTAIN.curtain.flame },
-  curtain2:   { title: "THE CURTAIN WALL", north: 40, exits: ["barbican", null, "curtain", "curtain"], foe: ["CROW", 136, 64], piece: CURTAIN.curtain2.shard, flame: CURTAIN.curtain2.flame, like: "curtain" },
-  hall:       { title: "THE GREAT HALL",   north: 40, exits: ["^undercroft", "barbican", "undercroft", "undercroft"], foe: ["HOUND", 144, 56], piece: [27, 15], flame: [3, 14], door: 26 },
-  undercroft: { title: "THE UNDERCROFT",   north: 40, exits: ["^hall", null, "hall", "hall"], foe: ["BAT", 176, 64], piece: [28, 15], flame: [4, 15] },
-};
+/** The parts the big map is built from: realm.mjs. */
+export { arch, door, window, moonfall, pier, brick, brickIn, lozenge, motif, withEmpty2, plan, plinth, tuft, ivy, drum, BANNER, BUTTRESS, NICHE, CANDLES, TRUNK, EYES, DRIP, TOMB, LOCULUS, STAIR };

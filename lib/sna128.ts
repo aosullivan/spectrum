@@ -1,8 +1,8 @@
 /**
  * Turn z88dk's 48K .sna into a 128K one.
  *
- * `zcc +zx -subtype=sna` only emits the 48K form, but the AY-3-8912 lives on a
- * 128K machine — so the program is built for the 48K memory map and the
+ * `zcc +zx -subtype=sna` emits the 48K form unless the program puts something in
+ * a BANK_n section, but the AY-3-8912 lives on a 128K machine — so the program is built for the 48K memory map and the
  * snapshot is rewritten to boot a 128K with the 48K ROM paged in. Nothing about
  * the compiled code changes; only the container does.
  *
@@ -29,13 +29,23 @@ const PORT_7FFD = 0x10;
 const MAPPED_PAGES = [5, 2, 0];
 const SPARE_PAGES = [1, 3, 4, 6, 7];
 
+const PORT_OFFSET = HEADER_BYTES + RAM_BYTES + 2;
+
 export const SNA128_BYTES =
   HEADER_BYTES + RAM_BYTES + 2 + 1 + 1 + SPARE_PAGES.length * PAGE_BYTES;
 
 export function toSna128(sna48: Buffer | Uint8Array): Buffer {
+  // A program with data in the spare banks makes z88dk write the 128K form
+  // itself, already paged as we want it. There is nothing left to convert.
+  if (sna48.length === SNA128_BYTES) {
+    const done = Buffer.from(sna48);
+    const port = done.readUInt8(PORT_OFFSET);
+    if (port !== PORT_7FFD) throw new Error(`128K .sna boots with paging ${port.toString(16)}`);
+    return done;
+  }
   if (sna48.length !== SNA48_BYTES) {
     throw new Error(
-      `Not a 48K .sna: expected ${SNA48_BYTES} bytes, got ${sna48.length}`,
+      `Not a .sna: expected ${SNA48_BYTES} bytes, got ${sna48.length}`,
     );
   }
   const src = Buffer.from(sna48);
@@ -56,7 +66,7 @@ export function toSna128(sna48: Buffer | Uint8Array): Buffer {
   out.writeUInt16LE(pc, p); p += 2;
   out.writeUInt8(PORT_7FFD, p); p += 1;
   out.writeUInt8(0, p); p += 1;              // no TR-DOS ROM paged
-  // Spare pages stay zeroed — the program never leaves the 48K map.
+  // Spare pages stay zeroed — a 48K-form program never leaves the 48K map.
 
   return out;
 }

@@ -144,7 +144,7 @@ export function Barrowkeep({ canRebuild }: { canRebuild: boolean }) {
           <kbd className="rounded border border-zinc-800 px-1.5 py-0.5 font-mono text-[10px]">
             0
           </kbd>
-          sword
+          sword — beside people, shrines and signs: talk, pray, read
         </span>
         <span
           className={cn(

@@ -79,6 +79,8 @@ export async function boot(snaPath, { samplesPerFrame = 882 } = {}) {
     peek: (addr) => mem[hostAddr(addr)],
     peekWord: (addr) => mem[hostAddr(addr)] | (mem[hostAddr(addr + 1)] << 8),
     poke: (addr, v) => { mem[hostAddr(addr)] = v & 0xff; },
+    /** A byte of any of the 128's banks, by its address when paged in. */
+    bank: (page, addr) => mem[machineMemory + page * PAGE_BYTES + (addr & 0x3fff)],
     pc: () => core.getPC(),
     // runFrame() stops early and returns a status; the frame is only finished
     // once resumeFrame() reports 0. Calling runFrame() alone executes a sliver

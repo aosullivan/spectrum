@@ -27,18 +27,19 @@ the owner as an explicit choice. Reference art: [docs/maze/](maze/) (generated b
 GEAS (`docs/geas-design.md`, branch `claude/spectrum-game-concept-2d0ecb`) stays
 locked and untouched. BARROWKEEP is the second real-Spectrum game, and its
 flick-screen world, sprite renderer and music engine are written as a reusable
-core GEAS can inherit — which is why the program stays inside the 48K memory map
-even though it boots on a 128K machine.
+core GEAS can inherit. Only data goes in the 128's spare banks; all code, the
+stack and the interrupt sit in the memory a 48K machine has, so the core can
+still be shared even though this game no longer fits one.
 
 ## Machine and sound
 
-- **128K machine, 48K memory map.** The 128K is there for its AY-3-8912; the
-  program uses no extra banks, so the core remains GEAS-compatible.
-- `zcc +zx` has no 128K snapshot subtype (`SUBTYPE sna -Cz"+zx --sna"` is 48K
-  only), so [app/api/compile/route.ts](../app/api/compile/route.ts) gains a
-  post-processing step: wrap the 48K `.sna` as a 128K one with paging locked to
-  the 48K ROM (bit 4 of port `0x7FFD`). JSSpeccy reads `PC` at offset 49179 and
-  `pagingFlags` at 49181, and ships the 128 ROMs, so it boots this directly.
+- **128K machine, and all of it used** (owner, 2026-12-22, reversing the earlier
+  choice to stay in 48K, so as to have a big map). See the memory map below.
+- z88dk writes a 128K `.sna` itself once inline assembly puts data in
+  `SECTION BANK_n`. `#pragma constseg` does not do it: the compiler ignores it.
+  [lib/sna128.ts](../lib/sna128.ts) passes such a file through and still wraps
+  a 48K one. `zcc` also ignores `#pragma output startup`, so
+  [lib/zccStartup.ts](../lib/zccStartup.ts) turns it into the flag.
 - **Two channels of score, one reserved for effects.** A bass and a modal lead —
   modal is what makes it read as medieval rather than generic — so a sword swing
   never interrupts the music.
@@ -69,8 +70,10 @@ even though it boots on a 128K machine.
   two inside — so the world is worth memorising.
 - **Pressure is randomised**: shrine-flames, enemy spawns and stalker patrols
   differ every run.
-- **Combat.** The swing knocks enemies back, never kills. Four hits of health,
-  three lives, respawn on the same screen.
+- **Combat.** The swing knocks the living back and never kills them. Only the
+  dead, and their king, can be laid to rest (loosened 2026-12-22, when the owner
+  asked for a graveyard and a boss). Four hits of health, a fifth from the cook,
+  three lives, respawn on the same screen. Each quarter of the crown heals him.
 - **Shrine-flames** are Sabre Wulf's orchids in castle dress: touch one for a
   random boon or bane — haste, reversed controls, invulnerability, rooted in
   place, foes blinded — announced by an AY sting and a palette flash.
@@ -79,7 +82,35 @@ even though it boots on a 128K machine.
   unrepellable stalker** roaming the whole map, which can only be fled, and
   which the score reacts to.
 - **Controls: cursor keys and `0`.** Deliberately minimal — no QAOP, no
-  Kempston, no redefine screen.
+  Kempston, no redefine screen. Beside anyone or anything that answers, the
+  bottom line says so and `0` talks, reads or prays instead of swinging.
+
+## Story, magic and puzzles
+
+All of it is data, in [story.mjs](../scripts/barrowkeep-v4/story.mjs): flags,
+things lying about, and "spots" with rules (what must be true, what is said,
+what happens). One routine in the game, `use_spot()`, runs it. The exporter
+plays the story through on paper and refuses a world that cannot be finished.
+
+- **Quarters.** Barrow: strike the standing stones east, west, noon (Witch
+  Stone). Open Graves: lay five of the dead to rest with silver. Treasury: ring
+  the bells of chapel, trophy hall, gallery (the prisoner). Kings' Barrow: walk
+  through fire in Brigid's mantle.
+- **People.** Soldier, smith (silver: a blade the dead can feel), wise man
+  (book: light from the sword), cook (ham: a fifth heart), minstrel (harp: a
+  life), a lady's ghost (ring: the stalker comes half as often), prisoner.
+- **Sorcerers.** Fire, frost, mirror, hollow; one lair each, and any of them may
+  turn up in the castle. Bat a bolt back with the sword to be rid of one. A bolt
+  uses the stalker's place in the drawing, so they are never about together.
+- **Gods.** Favour is earned by deeds, five stars at most, and spent at shrines:
+  the Dagda heals, the Morrigan drives off the stalker, Lugh clears the room and
+  shields. Brigid wants the library's candle.
+- **The Barrow King** holds the High Seat once the crown is whole. He paces,
+  gathers, charges until a wall stops him, and can be hurt only while he reels.
+  Half beaten, he throws fire. He keeps his wounds if his man leaves or dies.
+- **Sound.** 54 effects in one table,
+  [sounds.mjs](../scripts/barrowkeep-v4/sounds.mjs), all on channel C with noise
+  where wanted, so none costs the music a note.
 
 ## Presentation
 
@@ -149,33 +180,26 @@ snapshot booting and AY registers making a sound from C.
    the one room. The room is stored uncompressed; packing is milestone 3 work.
    *Owner reviews.*
 3. **The world.** 60–80 screens, both halves, the gate, flames, pieces, stalker.
-   **Six rooms done** (2026-12-21): Curtain Wall x2, Outer Bailey, Barbican,
-   Great Hall, Undercroft, joined as below, with the gate, all four crown pieces
-   and one creature a room. Finishing the crown ends the game until there is a
-   heart to carry it to. *Owner reviews.*
-
-       castle     Great Hall === Undercroft     also joined by the stair
-                      |
-                    (gate)
-                      |
-       outside    Barbican  === Outer Bailey    === goes round at the edges
-                      |              |
-                  Curtain 2 === Curtain 1       start; its south gap goes round
-                                                to the top of the Bailey
-
-   Still to come: flames, stalker, random spawns, the rest of the screens.
-4. **Score and polish.** Full soundtrack, title screen, tuning.
+   **Done** (2026-12-22): 64 rooms on two grids of eight by four, 32 outside and
+   32 in, laid out in [realm.mjs](../scripts/barrowkeep-v4/realm.mjs), with
+   landmarks in [landmarks.mjs](../scripts/barrowkeep-v4/landmarks.mjs). Walls
+   over woods outside, halls over cellars inside, one gate between. Flames,
+   stalker, chance creatures, and the throne in the High Seat as the ending.
+4. **Story.** People, quests, puzzles, sorcerers, gods, graveyard and boss.
+   **Done** (2026-12-22). The test plays the whole game by keyboard alone.
+5. **Score and polish.** Full soundtrack, title screen, tuning.
 
 ## Declined branches (do not silently reopen)
 
 - Replacing GEAS, folding this maze into GEAS, or building with no shared core.
-- 48K beeper sound; full 128K banking with extra RAM.
+- 48K beeper sound. (Extra RAM banks were declined here too, until the owner
+  asked for the bigger map on 2026-12-22.)
 - Faithful 256-screen grid; 36 screens with a found map; procedural maze.
 - Jungle, hedge-maze estate, coral reef and fungal-cavern settings (all four
   rendered and rejected in favour of the dark-ages castle).
 - Grounds-only world, castle-only world, two separate mazes.
 - Rescue-and-escape, raid-before-dawn and break-the-curse premises.
-- One-hit death; killable enemies; stamina-metered swinging.
+- One-hit death; killable living enemies; stamina-metered swinging.
 - Deterministic-only pickups; no wildcard mechanic at all.
 - Patrolling guards; a castle that rouses per piece; wanderers with no stalker.
 - Three-channel score with effects stealing a channel; atmosphere-only and
@@ -195,36 +219,36 @@ snapshot booting and AY registers making a sound from C.
 - Browsers suspend sound until the page is clicked or typed in, and JSSpeccy
   never wakes its own. `wakeAudio` in [Emulator.tsx](../components/Emulator.tsx)
   does, and drops the backlog so sound does not trail the picture.
-- Big buffers live at fixed addresses from `0xD200`, above the interrupt vector.
-  Left to the linker they overran the table at `0xD000`; the build now refuses.
+- **Memory map.** Program `0x8000` to `0xBDBD` (vector), table `0xBE00`, stack
+  down from `0xC000`; the clean room and tables from `0x6000`; the stage, shift
+  tables and sprites in bank 0 at `0xC000`. Banks 1, 3, 4 and 6 hold a region
+  each, 7 what they share: sprites, speech, rules, room facts and sounds, copied
+  out as needed (`far_copy`). `page(0)` before touching the stage. The build
+  refuses a program that reaches the vector.
 - The four per-cell loops are Z80 assembly. In C the room ran at 20 steps a
   second against a target of 25.
 
 - Single self-contained C file is a hard pipeline constraint.
 - `-SO3` is fixed and miscompiles struct-array walks and post-call pointer
   re-reads — copy to locals (memory: `spectrum-sdcc-so3-miscompiles`).
-- **Room storage, as measured.** A room is a 16x10 map of 16x16 tiles, packed by
-  `pack()` in export.mjs to 115-134 bytes, not the 16-32 once hoped for. The six
-  share 453 cells and 218 tiles (5.4K). A second room in a known style costs
-  about 150 bytes all told; a first room in a new style up to 1.7K.
-- **The room budget is the open problem.** 211 bytes are free under the
-  interrupt table and about 4.5K in scattered gaps, so roughly 30 more rooms in
-  existing styles with no new code at all. Giving up the 5K pristine copy of the
-  room for cell indexes would buy about 25 more. Flames, stalker, title art and
-  music also need room, so 60-80 screens does not fit as things stand.
+- **Room storage.** A room is a plain 16x10 map of 16x16 tiles, 160 bytes. A
+  region may use 256 tiles and 1024 cells; 64 rooms fill less than half of each
+  bank. What is scarce is program space, not room space: 136 bytes are
+  left, so new content should be data, and new code must first free some.
 - [world.mjs](../scripts/barrowkeep-v4/world.mjs) models what is solid and where
   exits lead. The exporter will not write a world with a one-way exit, an
   unreachable room or piece, or a way round the gate.
-- Sprites are stored facing one way and mirrored into 0x7400 at boot.
+- Sprites are stored facing one way and mirrored at boot. The `cast` test holds
+  every pose, both ways, against its drawing: a row count kept in a byte once
+  left most creatures invisible when facing right, and nothing noticed.
 - AY access is port `0xFFFD` (register select) and `0xBFFD` (data).
 - **The game must run its own IM2 interrupt.** z88dk starts with interrupts
   disabled and cannot simply enable them: `-clib=sdcc_iy` gives IY to the
   compiler, while the 48K ROM's IM1 handler addresses its system variables
   through IY, so letting the ROM handler run corrupts memory. A bare `HALT`
   with interrupts off hangs forever, which is how this presents. The game
-  installs a 257-byte vector table at `0xD000` filled with `0xD1`, so the
-  vector reads `0xD1D1` where a `JP` to the handler sits — clear of both the
-  code (the build fails if it reaches `0xD000`) and the stack (`0xFF56`, growing down). Use
+  installs a 257-byte vector table at `0xBE00` filled with `0xBD`, so the vector
+  reads `0xBDBD`, where a `JP` to the handler sits. Use
   z88dk's `IM2_DEFINE_ISR`, which saves and restores registers around the body.
 - Snapshot conversion is [lib/sna128.ts](../lib/sna128.ts), reachable from
   `/api/compile` with `{"machine": 128}`, and

@@ -2,13 +2,14 @@
 // page boots, plus a symbol map for the headless harness.
 //
 // Same zcc invocation as /api/compile, with -m added for the map file, then
-// the 48K .sna is rewritten as a 128K one (see lib/sna128.ts).
+// the .sna is checked, or rewritten, as a 128K one (see lib/sna128.ts).
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { toSna128 } from "../lib/sna128.ts";
+import { startupArgs } from "../lib/zccStartup.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const src = path.join(root, "games", "barrowkeep.c");
@@ -21,7 +22,7 @@ try {
   const args = [
     "run", "--rm", "--platform", "linux/amd64",
     "-v", `${dir}:/src`, "-w", "/src", "z88dk/z88dk:latest",
-    "zcc", "+zx", "-vn", "-SO3", "-clib=sdcc_iy", "-subtype=sna", "-m",
+    "zcc", "+zx", "-vn", "-SO3", "-clib=sdcc_iy", "-subtype=sna", "-m", ...startupArgs(readFileSync(src, "utf8")),
     "-o", "game", "game.c", "-create-app",
   ];
   const log = execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -33,12 +34,13 @@ try {
   mkdirSync(path.dirname(outMap), { recursive: true });
   copyFileSync(path.join(dir, "game.map"), outMap);
 
-  // The interrupt table is at a fixed address the linker knows nothing about.
+  // Everything that runs must stay below the switched page, and below the
+  // interrupt vector there, which is at a fixed address the linker knows nothing about.
   const end = parseInt(/^__BSS_END_tail\s*=\s*\$([0-9A-F]+)/m.exec(readFileSync(outMap, "utf8"))[1], 16);
-  if (end >= 0xd000) throw new Error(`program ends at 0x${end.toString(16)}, over the interrupt table at 0xd000`);
-  console.log(`memory:   ends 0x${end.toString(16)}, ${0xd000 - end} bytes below the interrupt table`);
-  console.log(`48K in:  ${sna48.length} bytes`);
-  console.log(`128K out: ${sna128.length} bytes -> ${path.relative(root, outSna)}`);
+  if (end > 0xbdbd) throw new Error(`program ends at 0x${end.toString(16)}, ${end - 0xbdbd} bytes over the interrupt vector at 0xbdbd`);
+  console.log(`memory:   ends 0x${end.toString(16)}, ${0xbdbd - end} bytes below the interrupt vector`);
+  console.log(`zcc made: ${sna48.length} bytes`);
+  console.log(`written:  ${sna128.length} bytes -> ${path.relative(root, outSna)}`);
   console.log(`map:      ${path.relative(root, outMap)}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });

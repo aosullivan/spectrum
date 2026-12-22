@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { resolveGame } from "@/lib/games";
 import { toSna128 } from "@/lib/sna128";
+import { startupArgs } from "@/lib/zccStartup";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -20,9 +21,9 @@ type CompileResult =
 // .tap is still what you'd hand to a real Spectrum, so it stays available.
 type Format = "sna" | "tap";
 
-// The AY-3-8912 only exists on a 128. zcc has no 128K snapshot subtype, so a
-// caller wanting one gets the ordinary 48K build rewritten into a 128K
-// container (see lib/sna128.ts) — the compiled code is identical either way.
+// The AY-3-8912 only exists on a 128. zcc writes a 128K snapshot only when the
+// program has data in the spare banks, so otherwise a caller wanting one gets
+// the ordinary 48K build rewritten into a 128K container (see lib/sna128.ts).
 type Machine = 48 | 128;
 
 const MAX_SOURCE_BYTES = 1_000_000;
@@ -49,14 +50,16 @@ function runProcess(
 }
 
 // `-subtype=sna` is the only difference between the two outputs; everything
-// else about the build is identical.
-function zccArgs(outBase: string, srcPath: string, format: Format): string[] {
+// else about the build is identical, bar a program that names its own startup
+// code (see lib/zccStartup.ts).
+function zccArgs(outBase: string, srcPath: string, format: Format, source: string): string[] {
   return [
     "+zx",
     "-vn",
     "-SO3",
     "-clib=sdcc_iy",
     ...(format === "sna" ? ["-subtype=sna"] : []),
+    ...startupArgs(source),
     "-o",
     outBase,
     srcPath,
@@ -78,7 +81,7 @@ async function compileWithLocalZcc(
 
   const { code, stdout, stderr, err } = await runProcess(
     zcc,
-    zccArgs(outBase, srcPath, format),
+    zccArgs(outBase, srcPath, format, source),
     dir,
   );
 
@@ -129,7 +132,7 @@ async function compileWithDocker(
       "/src",
       "z88dk/z88dk:latest",
       "zcc",
-      ...zccArgs("game", "game.c", format),
+      ...zccArgs("game", "game.c", format, source),
     ],
     dir,
   );
