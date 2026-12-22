@@ -7,11 +7,11 @@ import path from "node:path";
 import { boot, symbols } from "./spectrum-harness.mjs";
 import { bareRoom, cellBytes, attrOf, wrap, KINDS, PIECES, REGIONS, SAYS } from "./barrowkeep-v4/export.mjs";
 import * as F from "./barrowkeep-v4/figures.mjs";
-import { FLAGS, PRIZES, SPOTS, SOUNDS, LAIRS, SPELLS, BARRIERS, near, ruleOf } from "./barrowkeep-v4/story.mjs";
+import { FLAGS, PRIZES, SPOTS, SOUNDS, LAIRS, SPELLS, BARRIERS, GOALS, goalOf, near, ruleOf } from "./barrowkeep-v4/story.mjs";
 import * as A from "./barrowkeep-v4/art.mjs";
-import { YEL, WHT, BR, Screen } from "./barrowkeep-v4/screen.mjs";
+import { YEL, WHT, MAG, BR, Screen } from "./barrowkeep-v4/screen.mjs";
 import { WORLD, HEART, PRIZE_IN } from "./barrowkeep-v4/realm.mjs";
-import { ROOMS, INSIDE, atHeart, NORTH, SOUTH, WEST, EAST, KEEP, SOLID, states, blocked, cross, exitsAt, flood, check as checkWorld } from "./barrowkeep-v4/world.mjs";
+import { ROOMS, INSIDE, atHeart, NORTH, SOUTH, WEST, EAST, KEEP, SOLID, states, blocked, cross, exitsAt, flood, ways, HERE as ARRIVED, check as checkWorld } from "./barrowkeep-v4/world.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2), si = args.indexOf("--shots"), shots = si < 0 ? null : args.splice(si, 2)[1];
@@ -23,7 +23,7 @@ const quietly = (f) => { const l = console.log; console.log = () => {}; try { re
 // Half-rows of the Spectrum matrix, as the emulator numbers them.
 const KEY = { left: [3, 0x10], down: [4, 0x10], up: [4, 0x08], right: [4, 0x04], fire: [4, 0x01] };
 const SRC = readFileSync(path.join(ROOT, "games", "barrowkeep.c"), "utf8"), defined = (n) => { const m = new RegExp(`^#define ${n}\\s+(?:\\(\\(\\w+ ?\\w* ?\\*\\))?(\\w+)`, "m").exec(SRC); if (!m) throw new Error(`nothing defines ${n}`); return Number(m[1]); };
-const FAR_ROOMS = Number(/#define FAR_ROOMS \(\(const uint8_t \*\)(\d+)/.exec(SRC)[1]), FAR_SPOTS = Number(/#define FAR_SPOTS \(\(const uint8_t \*\)(\d+)/.exec(SRC)[1]), HERE_BYTES = defined("HERE_BYTES"), FLAG_AT = 0x7900, HERE_AT = 0x7940, SPOTS_AT = 0x7958;
+const FAR_ROOMS = Number(/#define FAR_ROOMS \(\(const uint8_t \*\)(\d+)/.exec(SRC)[1]), FAR_SPOTS = Number(/#define FAR_SPOTS \(\(const uint8_t \*\)(\d+)/.exec(SRC)[1]), HERE_BYTES = defined("HERE_BYTES"), FLAG_AT = 0x7900, HERE_AT = defined("here"), SPOTS_AT = 0x7958;
 const CARRIED = ["SILVER", "CANDLE", "BOOK", "RING", "HAM", "HARP"], POWERS = ["BLADE", "MANTLE", "LIGHT", "VEIL"];
 const FLAME_LIT = 0x7e00, STACK_FLOOR = 0xbf01, [AWAY, FOLLOWS, HERE] = [0, 1, 2], [SWIFT, WARD, BLIND, TURNED, ROOTED] = [1, 2, 3, 4, 5];
 const FOES = { BOAR: [16, 0], HOUND: [16, 0], WOLF: [16, 0], GUARD: [24, -8], BONES: [24, -8], MAGE: [24, -8], CROW: [10, 3], BAT: [9, 3] };      // height, and top against its box
@@ -62,10 +62,10 @@ async function start({ playing = true, calm = true, wait = 0 } = {}) {
     enter(name) { const l = LINKS.find((k) => k[4].room === name); return g.push(...l); },
   };
   let boot_ = 0; while (g.v("on_title") !== 1 && boot_++ < 200) m.frames(1); m.frames(4 + wait); g.boot = boot_;
-  if (playing) { g.hold(["fire"], 10); m.frames(40); if (calm) g.calm(); }
+  if (playing) { g.hold(["fire"], 10); m.frames(40); g.hold(["fire"], 5); m.frames(12); if (calm) g.calm(); }
   return g;
 }
-const LINKS = flood(true).links;
+const LINKS = flood(true).links, WAYS = ways();
 
 /** The mockup of a room as it should stand now, with everything the flags change. */
 const drawn = new Map();
@@ -76,8 +76,9 @@ function want(name, flags, says = null) {
     const s = bareRoom(name, { gateOpen: flags.has("GATE"), open: !!shut && flags.has(shut) }), gold = (i, x, y) => { s.clearCells(x, y, 1, 2); s.stamp(x * 8, y * 8, A.CROWN.map((r) => r.slice(i * 8, i * 8 + 8)), YEL | BR); };
     if (prize && !flags.has(prize.flag) && (!prize.when || flags.has(prize.when))) { const [rows, ink] = F.GOODS[prize.flag] ?? [A.SHARD, YEL | BR]; s.clearCells(...prize.at, 2, 1); s.stamp(prize.at[0] * 8, prize.at[1] * 8, rows, ink); }
     if (name === "barbican") for (const i of [0, 1]) if (held[i]) gold(i, 15 + i, 0);
-    const p = bareRoom("bailey"), line = says ?? WORLD[name].title; for (let y = 160; y < 192; y++) for (let x = 0; x < 256; x++) s.p[y * 256 + x] = y < 184 ? p.get(x, y) : 0;
-    A.text(s, 16 - (line.length >> 1), 23, line, YEL);
+    const p = bareRoom("bailey"), goal = goalOf(flags), line = says ?? GOALS[goal].say, title = WORLD[name].title; for (let y = 160; y < 192; y++) for (let x = 0; x < 256; x++) s.p[y * 256 + x] = y < 184 ? p.get(x, y) : 0;
+    A.text(s, 16 - (line.length >> 1), 23, line, YEL); for (const x of [5, 26]) s.stamp(x * 8, 184, F.ARROWS[WAYS[goal][ROOMS.indexOf(name)]], WHT | BR);
+    s.clearCells(15 - (title.length >> 1), 20, title.length + 2, 1); A.text(s, 16 - (title.length >> 1), 20, title, YEL);
     for (let i = 0; i < 4; i++) if (held[i]) gold(i, 14 + i, 21);
     CARRIED.forEach((f, i) => { if (flags.has(f) && !flags.has(`GAVE_${f}`)) s.stamp(8 + i * 16, 176, ...F.GOODS[f]); }); POWERS.forEach((f, i) => { if (flags.has(f)) s.stamp((26 + i) * 8, 176, ...F.BADGES[f]); });
     if (s.finish(name)) throw new Error(`${key}: the picture to compare with is itself wrong`);
@@ -156,10 +157,11 @@ function stackCheck(g, after) {
   let low = STACK_FLOOR; while (low < 0xc000 && g.m.peek(low) === 0) low++;
   check(`stack reaches down to 0x${low.toString(16)} ${after}, ${low - STACK_FLOOR} bytes clear of the interrupt table, which is whole`, low - STACK_FLOOR > 48 && g.m.peek(0xbdbd) === 0xc3 && Array.from({ length: 257 }, (_, i) => g.m.peek(0xbe00 + i)).every((b) => b === 0xbd));
 }
-const DIED = new Error("he died"), SEEDS = 6, SOAKS = 8, songs = (n) => new RegExp(`${n}\\[\\] = \\{([^}]*)SONG_END`).exec(SRC)[1].match(/\d+/g).map(Number);
+const SKULL = new Screen(); SKULL.stamp(0, 0, F.SKULL, MAG | BR);      // the king's health takes the line's place
+const DIED = new Error("he died"), SEEDS = 6, GUIDED = 6, SOAKS = 8, songs = (n) => new RegExp(`${n}\\[\\] = \\{([^}]*)SONG_END`).exec(SRC)[1].match(/\d+/g).map(Number);
 
 /** The whole game by keyboard alone, from one start or another: nothing here is poked. */
-async function journey(wait) {
+async function journey(wait, guided = false) {
     const g = await start({ calm: false, wait: wait }), { m } = g, been = new Set(["curtain"]); let fires = 0, hunts = 0, wasBoon = 0, wasHunt = 0;
     const AGAINST = { left: "right", right: "left", up: "down", down: "up" }; let bad = settledByWaiting(g), pictures = [], slowest = 0;
     check(`starts at the Curtain Wall, holding nothing (${bad.length} cells differ) ${bad.slice(0, 6)}`, g.room() === "curtain" && g.v("pieces") === 0 && bad.length === 0); g.shot("curtain");
@@ -215,6 +217,28 @@ async function journey(wait) {
     const rest = () => { if (!g.v("lives") || g.v("hearts") > 2 || g.room() === HEART) return; if (has("GATE") && INSIDE.includes(g.room()) && !has("WELL2")) return void employ(spotOf("cloister", "READ")); if (g.flag("FAVOUR")) employ(spotOf(has("MANTLE") ? "chapelruin" : "deepwood", "PRAY")); };
     const did = (what, ok) => { story.push(`${ok ? "" : "NOT "}${what} (${g.v("lives")}/${g.v("hearts")} ${(g.w("tick_count") / 50 | 0)}s)`); if (!ok && !g.v("lives") && wait) { console.log(`      he died before he ${what.replace(/^he /, "")}, at ${(g.w("tick_count") / 50) | 0}s: ${story.join(", ")}`); throw DIED; } check(what, ok); if (ok) rest(); else { g.shot("stuck"); throw new Error(`the player got no further: ${g.room()} ${g.x()},${g.feet()}, ${g.v("lives")} lives, ${g.v("hearts")} hearts, foe ${g.foe()} ${g.v("foe_x")},${g.v("foe_y")} gone ${g.v("foe_gone")}; ${story.join(", ")}`); } return ok; };
     const visit = (room, how, flag, what) => did(what, employ(spotOf(room, how)) && has(flag)), duel = (room, flag, what) => did(what, go(room, (r) => r === room) && fightIn(room, () => has(flag), swordsman));
+    const readLine = (say) => { const s = new Screen(); A.text(s, 16 - (say.length >> 1), 23, say, YEL); return Array.from({ length: 20 }, (_, i) => 6 + i).every((cx) => cellBytes(s, cx, 23).join() === g.cell(cx, 23).join()); };
+    /** Knows nothing of the castle: reads the bottom line and the arrows off the screen, and does as they say. */
+    const follow = () => {
+      const pointing = () => { const [a, b] = [5, 26].map((cx) => g.cell(cx, 23).join()); return a === b ? F.ARROWS.findIndex((rows) => { const s = new Screen(); s.stamp(0, 0, rows, WHT | BR); return cellBytes(s, 0, 0).join() === a; }) : -1; };
+      // what a line asks for is all he goes by; two lines that read the same ask the same
+      const act = { "BEAT THE SORCERER": (r) => fightIn(r, () => g.v("foe_gone") === 255 || SPELLS.some((f, i) => LAIRS[r]?.[1] === i && has(f)), swordsman), "LAY FIVE TO REST": (r) => fightIn(r, () => has("REST"), swordsman), "HIT EAST WEST NOON": () => { for (const s of SPOTS.filter((x) => x.room === "stones")) employ(s); }, "TO THE BARBICAN": () => { go("clear of the gate", (r, x, f) => r === "barbican" && x > 100 && x < 140 && f > 70 && f < 90); m.frames(200); }, "FACE THE DEAD KING": () => fightIn(HEART, () => has("KING"), (n, me) => fighter(g, n, me)) };
+      const seen = []; let turns = 0, tries = 0;
+      while (g.v("lives") && turns++ < 900) {
+        if (g.v("hearts") < 2 && !g.v("boon") && g.flag("FAVOUR") && has("MANTLE") && g.room() === "chapelruin") employ(spotOf("chapelruin", "PRAY"));
+        tell(2); for (let i = 0; i < 300 && g.v("lives") && !GOALS.some((q) => readLine(q.say)) && g.room() !== HEART; i++) { m.frames(2); if (i % 40 === 39) { const st = states(g.room(), g.flags()); go("a step aside", (r, x, f) => r !== g.room() || !SPOTS.some((s) => s.room === r && near(s, x, f)) && !blocked(st, x, f)); } }
+        const skulls = g.room() === HEART && [12, 13, 14, 15].every((cx) => g.cell(cx, 23).join() === cellBytes(SKULL, 0, 0).join()), line = skulls ? "FACE THE DEAD KING" : GOALS.find((q) => readLine(q.say))?.say, arrow = pointing(); if (!g.v("lives")) break;
+        if (!line || arrow < 0) return did(`he is told what to do in ${g.room()} (${line}, ${arrow})`, false);
+        if (seen.at(-1) !== line) { seen.push(line); story.push(`${line} (${g.v("lives")}/${g.v("hearts")} ${(g.w("tick_count") / 50) | 0}s)`); tries = 0; if (line === "TAKE THE THRONE") return true; }
+        const here = g.room(); been.add(here);
+        if (arrow !== ARRIVED) { const key = ["up", "down", "left", "right"][arrow]; let a = go(`out by ${arrow}`, (r, x, f) => r === here && exitsAt(r, x, f).includes(arrow) && !!cross(r, arrow, x, f, g.flags())); for (let i = 0; a && i < 40 && g.room() === here; i++) g.hold([g.v("boon") === TURNED ? AGAINST[key] : key], 2); m.frames(3); if (!a && g.v("lives")) return did(`he can leave ${here} the way the arrow points for ${line}`, false); continue; }
+        if (++tries > 25) return did(`he can do as he is told: ${line}`, false);
+        const p = PRIZES.find((q) => q.room === here && !has(q.flag) && (!q.when || has(q.when))); if (act[line]) act[line](here); else if (p) get(p); else { const s = SPOTS.find((q) => q.room === here && ["TALK", "PRAY", "HIT", "READ"].includes(q.how) && !(here === "cloister" && q.how === "READ")); if (s) employ(s); }
+      }
+      if (!g.v("lives")) did("he does all he is told", false); return false;
+    };
+    if (guided) { check("a stranger who only does what the bottom line and arrows say gets as far as the empty throne", follow()); console.log(`      ${story.join(", ")}; ${been.size} rooms seen`); check("with the whole crown", g.v("pieces") === 15); }
+    else {
     go("gate", under); g.hold(["up"], 30); check(`with nothing, the gate stays shut (feet at ${g.feet()})`, g.room() === "barbican" && g.feet() === 64 && !g.v("gate_open"));
     duel("wtower", "EMBER", "the sorcerer of the West Tower goes up in his own fire"); did("takes the silver", get(prize("SILVER"))); visit("smithy", "TALK", "BLADE", "the smith puts it on his blade");
     did("the well heals him", employ(spotOf("wellyard", "READ")) && has("WELL1"));
@@ -229,10 +253,10 @@ async function journey(wait) {
     did("throws the lever", employ(spotOf("guardroom", "HIT")) && has("LEVER")); did("takes the third quarter from the treasury", get(prize("QUARTER3")));
     did("takes the ring from the oubliette", get(prize("RING"))); visit("cloister", "TALK", "VEIL", "the lady gives him her veil for it");
     visit("hollowoak", "TALK", "LIGHT", "the wise man puts light in his sword"); visit("chapelruin", "PRAY", "MANTLE", "Brigid gives him her mantle"); did("walks through the fire to the last quarter", get(prize("QUARTER4"))); check(`the crown is whole (${g.v("pieces")})`, g.v("pieces") === 15); g.shot("whole");
-    const told = (say) => { const s = new Screen(); A.text(s, 16 - (say.length >> 1), 23, say, YEL); return Array.from({ length: 18 }, (_, i) => 7 + i).every((cx) => cellBytes(s, cx, 23).join() === g.cell(cx, 23).join()); };
     for (let i = 0; i < 4 && g.v("hearts") < 5 && g.flag("FAVOUR"); i++) employ(spotOf("chapelruin", "PRAY"));
     go("the seat", (r) => r === HEART); did("beats the Barrow King", fightIn(HEART, () => has("KING"), (n, me) => fighter(g, n, me)));
-    const before = g.w("score"); let crowned = 0; for (let i = 0; i < 40 && !crowned; i++) { go("throne", (r, x, f) => atHeart(r, x, f)); m.frames(4); crowned = told("THE CROWN IS WHOLE"); } m.frames(140); g.shot("crowned");
+    }
+    const told = readLine, before = g.w("score"); let crowned = 0; for (let i = 0; i < 40 && !crowned; i++) { go("throne", (r, x, f) => atHeart(r, x, f)); m.frames(4); crowned = told("THE CROWN IS WHOLE"); } m.frames(140); g.shot("crowned");
     const rooms = been.size; did("is crowned before the throne, for 5000", g.room() === HEART && g.w("score") >= before + 5000 && told("THE CROWN IS WHOLE")); console.log(`      ${story.join(", ")}`);
     console.log(`      on the way: ${fires} flames touched, ${hunts} visits from the stalker, ${(g.w("tick_count") / 50).toFixed(0)}s`);
     check(`${rooms} of ${ROOMS.length} rooms were seen on that road`, rooms > 15);
@@ -291,6 +315,19 @@ const PARTS = {
   /** The whole game by keyboard alone: nothing here is poked. */
   async journey() { await journey(0); },
   ...Object.fromEntries(Array.from({ length: SEEDS - 1 }, (_, i) => [`journey-${i + 2}`, async () => { try { await journey((i + 1) * 13); console.log("      crowned"); } catch (e) { if (e !== DIED) throw e; } }])),      // dying is allowed; being stuck is not
+
+  ...Object.fromEntries(Array.from({ length: GUIDED }, (_, i) => [`guided-${i + 1}`, async () => { try { await journey(i * 17 + 5, true); console.log("      crowned"); } catch (e) { if (e !== DIED) throw e; } }])),
+
+  /** Every goal in turn, in rooms all over the castle: the line, and both arrows, are what the model says. */
+  async guide() {
+    const g = await start({ wait: 9 }), off = [], seen = new Set(); let n = 0;
+    for (const [i, q] of GOALS.entries()) {
+      for (const f of FLAGS) if (!["ALWAYS", "FAVOUR"].includes(f)) g.flag(f, 0); for (const p of GOALS.slice(0, i)) for (const f of [p.need, p.done[0]]) if (f) g.flag(f, 1); if (q.need) g.flag(q.need, 1); if (g.flag("REST")) g.flag("BLADE", 1);
+      g.pieces([1, 2, 3, 4].reduce((m, k) => m | (g.flag(`QUARTER${k}`) << (k - 1)), 0)); g.gate(g.flag("GATE")); seen.add(goalOf(g.flags()));
+      for (const [j, r] of ROOMS.entries()) { if ((j + i) % 6 && !q.in.split(" ").includes(r)) continue; if (r === g.room() || r === HEART || (INSIDE.includes(r) && !g.flag("GATE"))) continue; g.enter(r); g.set("hearts", 4); g.set("boon", 0); g.set("spot", 254); n++; const b = settled(g); if (g.room() !== r || g.v("goal") !== i || b.length) off.push(`${q.say} in ${r}: goal ${g.v("goal")}, ${b.slice(0, 4)}`); }
+    }
+    check(`${seen.size} goals over ${n} rooms: line and arrows as they should be ${off.slice(0, 4).join("; ")}`, off.length === 0 && seen.size === GOALS.length);
+  },
 
   /** Come into rooms with everything alive in them, over and over: whatever is out of place must be put right within a few frames. */
   async arrivals() {

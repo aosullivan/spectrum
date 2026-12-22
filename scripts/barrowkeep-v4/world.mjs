@@ -2,7 +2,7 @@
 // The exporter refuses a world that fails check(); the play tests use the same
 // rules to say where a character may be.
 import { maps, WORLD, NAMES, FIRST, HEART, GATEHOUSE } from "./realm.mjs";
-import { BARRIERS, PRIZES, SPOTS, LAIRS, SPELLS, FLAGS, near, ruleOf } from "./story.mjs";
+import { BARRIERS, PRIZES, SPOTS, LAIRS, SPELLS, FLAGS, GOALS, near, ruleOf } from "./story.mjs";
 
 /** Order is the game's room number. The first is where a new game starts. */
 export const ROOMS = [FIRST, ...NAMES.filter((n) => n !== FIRST)];
@@ -76,13 +76,53 @@ export function playThrough(from = new Set(["ALWAYS", "FAVOUR"])) {
   }
   return { has, log };
 }
+/*
+ * The way to each goal: for every room, the side to leave it by. A room can be
+ * in two halves (thorns, a grille), so this works on the halves and then asks
+ * that they agree. Sorcerers' lairs count as four rooms, to be gone round when
+ * there is another way.
+ */
+export const HERE = 4;
+const GATE_AT = GOALS.findIndex((g) => g.done[0] === "GATE"), MANTLE_AT = GOALS.findIndex((g) => g.done[0] === "MANTLE");
+/** What is certainly open by the time a goal is shown. */
+const opened = (n, more = []) => new Set([...(n > GATE_AT ? ["GATE"] : []), ...(n > MANTLE_AT ? ["MANTLE"] : []), ...more]);
+const halved = new Map();
+/** The world in halves: which one each place is in, and the ways between them. */
+function halves(flags) {
+  const key = [...flags].sort().join(); if (halved.has(key)) return halved.get(key);
+  const { seen, links } = flood(flags), half = new Map(), all = [];
+  for (const r of ROOMS) for (const k of seen.get(r)) { if (half.has(`${r}/${k}`)) continue; const mine = { room: r, spots: [], ways: new Map() }, todo = [k]; all.push(mine); half.set(`${r}/${k}`, mine); while (todo.length) { const c = todo.pop(); mine.spots.push(c); for (const d of [2, -2, 512, -512]) if (seen.get(r).has(c + d) && !half.has(`${r}/${c + d}`)) { half.set(`${r}/${c + d}`, mine); todo.push(c + d); } } }
+  for (const [r, way, x, f, a] of links) { const to = half.get(`${a.room}/${a.feet * 256 + a.x}`), w = half.get(`${r}/${f * 256 + x}`).ways; if (!w.has(way)) w.set(way, new Set()); w.get(way).add(to); }
+  halved.set(key, all); return all;
+}
+const arrived = (g, h) => g.in.split(" ").includes(h.room) && (!g.how || SPOTS.some((s) => s.room === h.room && s.how === g.how && h.spots.some((k) => near(s, k & 255, k >> 8)))) && (!g.take || reaches(h.spots, PRIZES.find((p) => p.flag === g.take).at));
+function guide(n, flags) {
+  const g = GOALS[n], all = halves(flags), cost = new Map(), way = new Map(), toll = (h) => (LAIRS[h.room]?.[0] === "MAGE" ? 4 : 1);
+  for (const h of all) if (arrived(g, h)) { cost.set(h, 0); way.set(h, HERE); }
+  for (let again = true; again;) { again = false; for (const h of all) for (const [w, tos] of h.ways) { const c = Math.max(...[...tos].map((t) => (cost.has(t) ? cost.get(t) + toll(t) : 1e9))); if (c < (cost.get(h) ?? 1e9)) { cost.set(h, c); way.set(h, w); again = true; } } }
+  return { all, way };
+}
+/** ways()[goal][room]: 0 to 3 for a side, HERE, or HERE for somewhere he cannot yet be. */
+export const ways = () => GOALS.map((_, n) => { const { all, way } = guide(n, opened(n)), open = guide(n, opened(n, ["THORNS", "LEVER"])), of = (g, r) => { const h = g.all.filter((x) => x.room === r && g.way.has(x)).sort((a, b) => b.spots.length - a.spots.length)[0]; return h && g.way.get(h); }; return ROOMS.map((r) => of({ all, way }, r) ?? of(open, r) ?? HERE); });
+/** Do as the arrows say from everywhere, whatever is open: does he always get there? */
+function lost() {
+  const say = [], table = ways();
+  for (const [n, g] of GOALS.entries()) for (const more of [[], ["THORNS"], ["LEVER"], ["THORNS", "LEVER"]]) for (const from of halves(opened(n, more))) {
+    let set = [from], hops = 0;
+    for (; set.length && hops < 40; hops++) { const next = new Set(); for (const h of set) { if (arrived(g, h)) continue; const to = h.ways.get(table[n][ROOMS.indexOf(h.room)]); if (!to) { say.push(`"${g.say}": the arrow in ${h.room} cannot be followed`); continue; } for (const t of to) next.add(t); } set = [...next]; }
+    if (set.length) say.push(`"${g.say}": the arrows from ${from.room} go round and round`);
+  }
+  return say;
+}
 export function check() {
   const shut = flood(false), open = flood(true), say = [], story = playThrough();
   for (const r of INSIDE) if (shut.seen.get(r).size) say.push(`${r} can be reached with the gate shut`);
   for (const r of ROOMS) if (!open.seen.get(r).size) say.push(`${r} cannot be reached`);
   if (![...open.seen.get(HEART)].some((k) => atHeart(HEART, k & 255, k >> 8))) say.push("the throne cannot be reached");
-  for (const f of FLAGS) if (!story.has.has(f) && f !== "DEAD") say.push(`${f} can never happen`);
+  for (const f of FLAGS) if (!story.has.has(f) && f !== "DEAD" && f !== "NEVER") say.push(`${f} can never happen`);
   for (const s of SPOTS) if (![...open.seen.get(s.room)].some((k) => near(s, k & 255, k >> 8))) say.push(`nobody can get to the ${s.how} in ${s.room}`);
+  for (const g of GOALS) for (const f of [g.need, ...g.done]) if (f && !FLAGS.includes(f)) say.push(`"${g.say}" waits for ${f}, which is not a flag`);
+  say.push(...lost());
   const back = [SOUTH, NORTH, EAST, WEST];
   for (const [r, way, x, f, a] of open.links) {
     const rev = a.byDoor ? NORTH : back[way];

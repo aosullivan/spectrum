@@ -105,6 +105,16 @@ plays the story through on paper and refuses a world that cannot be finished.
 - **Gods.** Favour is earned by deeds, five stars at most, and spent at shrines:
   the Dagda heals, the Morrigan drives off the stalker, Lugh clears the room and
   shields. Brigid wants the library's candle.
+- **Guidance** (owner, 2026-12-22, after playing: "not really clear where to go
+  or what to do"). The panel's last line always says the next thing to do, with
+  an arrow either side for the way to leave the room; in the right room they
+  turn to stars. The room's name moved up into the panel's top edge. `GOALS` in
+  story.mjs is the list, in order; the first not done is shown. Side quests are
+  only mentioned once he carries the thing, so finding them is still his. The
+  exporter works out the ways (`ways()` in world.mjs) and refuses a world where
+  following them from any room does not arrive. Every half of a room must agree
+  on one arrow, which is why two rooms had a wall opened. The `guided-N` tests
+  play the game reading only that line and those arrows off the screen.
 - **The Barrow King** holds the High Seat once the crown is whole. He paces,
   gathers, charges until a wall stops him, and can be hurt only while he reels.
   Half beaten, he throws fire. He keeps his wounds if his man leaves or dies.
@@ -233,7 +243,7 @@ snapshot booting and AY registers making a sound from C.
   re-reads — copy to locals (memory: `spectrum-sdcc-so3-miscompiles`).
 - **Room storage.** A room is a plain 16x10 map of 16x16 tiles, 160 bytes. A
   region may use 256 tiles and 1024 cells; 64 rooms fill less than half of each
-  bank. What is scarce is program space, not room space: 136 bytes are
+  bank. What is scarce is program space, not room space: 70 bytes are
   left, so new content should be data, and new code must first free some.
 - [world.mjs](../scripts/barrowkeep-v4/world.mjs) models what is solid and where
   exits lead. The exporter will not write a world with a one-way exit, an

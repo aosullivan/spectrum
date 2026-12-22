@@ -13,7 +13,8 @@ export const FLAGS = ["ALWAYS", "FAVOUR",
   "GAVE_SILVER", "GAVE_CANDLE", "GAVE_BOOK", "GAVE_RING", "GAVE_HAM", "GAVE_HARP",
   "BLADE", "MANTLE", "LIGHT", "VEIL",                                      // powers, as the panel shows them
   "EMBER", "RIME", "MIRROR", "HOLLOW",                                     // sorcerers beaten, in the order of their spells
-  "GATE", "WAKE1", "WAKE2", "WOKEN", "BELL1", "BELL2", "RUNG", "LEVER", "THORNS", "REST", "DEAD", "KING", "WELL1", "WELL2", "LUCK", "QUARTER1", "QUARTER2", "QUARTER3", "QUARTER4"];
+  "GATE", "WAKE1", "WAKE2", "WOKEN", "BELL1", "BELL2", "RUNG", "LEVER", "THORNS", "REST", "DEAD", "KING", "WELL1", "WELL2", "LUCK", "QUARTER1", "QUARTER2", "QUARTER3", "QUARTER4",
+  "MET_SMITH", "READ_WITCH", "HEARD_BELLS", "NEVER"];                       // only there to tell the guide what he has been told
 /** Things lying about. The crown's four quarters come first: two outside, two in. */
 export const PRIZES = [
   { room: "barrow", at: [15, 15], flag: "QUARTER1", when: "WOKEN" }, { room: "felled", at: [15, 15], flag: "QUARTER2", when: "REST" },
@@ -38,11 +39,11 @@ export const SPOTS = [
   // --- people
   { room: "curtain", at: 9, how: "TALK", rules: [
     R("BOTH QUARTERS! NOW THE BARBICAN WILL OPEN TO YOU. THE DEAD KING IS INSIDE.", { need: "GATE" }),
-    R("THE CROWN IS IN FOUR. TWO LIE OUT HERE: BARROW AND GRAVES. SEE THE SMITH FIRST, UP NORTH.") ] },
+    R("HURT? PRAY TO THE DAGDA IN THE DEEP WOOD, SOUTH WEST OF HERE. A STAR OF FAVOUR BUYS YOUR HEALTH.") ] },
   { room: "smithy", at: 3, how: "TALK", rules: [
     R("THERE. A SILVER EDGE. NOW THE DEAD WILL FEEL IT, AND LIE DOWN.", { need: "SILVER", lack: "GAVE_SILVER", set: ["GAVE_SILVER", "BLADE"], sound: "GIFT", favour: 1 }),
     R("KEEP IT CLEAN. THE GRAVEYARD IS SOUTH, PAST THE WOLF RUN.", { need: "BLADE" }),
-    R("IRON GOES THROUGH THE DEAD LIKE SMOKE. BRING ME SILVER. THE SORCERER IN THE WEST TOWER HAS IT. HIT HIS FIRE BACK!") ] },
+    R("IRON GOES THROUGH THE DEAD LIKE SMOKE. BRING ME SILVER. THE SORCERER IN THE WEST TOWER HAS IT. HIT HIS FIRE BACK!", { set: ["MET_SMITH"] }) ] },
   { room: "hollowoak", at: 3, how: "TALK", rules: [
     R("MY BOOK! THEN TAKE WHAT IT TAUGHT ME. SWING, AND LIGHT WILL LEAVE THE BLADE.", { need: "BOOK", lack: "GAVE_BOOK", set: ["GAVE_BOOK", "LIGHT"], sound: "GIFT", favour: 1 }),
     R("LIGHT GOES WHERE A SWORD CANNOT.", { need: "LIGHT" }),
@@ -61,7 +62,7 @@ export const SPOTS = [
     R("I DIED WAITING. MY RING IS IN THE OUBLIETTE, BEHIND THE BARS. A LEVER IN THE GUARD ROOM LIFTS THEM.") ] },
   { room: "dungeon", at: 9, how: "TALK", rules: [
     R("I HEARD THEM RING! GO TO THE TREASURY.", { need: "RUNG" }),
-    R("THREE BELLS FREE THE TREASURE. FIRST THE CHAPEL, THEN THE TROPHY HALL, THEN THE GALLERY.") ] },
+    R("THREE BELLS FREE THE TREASURE. FIRST THE CHAPEL, THEN THE TROPHY HALL, THEN THE GALLERY.", { set: ["HEARD_BELLS"] }) ] },
   // --- gods
   { room: "deepwood", at: 5, how: "PRAY", rules: [
     R("THE DAGDA LAUGHS AND STIRS HIS CAULDRON. YOU ARE WHOLE AGAIN.", { need: "FAVOUR", act: "HEAL", sound: "PRAY", favour: -1 }), R(SHUT, { sound: "SILENT" }) ] },
@@ -78,7 +79,7 @@ export const SPOTS = [
   { room: "stones", at: 11, how: "HIT", rules: [R(null, { need: "WOKEN", sound: "STONE1" }), R(null, { lack: "WAKE1", set: ["WAKE1"], sound: "STONE1" }), R(null, { act: "UNSET", set: ["WAKE1"], sound: "WRONG" })] },
   { room: "stones", at: 3, how: "HIT", rules: [R(null, { need: "WOKEN", sound: "STONE2" }), R(null, { need: "WAKE1", lack: "WAKE2", set: ["WAKE2"], sound: "STONE2" }), R(null, { act: "UNSET", set: ["WAKE1"], sound: "WRONG" })] },
   { room: "stones", at: 7, how: "HIT", rules: [R(null, { need: "WOKEN", sound: "STONE3" }), R("THE STONES HUM. SOMEWHERE NEAR, THE BARROW GIVES UP WHAT IT HOLDS.", { need: "WAKE2", set: ["WOKEN"], sound: "THUNDER", favour: 1 }), R(null, { act: "UNSET", set: ["WAKE1"], sound: "WRONG" })] },
-  { room: "witchstone", at: 7, how: "READ", rules: [R("THREE STONES SLEEP. STRIKE THE EAST, WHERE THE SUN GETS UP. THEN THE WEST, WHERE IT LIES DOWN. THEN THE NOON.")] },
+  { room: "witchstone", at: 7, how: "READ", rules: [R("THREE STONES SLEEP. STRIKE THE EAST, WHERE THE SUN GETS UP. THEN THE WEST, WHERE IT LIES DOWN. THEN THE NOON.", { set: ["READ_WITCH"] })] },
   { room: "barrow", at: 7, how: "READ", rules: [R("THE BARROW IS OPEN.", { need: "WOKEN" }), R("CUT IN THE STONE: WAKE THE THREE AND I OPEN. THE WITCH STONE KNOWS THE ORDER.")] },
   // --- the bells
   { room: "chapel", at: 7, how: "HIT", rules: [R(null, { need: "RUNG", sound: "BELL1" }), R(null, { lack: "BELL1", set: ["BELL1"], sound: "BELL1" }), R(null, { need: "BELL1", lack: "BELL2", sound: "BELL1" }), R("THE ECHO DIES. BEGIN AGAIN.", { act: "UNSET", set: ["BELL1"], sound: "WRONG" })] },
@@ -103,8 +104,45 @@ export const SPOTS = [
   { room: "kings", at: 3, how: "READ", rules: [R("HE CHARGES LIKE THE BOAR. LET THE WALL STOP HIM. STRIKE WHILE HE REELS.")] },
   { room: "blackwater", at: 6, how: "READ", rules: [R("SOMETHING BREATHES UNDER THE WATER. IT IS IN NO HURRY.")] },
 ];
+/*
+ * What to do next, always on the bottom line, with an arrow either side of it
+ * for the way to go. The first that is not done is the one shown. One with a
+ * `need` waits for that, so nobody is told where to take a thing he has not got.
+ * `in` is where the arrows lead; there they turn to stars.
+ */
+export const GOALS = [
+  { say: "SEE THE SMITH", in: "smithy", how: "TALK", done: ["MET_SMITH", "SILVER"] },
+  { say: "BEAT THE SORCERER", in: "wtower", done: ["EMBER"] },
+  { say: "TAKE THE SILVER", in: "wtower", take: "SILVER", done: ["SILVER"] },
+  { say: "BACK TO THE SMITH", in: "smithy", how: "TALK", done: ["BLADE"] },
+  { say: "LAY FIVE TO REST", in: "darkhollow felled", done: ["REST"] },
+  { say: "TAKE THE QUARTER", in: "felled", take: "QUARTER2", done: ["QUARTER2"] },
+  { say: "READ WITCH STONE", in: "witchstone", how: "READ", done: ["READ_WITCH", "WOKEN"] },
+  { say: "HIT EAST WEST NOON", in: "stones", how: "HIT", done: ["WOKEN"] },
+  { say: "BACK TO THE BARROW", in: "barrow", take: "QUARTER1", done: ["QUARTER1"] },
+  { say: "TO THE BARBICAN", in: "barbican", done: ["GATE"] },
+  { say: "HARP TO MINSTREL", in: "feasting", how: "TALK", need: "HARP", done: ["GAVE_HARP"] },
+  { say: "HAM TO THE COOK", in: "kitchens", how: "TALK", need: "HAM", done: ["GAVE_HAM"] },
+  { say: "RING TO THE GHOST", in: "cloister", how: "TALK", need: "RING", done: ["GAVE_RING"] },
+  { say: "ASK THE PRISONER", in: "dungeon", how: "TALK", done: ["HEARD_BELLS", "RUNG"] },
+  { say: "RING CHAPEL BELL", in: "chapel", how: "HIT", done: ["BELL1", "RUNG"] },
+  { say: "RING TROPHY BELL", in: "trophy", how: "HIT", done: ["BELL2", "RUNG"] },
+  { say: "RING GALLERY BELL", in: "gallery", how: "HIT", done: ["RUNG"] },
+  { say: "TO THE TREASURY", in: "treasury", take: "QUARTER3", done: ["QUARTER3"] },
+  { say: "BEAT THE SORCERER", in: "library", done: ["RIME"] },
+  { say: "TAKE THE CANDLE", in: "library", take: "CANDLE", done: ["CANDLE"] },
+  { say: "CANDLE TO BRIGID", in: "chapelruin", how: "PRAY", done: ["MANTLE"] },
+  { say: "BOOK TO WISE MAN", in: "hollowoak", how: "TALK", need: "BOOK", done: ["GAVE_BOOK"] },
+  { say: "WALK INTO THE FIRE", in: "kings", take: "QUARTER4", done: ["QUARTER4"] },
+  { say: "FACE THE DEAD KING", in: "highseat", done: ["KING"] },
+  { say: "TAKE THE THRONE", in: "highseat", done: ["NEVER"] },
+];
+/** Which of them is on the line, given the flags that are up. */
+export const goalOf = (up) => GOALS.findIndex((g) => (!g.need || up.has(g.need)) && !g.done.some((f) => up.has(f)));
+
 /** Said by the game itself. */
 export const LINES = {
+  BEGIN: "THE CROWN IS IN FOUR QUARTERS. FIND THEM ALL. THE LINE BELOW TELLS YOU WHAT TO DO NEXT, AND THE ARROWS WHICH WAY TO GO.",
   KING_WAKES: "SO. YOU HAVE BROUGHT ME MY CROWN. KNEEL, OR I SHALL WEAR YOU TOO.", KING_FALLS: "THE BARROW KING IS DUST. HIS CHAIR IS EMPTY. SET THE CROWN UPON IT.",
   DEAD_REST: "FIVE LAID TO REST. THE GROUND IS STILL, AND THE OPEN GRAVES GIVE UP A CROWN.", CROWN_WHOLE: "FOUR QUARTERS MADE WHOLE. TAKE IT TO THE HIGH SEAT. HE WILL BE WAITING.",
   IRON: "YOUR SWORD GOES THROUGH IT LIKE SMOKE. ONLY SILVER BITES THE DEAD.",

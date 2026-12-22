@@ -11,9 +11,9 @@ import { Screen, WHT, RED, YEL, CYA, MAG, BR } from "./screen.mjs";
 import * as A from "./art.mjs";
 import { WORLD, HEART, GATEHOUSE, draw } from "./realm.mjs";
 import * as F from "./figures.mjs";
-import { FLAGS, PRIZES, SPOTS, HOW, ACTS, SOUNDS, LINES, LAIRS, BARRIERS, boxOf } from "./story.mjs";
+import { FLAGS, PRIZES, SPOTS, HOW, ACTS, SOUNDS, LINES, LAIRS, BARRIERS, GOALS, boxOf } from "./story.mjs";
 import { soundTable, SOUND_BYTES } from "./sounds.mjs";
-import { ROOMS, SOLID, FLOOR, states, check } from "./world.mjs";
+import { ROOMS, SOLID, FLOOR, states, check, ways, HERE } from "./world.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 /** A room as it stands empty: no cast, no crown piece, both sockets bare. */
@@ -24,7 +24,7 @@ export const attrOf = (a) => (a & 7) | (a & 8 ? 0x40 : 0);
 
 /** The 128's spare banks. 5 holds the screen, 2 the program and 0 the buffers; 7 has what every region shares. */
 export const REGIONS = [{ name: "grounds", bank: 1 }, { name: "wall", bank: 3 }, { name: "castle", bank: 4 }, { name: "below", bank: 6 }];
-const SHARED_BANK = 7, BANK_BYTES = 16384, MAX_ROOMS = 64, SPRITE_ROOM = 3968, CELLS_AT = 0x5b00, CELLS_ROOM = 1280, SOUNDS_ROOM = 0x7e00 - 0x7a00;
+const SHARED_BANK = 7, BANK_BYTES = 16384, MAX_ROOMS = 64, SPRITE_ROOM = 3968, CELLS_AT = 0x5b00, CELLS_ROOM = 1280, SOUNDS_ROOM = 0x7d00 - 0x7a00, HERE_ROOM = 0x7e00 - 0x7d00;
 /** Creatures in the game's order: from CROW on they fly. */
 export const KINDS = ["BOAR", "HOUND", "WOLF", "GUARD", "BONES", "MAGE", "CROW", "BAT"];
 /** The first two open the gate. */
@@ -35,11 +35,11 @@ export function wrap(say) {
   const rows = [""]; for (const w of say.split(/\s+/)) if ((rows.at(-1) + " " + w).trim().length <= SPEECH.wide) rows[rows.length - 1] = (rows.at(-1) + " " + w).trim(); else rows.push(w);
   if (rows.length > SPEECH.high) throw new Error(`too long to say: ${say}`); while (rows.length < SPEECH.high) rows.push(""); return rows.map((x) => x.padEnd(SPEECH.wide));
 }
-/** Text for the panel's last row, already centred. */
-const COLUMNS = 18;
+/** A line of the panel, already centred. Two over the longest name, so that has a gap at each end. */
+const COLUMNS = 20, LETTERS = 18;
 export const BOONS = ["SWIFT FEET", "NOTHING HARMS YOU", "ALL ELSE IS BLIND", "TURNED ABOUT", "ROOTED"];
 /** Lines the panel can show besides a room's name. */
-export const SAYS = [...BOONS, "TO THE HIGH SEAT", "THE CROWN IS WHOLE", "PRESS 0 TO TALK", "PRESS 0 TO READ", "PRESS 0 TO PRAY"];
+export const SAYS = [...BOONS, "THE CROWN IS WHOLE", "PRESS 0 TO GO ON", "PRESS 0 TO TALK", "PRESS 0 TO READ", "PRESS 0 TO PRAY", ...GOALS.map((g) => g.say)];
 
 /** Cells of 8x8, each kept once with its colour. */
 class Cells {
@@ -60,12 +60,16 @@ function generate() {
   const lit = ui.drawing(A.FLAME, YEL | BR), alt = ui.drawing(A.FLAME_ALT, YEL | BR), cold = ui.drawing(A.FLAME_COLD, WHT);
   const glyph = (ch, ink) => { const t = new Screen(); A.text(t, 0, 0, ch, ink); return ui.add(cellBytes(t, 0, 0), attrOf(ink)); };
   const digit = [..."0123456789"].map((d) => glyph(d, CYA));
-  const centred = (n) => { if (n.length > COLUMNS) throw new Error(`"${n}" is over ${COLUMNS} letters`); const o = Array(COLUMNS).fill(0); [...n].forEach((c, i) => { o[9 - (n.length >> 1) + i] = glyph(c, YEL); }); return o; };
-  const titles = ROOMS.map((r) => centred(WORLD[r].title)), says = SAYS.map(centred);
+  const centred = (n) => { if (n.length > LETTERS) throw new Error(`"${n}" is over ${LETTERS} letters`); const o = Array(COLUMNS).fill(0); [...n].forEach((c, i) => { o[10 - (n.length >> 1) + i] = glyph(c, YEL); }); return o; };
+  const says = SAYS.map(centred);
   const goods = PRIZES.slice(4).flatMap((p) => ui.drawing(...F.GOODS[p.flag])), badge = Object.fromEntries(Object.entries(F.BADGES).map(([n, d]) => [n, ui.drawing(...d)[0]])), skull = ui.drawing(F.SKULL, MAG | BR)[0], rule = ui.drawing(["########", "........", "########"], WHT)[0];
   const spoken = [], say = (x) => { if (!x) return 0; if (!spoken.includes(x)) spoken.push(x); return spoken.indexOf(x) + 1; };
   const empty = bareRoom("bailey"), panel = [];          // the bailey is drawn holding nothing
   for (let cy = 20; cy < 24; cy++) for (let cx = 0; cx < 32; cx++) panel.push(cy === 23 ? 0 : ui.of(empty, cx, cy));
+  // A room's name is set into the panel's top edge, with a gap either side of it.
+  const titles = ROOMS.map((r) => { const n = WORLD[r].title, o = centred(n), from = 10 - (n.length >> 1); return o.map((c, i) => (i < from - 1 || i > from + n.length ? panel[6 + i] : c)); });
+  const arrows = F.ARROWS.map((rows) => ui.add(cellBytes((() => { const t = new Screen(); t.stamp(0, 0, rows, WHT | BR); return t; })(), 0, 0), attrOf(WHT | BR)));
+  if (arrows.some((c, i) => c !== arrows[0] + i)) throw new Error("the arrows are not in a row");
   // The portcullis, row by row, and the spiked foot that climbs as it lifts.
   const gatehouse = bareRoom(GATEHOUSE), rows = [4, 5, 6, 7].map((y) => gatehouse.gate.filter((c) => c[1] === y).map((c) => c[0]));
   for (const x of rows) if (!x.length || x.at(-1) - x[0] !== x.length - 1) throw new Error("the portcullis has a hole in it");
@@ -128,12 +132,16 @@ function generate() {
     ROOM_PRIZE: (d, r) => prizeOf(r) + 1, ROOM_PRIZE_CX: (d, r) => PRIZES[prizeOf(r)]?.at[0] ?? 0, ROOM_PRIZE_CY: (d, r) => PRIZES[prizeOf(r)]?.at[1] ?? 0, ROOM_PRIZE_FLAG: (d, r) => flag(PRIZES[prizeOf(r)]?.flag), ROOM_PRIZE_WHEN: (d, r) => flag(PRIZES[prizeOf(r)]?.when),
     ROOM_SHUT: (d, r) => flag(BARRIERS[r]?.flag), ROOM_FOE: (d, r) => (LAIRS[r] ? (KINDS.indexOf(LAIRS[r][0]) + 1) | (LAIRS[r][1] << 4) : 0), ROOM_SPOTS: (d, r) => spotsOf[r][0], ROOM_SPOT_COUNT: (d, r) => spotsOf[r][1],
   };
+  // The way to each goal, from here: one byte for each different set of ways, since several goals share a place.
+  const way = ways(), roads = [], roadOf = way.map((w) => { let i = roads.findIndex((x) => x.join() === w.join()); if (i < 0) i = roads.push(w) - 1; return i; }); if (arrows.length !== HERE + 1) throw new Error("an arrow for each side, and one for here");
+  facts.ROOM_WAYS = (d, r) => roads.map((w) => w[ROOMS.indexOf(r)]);
+  const factsBefore = 4 + Object.keys(facts).length - 2, goals = GOALS.flatMap((g, i) => [flag(g.need), flag(g.done[0]), flag(g.done[1] ?? g.done[0]), factsBefore + roadOf[i]]);
   const table = ROOMS.flatMap((r) => Object.values(facts).flatMap((f) => f(WORLD[r], r))), ROW = table.length / ROOMS.length;
-  const shared = { SPRITES: sprites, CELLS: [...ui.bits.flat(), ...ui.attrs], ROOMS: table, SPOTS: spots, RULES: rules, NAMES: [...titles.flat(), ...says.flat()], SPEECH: speech, PANEL: panel, SOUNDS: soundTable() };
+  const shared = { SPRITES: sprites, CELLS: [...ui.bits.flat(), ...ui.attrs], ROOMS: table, SPOTS: spots, RULES: rules, NAMES: [...titles.flat(), ...says.flat()], SPEECH: speech, PANEL: panel, SOUNDS: soundTable(), GOALS: goals };
   let where7 = 0xc000; const farDefs = Object.entries(shared).map(([n, v]) => { const l = `#define FAR_${n} ((const uint8_t *)${where7})`; where7 += v.length; return l; });
   banks[SHARED_BANK] = Object.values(shared).flat();
-  if (sprites.length > SPRITE_ROOM) throw new Error("the sprites do not fit"); if (ROW > 24) throw new Error("a room has more facts than there is room for at 0x7940"); if (SPEECH.wide * SPEECH.high > 0x7a00 - 0x7980) throw new Error("a speech would run into the sounds"); if (FLAGS.length > 64) throw new Error("too many flags");
-  if (shared.SOUNDS.length > SOUNDS_ROOM) throw new Error("the sounds do not fit");
+  if (sprites.length > SPRITE_ROOM) throw new Error("the sprites do not fit"); if (ROW > HERE_ROOM) throw new Error("a room has more facts than there is room for at 0x7d00"); if (SPEECH.wide * SPEECH.high > 0x7a00 - 0x7980) throw new Error("a speech would run into the sounds"); if (FLAGS.length > 64) throw new Error("too many flags");
+  if (shared.SOUNDS.length + goals.length > SOUNDS_ROOM) throw new Error("the sounds and goals do not fit");
   console.log(`  bank ${SHARED_BANK} shared   ${Object.entries(shared).map(([n, v]) => `${n.toLowerCase()} ${v.length}`).join(", ")}: ${banks[SHARED_BANK].length} bytes, ${BANK_BYTES - banks[SHARED_BANK].length} free`);
   console.log(`  ${ui.bits.length} cells for the program's own use; ${SPOTS.length} spots, ${rules.length / 8} rules, ${spoken.length} speeches`);
   for (const [b, x] of Object.entries(banks)) if (x.length > BANK_BYTES) throw new Error(`bank ${b} is ${x.length - BANK_BYTES} bytes over`);
@@ -146,11 +154,11 @@ function generate() {
     `#define ROOM_COUNT ${ROOMS.length}`, ...factDefs, `#define HERE_BYTES ${ROW}`, `#define SHARED_BANK ${SHARED_BANK}`, ...farDefs,
     `#define CELL_COUNT ${ui.bits.length}`, `#define CHAR_BITS ((uint8_t *)${CELLS_AT})`, `#define CHAR_ATTR ((uint8_t *)${CELLS_AT + ui.bits.length * 8})`,
     ...FLAGS.map((f, i) => `#define F_${f} ${i}`), `#define FLAG_COUNT ${FLAGS.length}`, ...ACTS.slice(1).map((n, i) => `#define ACT_${n} ${i + 1}`), ...HOW.map((n, i) => `#define HOW_${n} ${i}`), ...lines,
-    `#define SOUND_BYTES ${SOUND_BYTES}`, `#define SOUND_TABLE_BYTES ${shared.SOUNDS.length}`, ...SOUNDS.slice(1).map((n, i) => `#define SFX_${n} ${i + 1}`),
+    `#define SOUND_BYTES ${SOUND_BYTES}`, `#define SOUND_TABLE_BYTES ${shared.SOUNDS.length}`, `#define GOAL_TABLE_BYTES ${goals.length}`, ...SOUNDS.slice(1).map((n, i) => `#define SFX_${n} ${i + 1}`),
     `#define SPEECH_WIDE ${SPEECH.wide}`, `#define SPEECH_HIGH ${SPEECH.high}`,
     ...["curtain", "barbican", "kings", HEART].map((n) => `#define ROOM_${n.toUpperCase()}_ID ${ROOMS.indexOf(n)}`),
     `#define CH_SPIKE ${spike}`, arr("GATE_X0", rows.map((x) => x[0])), arr("GATE_X1", rows.map((x) => x.at(-1))),
-    `#define COLUMNS ${COLUMNS}`, `#define SAY_SEAT ${BOONS.length}`, `#define SAY_WHOLE ${BOONS.length + 1}`, `#define SAY_PRESS ${BOONS.length + 2}`,
+    `#define COLUMNS ${COLUMNS}`, `#define SAY_WHOLE ${BOONS.length}`, `#define SAY_ON ${BOONS.length + 1}`, `#define SAY_PRESS ${BOONS.length + 2}`, `#define SAY_GOAL ${BOONS.length + 5}`, `#define CH_ARROW ${arrows[0]}`,
     arr("PRIZE_CHARS", [...shard, ...goods]), arr("BADGES", [badge.BLADE, badge.MANTLE, badge.LIGHT, badge.VEIL]), `#define CH_FAVOUR ${badge.FAVOUR}`, `#define CH_SKULL ${skull}`, `#define CH_RULE ${rule}`, `#define CH_HEART ${heart}`, `#define CH_HEART_OUT ${heartOut}`, `#define CH_HELM ${helm}`,
     arr("CROWN_CHARS", crown.flat()), arr("DIGIT_CHARS", digit), arr("FLAME_LIT", lit), arr("FLAME_ALT", alt), arr("FLAME_COLD", cold),
     ...where, `#define SPRITE_BYTES ${sprites.length}`, `#define NARROW_ROWS ${narrow}`, `#define WIDE_ROWS ${cast.HERO_SWING.length}`, `#define KING_ROWS ${cast.KING_A.length * 2}`,
