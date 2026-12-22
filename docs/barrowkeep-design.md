@@ -149,6 +149,21 @@ snapshot booting and AY registers making a sound from C.
    the one room. The room is stored uncompressed; packing is milestone 3 work.
    *Owner reviews.*
 3. **The world.** 60–80 screens, both halves, the gate, flames, pieces, stalker.
+   **Six rooms done** (2026-12-21): Curtain Wall x2, Outer Bailey, Barbican,
+   Great Hall, Undercroft, joined as below, with the gate, all four crown pieces
+   and one creature a room. Finishing the crown ends the game until there is a
+   heart to carry it to. *Owner reviews.*
+
+       castle     Great Hall === Undercroft     also joined by the stair
+                      |
+                    (gate)
+                      |
+       outside    Barbican  === Outer Bailey    === goes round at the edges
+                      |              |
+                  Curtain 2 === Curtain 1       start; its south gap goes round
+                                                to the top of the Bailey
+
+   Still to come: flames, stalker, random spawns, the rest of the screens.
 4. **Score and polish.** Full soundtrack, title screen, tuning.
 
 ## Declined branches (do not silently reopen)
@@ -188,9 +203,19 @@ snapshot booting and AY registers making a sound from C.
 - Single self-contained C file is a hard pipeline constraint.
 - `-SO3` is fixed and miscompiles struct-array walks and post-call pointer
   re-reads — copy to locals (memory: `spectrum-sdcc-so3-miscompiles`).
-- Screens are compact descriptors (region + short object list, ~16–32 bytes)
-  expanded at draw time. Storing 16×16-cell maps at a byte per cell would cost
-  256 bytes a screen and blow the budget.
+- **Room storage, as measured.** A room is a 16x10 map of 16x16 tiles, packed by
+  `pack()` in export.mjs to 115-134 bytes, not the 16-32 once hoped for. The six
+  share 453 cells and 218 tiles (5.4K). A second room in a known style costs
+  about 150 bytes all told; a first room in a new style up to 1.7K.
+- **The room budget is the open problem.** 211 bytes are free under the
+  interrupt table and about 4.5K in scattered gaps, so roughly 30 more rooms in
+  existing styles with no new code at all. Giving up the 5K pristine copy of the
+  room for cell indexes would buy about 25 more. Flames, stalker, title art and
+  music also need room, so 60-80 screens does not fit as things stand.
+- [world.mjs](../scripts/barrowkeep-v4/world.mjs) models what is solid and where
+  exits lead. The exporter will not write a world with a one-way exit, an
+  unreachable room or piece, or a way round the gate.
+- Sprites are stored facing one way and mirrored into 0x7400 at boot.
 - AY access is port `0xFFFD` (register select) and `0xBFFD` (data).
 - **The game must run its own IM2 interrupt.** z88dk starts with interrupts
   disabled and cannot simply enable them: `-clib=sdcc_iy` gives IY to the

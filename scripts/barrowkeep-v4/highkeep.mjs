@@ -11,8 +11,8 @@ export const maps = {
   hall: [
     "WWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWW",
     "................", "................",
-    "WWWWWW..WWWWWW..", "WWWWWW..WWWWWW..",
-    "W...............", "W...............",
+    "WWWWWW..WWWWW..W", "WWWWWW..WWWWW..W",
+    "W..............W", "W..............W",
     "WWWWWW..WWWWWWWW",
   ],
   bailey: [
@@ -37,10 +37,10 @@ export const maps = {
   ],
   undercroft: [
     "WWDDWWWWWWWWWWWW", "WWDDWWWWWWWWWWWW", "WWDDWWWWWWWWWWWW",
-    "...............W", "...............W",
+    "................", "................",
     "WWWWW..WWWWWW..W", "WWWWW..WWWWWW..W",
-    "W...............", "W...............",
-    "WWWWWWWWW..WWWWW",
+    "W..............W", "W..............W",
+    "WWWWWWWWWWWWWWWW",
   ],
 };
 
@@ -245,19 +245,18 @@ export function hall(s) {
     const c = b * 8; pier(s, c, 1, 4); arch(s, c + 2, 1, WHT, 4);
     if (b === 0 || b === 2) { window(s, c + 2, 1); }
   }
-  brickIn(s, 10); brickIn(s, 26); plinth(s, 0, 5, 32, WHT);
+  brickIn(s, 10); plinth(s, 0, 5, 32, WHT); door(s, 26);     // the last bay is the stair down to the undercroft
   s.clearCells(11, 3, 4, 2); s.stamp(88, 24, [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 21, 22].map((i) => BANNER[i]), RED | BR); // short: the face's last row stays plain
-  s.sprite(28, 3, CANDLES, YEL | BR);
   // inner walls: walk on top, blind arcade below
-  for (const [x0, n] of [[0, 12], [16, 12]]) {
+  for (const [x0, n] of [[0, 12], [16, 10]]) {
     merlons(s, x0, 10, n, WHT);
-    for (let i = 0; i < n; i += 4) { s.stamp((x0 + i) * 8, 88, NICHE, MAG); brick(s, (x0 + i + 2) * 8, 88, 16, 16, MAG); }
+    for (let i = 0; i < n; i += 4) { s.stamp((x0 + i) * 8, 88, NICHE, MAG); if (i + 2 < n) brick(s, (x0 + i + 2) * 8, 88, 16, 16, MAG); }
     plinth(s, x0, 13, n, MAG);
   }
   plan(s, m); s.lanes(m);
   moonfall(s, m, 2, 6, 4); moonfall(s, m, 18, 6, 4);
   s.sprite(3, 14, A.FLAME, YEL | BR);
-  s.actor(13, 14, A.HERO, WHT | BR); s.actor(25, 7, A.HOUND, RED | BR); s.sprite(27, 15, A.SHARD, YEL | BR); s.actor(13, 7, A.GUARD, RED | BR);
+  s.actor(13, 14, A.HERO, WHT | BR); s.actor(25, 7, A.HOUND, RED | BR); s.pickup(27, 15, A.SHARD, YEL | BR); s.actor(13, 7, A.GUARD, RED | BR);
   lozenge(s, m);
   panel(s, "THE GREAT HALL", { motif });
 }
@@ -312,7 +311,7 @@ export function bailey(s) {                      // the grounds: no masonry at a
   s.sprite(22, 16, STONE, [CYA, CYA, WHT, WHT]);
   tuft(s, [[3, 7], [8, 9], [13, 6], [20, 7], [28, 9], [7, 12], [10, 13], [23, 12], [3, 16], [14, 15], [18, 17], [28, 15]]);
   s.sprite(5, 14, A.FLAME, YEL | BR);
-  s.actor(11, 14, A.HERO, WHT | BR); s.actor(17, 7, A.BOAR, RED | BR); s.actor(24, 11, A.CROW, CYA | BR); s.sprite(27, 16, A.SHARD, YEL | BR);
+  s.actor(11, 14, A.HERO, WHT | BR); s.actor(17, 7, A.BOAR, RED | BR); s.actor(24, 11, A.CROW, CYA | BR); s.pickup(27, 16, A.SHARD, YEL | BR);
   panel(s, "THE OUTER BAILEY", { motif, held: [0, 0, 0, 0] });
 }
 
@@ -370,7 +369,7 @@ maps.curtain2 = [
   "................", "................",
   "WWWW...WWWWWW..W", "WWWW...WWWWWW..W",
   "...............W", "...............W",
-  "WWWW..WWWWWWWWWW",
+  "WWWWWWWWWWWWWWWW",
 ];
 function curtainWall(s, key) {                   // dressed stone, banners, every kind of exit
   const m = maps[key], d = CURTAIN[key];
@@ -392,6 +391,9 @@ function curtainWall(s, key) {                   // dressed stone, banners, ever
 export const curtain = (s) => curtainWall(s, "curtain");
 export const curtain2 = (s) => curtainWall(s, "curtain2");
 
+/** The same gate with the portcullis up: the way into the castle. */
+export const barbicanOpen = (s) => { s.open = true; barbican(s); };
+maps.barbicanOpen = maps.barbican;
 export function barbican(s) {                    // the gate between the halves of the world
   const m = maps.barbican;
   for (let cy = 1; cy < 7; cy++) for (const cx of [0, 1, 30, 31]) ashlar(s, cx, cy, WHT);
@@ -405,10 +407,11 @@ export function barbican(s) {                    // the gate between the halves 
     if ((r < 44 && r > 37.5 && !joint) || (r < 36 && r > 33.4)) s.set(x, y, WHT);
   }
   const free = []; for (let cy = 2; cy < 8; cy++) for (let cx = 11; cx < 21; cx++) { if (Math.hypot(cx * 8 + 4 - mx, Math.min(0, cy * 8 + 4 - my)) < 32 && s.cellEmpty(cx, cy)) free.push([cx, cy]); }
-  for (const [cx, cy] of free) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { if (cy === 7 && j > 3) { if ((i === 3 || i === 4) && j < 7) s.set(cx * 8 + i, cy * 8 + j, YEL); continue; } if (i === 3 || i === 4 || j === 3 || j === 4) if (!(i === 5 || j === 2)) s.set(cx * 8 + i, cy * 8 + j, YEL); }
+  s.gate = free;
+  if (!s.open) for (const [cx, cy] of free) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { if (cy === 7 && j > 3) { if ((i === 3 || i === 4) && j < 7) s.set(cx * 8 + i, cy * 8 + j, YEL); continue; } if (i === 3 || i === 4 || j === 3 || j === 4) if (!(i === 5 || j === 2)) s.set(cx * 8 + i, cy * 8 + j, YEL); }
   // the lock: two sockets for the two outdoor pieces. One is home, so it is still shut.
   s.clearCells(13, 0, 6, 2);
-  A.CROWN.forEach((r, y) => [...r.slice(0, 16)].forEach((c, x) => { const on = (a, b) => a < 16 && A.CROWN[b]?.[a] === "#"; if (c === "#" && (x < 8 || !(on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)))) s.set(120 + x, y, x < 8 ? YEL | BR : BLU | BR); }));
+  A.CROWN.forEach((r, y) => [...r.slice(0, 16)].forEach((c, x) => { const home = !s.bare && x < 8, on = (a, b) => a < 16 && A.CROWN[b]?.[a] === "#"; if (c === "#" && (home || !(on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)))) s.set(120 + x, y, home ? YEL | BR : BLU | BR); }));
   for (const cx of [4, 24]) { s.clearCells(cx, 3, 4, 3); s.stamp(cx * 8, 24, BANNER, RED | BR); }
   A.thicket(s, (x, y) => at(m, x, y) === "T", depthOf(m), GRN);
   // moat: quay lip, then three rows of authored ripple
@@ -489,19 +492,19 @@ export function undercroft(s) {                  // no windows: candles, and wha
   // a barred drain, and roots that have found it
   for (let y = 24; y < 46; y++) for (let x = 176; x < 208; x++) if (x % 8 < 2 || y % 11 < 2) s.set(x, y, MAG);
   s.sprite(10, 2, CANDLES, YEL | BR); s.sprite(28, 2, CANDLES, YEL | BR);
-  for (const [x0, n] of [[0, 10], [14, 12], [30, 2]]) {
-    if (n > 2) merlons(s, x0, 10, n, CYA); brick(s, x0 * 8, 88, n * 8, 16, BLU); plinth(s, x0, 13, n, BLU);
+  for (const [x0, n] of [[0, 10], [14, 12]]) {
+    merlons(s, x0, 10, n, CYA); brick(s, x0 * 8, 88, n * 8, 16, BLU); plinth(s, x0, 13, n, BLU);
   }
   for (const cx of [3, 15, 21]) { s.clearCells(cx, 11, 4, 2); s.stamp(cx * 8, 88, LOCULUS, CYA); }
   plan(s, m, CYA); s.lanes(m);
   // standing water: you wade it
-  for (let y = 114; y < 142; y++) for (let x = 140; x < 246; x++) {
-    const d = Math.hypot((x + 0.5 - 192) / 50, (y + 0.5 - 128) / 13), rim = d < 1 && d > 0.93, ring = Math.abs(d - 0.62) < 0.05 || Math.abs(d - 0.3) < 0.07;
+  for (let y = 114; y < 142; y++) for (let x = 132; x < 238; x++) {
+    const d = Math.hypot((x + 0.5 - 184) / 50, (y + 0.5 - 128) / 13), rim = d < 1 && d > 0.93, ring = Math.abs(d - 0.62) < 0.05 || Math.abs(d - 0.3) < 0.07;
     if (rim || (ring && (x + 3) % 17 < 12)) s.set(x, y, BLU | BR);
   }
   for (const cx of [10, 28]) for (let i = 0; i < 4; i++) s.h(cx * 8 + 3 + i, 50 + i * 4, 10 - i * 2, YEL);
   s.sprite(4, 15, A.FLAME, YEL | BR);
-  s.actor(11, 14, A.HERO, WHT | BR); s.actor(17, 7, A.STALKER, MAG | BR); s.actor(22, 8, A.BAT, RED | BR); s.sprite(28, 15, A.SHARD, YEL | BR);
+  s.actor(11, 14, A.HERO, WHT | BR); s.actor(17, 7, A.STALKER, MAG | BR); s.actor(22, 8, A.BAT, RED | BR); s.pickup(28, 15, A.SHARD, YEL | BR);
   panel(s, "THE UNDERCROFT", { motif, held: [1, 1, 1, 0] });
 }
 function drum(s, cx, w = 4, h = 6) {             // courses bow, so it bulges out of the wall
@@ -515,3 +518,17 @@ function drum(s, cx, w = 4, h = 6) {             // courses bow, so it bulges ou
   }
   s.stamp((cx + (w >> 1) - 1) * 8 + (w > 4 ? 0 : 0), w > 4 ? 8 : 24, LOOP, YEL | BR, { opaque: true });
 }
+
+/**
+ * The first six rooms as a place. Outside is a 2x2 block that goes round at its
+ * edges; the castle lies through the gate. An exit names a room; "^" means you
+ * come out of that room's own north door, as the stair in the hall does.
+ */
+export const WORLD = {
+  bailey:     { title: "THE OUTER BAILEY", north: 8,  exits: ["curtain", "curtain", "barbican", "barbican"], foe: ["BOAR", 136, 56], piece: [27, 16], flame: [5, 14] },
+  barbican:   { title: "THE BARBICAN",     north: 48, exits: ["hall", "curtain2", "bailey", "bailey"], foe: ["GUARD", 176, 72], flame: [7, 16] },
+  curtain:    { title: "THE CURTAIN WALL", north: 40, exits: ["bailey", "bailey", "curtain2", "curtain2"], foe: ["BOAR", 192, 56], flame: CURTAIN.curtain.flame },
+  curtain2:   { title: "THE CURTAIN WALL", north: 40, exits: ["barbican", null, "curtain", "curtain"], foe: ["CROW", 136, 64], piece: CURTAIN.curtain2.shard, flame: CURTAIN.curtain2.flame, like: "curtain" },
+  hall:       { title: "THE GREAT HALL",   north: 40, exits: ["^undercroft", "barbican", "undercroft", "undercroft"], foe: ["HOUND", 144, 56], piece: [27, 15], flame: [3, 14], door: 26 },
+  undercroft: { title: "THE UNDERCROFT",   north: 40, exits: ["^hall", null, "hall", "hall"], foe: ["BAT", 176, 64], piece: [28, 15], flame: [4, 15] },
+};
