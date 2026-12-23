@@ -420,7 +420,8 @@ tune in practice. So each kind of place has one or two of its own (the moor thre
 goes round them, a fight has another within a second of being noticed, and the great
 foes have theirs. It comes back to where it left off four seconds after a fight is over.
 
-`T` goes from the music that suits the place, to none, to each tune by itself.
+The music is off to begin with (2026-12-23: "turn off the music for now"). `T` goes from none,
+to the music that suits the place, to each tune by itself.
 The tunes have been measured (clashes, loudness) and not listened to by whoever
 wrote them. The Spectrum version has no music.
 
