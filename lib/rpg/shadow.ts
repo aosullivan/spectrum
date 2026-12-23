@@ -22,7 +22,12 @@ import { stillOf } from "@/lib/rpg/redrawn";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
+import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
+import { CRAG_BOXES } from "@/lib/rpg/crag";
+import { DARK_BOXES } from "@/lib/rpg/darktower";
+import { HUT_BOXES } from "@/lib/rpg/witchhut";
+import { TOWN_BOXES } from "@/lib/rpg/town";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
 import { HERMITAGE_BOXES, KEEP_BOXES, featuresNear, type Arch } from "@/lib/rpg/world";
 
@@ -214,7 +219,24 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
     if (stampSprite(mask, ox, oy, f.x, f.y, stillOf(sprite), f.height)) any = true;
   }
 
-  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
+  // A bone is bent, so its shadow is laid down a bit at a time.
+  for (const rib of STANDING_BONES) {
+    if (Math.abs(rib.x - mx) > reach || Math.abs(rib.y - my) > reach) continue;
+    for (let i = 0; i <= 20; i++) {
+      const { lean, up, thick } = alongRib(rib, i / 20);
+      const px = rib.x + rib.inX * lean + AX * up * REACH - ox;
+      const py = rib.y + rib.inY * lean + AY * up * REACH - oy;
+      const wide = Math.max(1.2, thick * 0.9);
+      for (let j = Math.max(0, Math.floor((py - wide) * RES)); j <= Math.min(N - 1, (py + wide) * RES); j++) {
+        for (let k = Math.max(0, Math.floor((px - wide) * RES)); k <= Math.min(N - 1, (px + wide) * RES); k++) {
+          mask[j * N + k] = 1;
+          any = true;
+        }
+      }
+    }
+  }
+
+  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...HUT_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
   for (const b of masonry) {
     if (b.bx1 < ox || b.bx0 > ox + TILE || b.by1 < oy || b.by0 > oy + TILE) continue;
     for (let j = 0; j < N; j++) {

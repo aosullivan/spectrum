@@ -6,9 +6,10 @@
 // pitch, the noise and the volume of each channel? `render` runs one into
 // samples with no browser in sight; SoundPlayer is the only part that needs one.
 
-import { MUSIC_RATE, TUNES, play } from "@/lib/rpg/music";
+import { MUSIC_RATE, play } from "@/lib/rpg/music";
 import { renderSampled } from "@/lib/rpg/sampled";
-import { chipCry, isCry, renderCry, type Cry } from "@/lib/rpg/voices";
+import { TUNES, type TuneId } from "@/lib/rpg/tunes";
+import { CRY_NAMES, chipCry, isCry, renderCry, type Cry } from "@/lib/rpg/voices";
 
 /** What the game can ask to be heard. */
 export type Cue =
@@ -46,10 +47,16 @@ export type Cue =
   | "nova"
   | "ward"
   | "hush"
-  | "mend";
+  | "mend"
+  // A hand on a rope, a crystal waking, a rock let go of, something taking hold of her, and shaking it off.
+  | "rope"
+  | "wake"
+  | "heave"
+  | "grab"
+  | "loose";
 
 /** What is going on all the time behind that. */
-export type Air = "wind" | "night" | "fire" | "hall";
+export type Air = "wind" | "night" | "fire" | "hall" | "cave" | "sky";
 
 /**
  * What goes on for as long as the mage does it: being under way, which has no
@@ -206,6 +213,19 @@ const CUES: Record<Cue, Program> = {
       return [{ hz: 92 - k * 5, vol: fade(k, 14, 2.2) }, { noise: 24, vol: fade(k, 11, 3) }];
     },
   },
+  rope: { frames: 9, gain: 0.16, at: (n) => [{ noise: 10 + n * 2, vol: n % 3 === 2 ? 0 : fade(n, 10, 1.1) }, { hz: 130 + n * 9, vol: fade(n, 6, 0.9) }] },
+  wake: {
+    frames: 60,
+    gain: 0.28,
+    at: (n) => [
+      tune(n, [12, 19, 24, 28, 31, 36], 5, 12, n < 28 ? 0.9 : 0.36),
+      { hz: note(0) + Math.sin(n * 0.8) * 3, vol: Math.min(9, n * 0.5) * Math.min(1, (60 - n) / 30) },
+      { hz: note(7), vol: Math.min(8, n * 0.3) * Math.min(1, (60 - n) / 30) },
+    ],
+  },
+  heave: { frames: 16, gain: 0.3, at: (n) => [{ noise: 26 - n, vol: fade(n, 13, 0.8) }, { hz: 70 + n * 9, vol: fade(n, 12, 0.7) }] },
+  grab: { frames: 22, gain: 0.36, at: (n) => [{ hz: 240 * 0.92 ** n + (n & 1) * 24, vol: fade(n, 14, 0.6) }, { noise: 8 + n, vol: fade(n, 13, 0.6) }] },
+  loose: { frames: 12, gain: 0.3, at: (n) => [tune(n, [7, 14, 19], 3, 13, 1.2), { noise: 4 + n, vol: fade(n, 11, 1) }] },
   scroll: { frames: 16, gain: 0.24, at: (n) => [tune(n, [12, 19, 24], 3, 13, 1.1), { noise: 5 + (n >> 1), vol: fade(n, 8, 1.2) }] },
   // The great ones. The blast is the only thing on the moor as loud as the wyrm.
   nova: {
@@ -351,6 +371,26 @@ const AIRS: Record<Air | Motion, Program> = {
       { noise: 30, vol: 2 + swell(n, 1) * 3 },
     ],
   },
+  // Under the ground: something turning over a long way down, and a drip.
+  cave: {
+    frames: LOOP,
+    gain: 0.022,
+    at: (n) => [
+      { hz: 41, vol: 7 + swell(n, 2) * 4 },
+      { noise: 31, vol: 5 + swell(n, 3, 1) * 4 },
+      { hz: 1240 - (n % 90) * 60, vol: n % 90 < 3 && chance(Math.floor(n / 90), 5) > 0.5 ? 6 : 0 },
+    ],
+  },
+  // A chord that nobody is playing, very high up.
+  sky: {
+    frames: LOOP,
+    gain: 0.014,
+    at: (n) => [
+      { hz: 660, vol: 3 + swell(n, 2) * 6 },
+      { hz: 990, vol: 2 + swell(n, 3, 2) * 6 },
+      { noise: 9, vol: 3 + swell(n, 1, 1) * 4 },
+    ],
+  },
 };
 
 export const CUE_NAMES = Object.keys(CUES) as Cue[];
@@ -422,6 +462,11 @@ export function render(name: Sound, rate: number): Float32Array<ArrayBuffer> {
 }
 
 const VOLUME = 0.8;
+/** How many tunes to keep once they have been made. */
+const SHELF = 6;
+/** No more voices than this at once, and how much of the music is left under one. */
+const CROWD = 3;
+const STANDS_BACK = 0.6;
 
 /**
  * Plays cues and holds the air. Browsers only allow sound after a key or a
@@ -436,10 +481,22 @@ export class SoundPlayer {
   private echo: GainNode | null = null;
   private air: { name: Air; node: AudioBufferSourceNode; gain: GainNode } | null = null;
   private readonly going = new Map<Motion, { node: AudioBufferSourceNode; gain: GainNode }>();
-  private music: { tune: number; level: number; node: AudioBufferSourceNode; gain: GainNode } | null = null;
-  private readonly loops = new Map<number, AudioBuffer>();
+  /** Where voices go, so that a crowd of them is held down together. */
+  private voices: DynamicsCompressorNode | null = null;
+  /** What the music goes through, to stand back while something is speaking. */
+  private under: GainNode | null = null;
+  /** When each voice now sounding will be done. */
+  private talking: number[] = [];
+  /** `from` is when it would have begun, had it begun at the beginning. */
+  private music: { tune: TuneId; level: number; from: number; node: AudioBufferSourceNode; gain: GainNode } | null = null;
+  /** Those that have been made, the last used last, and how far into each it had got. */
+  private readonly loops = new Map<TuneId, AudioBuffer>();
+  private readonly left = new Map<TuneId, number>();
   /** A tune part way through being made, and which it is. */
-  private making: { tune: number; steps: ReturnType<typeof play> } | null = null;
+  private making: { tune: TuneId; steps: ReturnType<typeof play> } | null = null;
+  /** How many of the voices have been made ready, and how often it has been asked for. */
+  private rehearsed = 0;
+  private asked = 0;
   private quiet = false;
   private closed = false;
 
@@ -472,6 +529,22 @@ export class SoundPlayer {
       again.gain.value = 0.42;
       this.echo.connect(delay).connect(dull).connect(this.out);
       dull.connect(again).connect(delay);
+      this.voices = this.ctx.createDynamicsCompressor();
+      this.voices.threshold.value = -9;
+      this.voices.knee.value = 6;
+      this.voices.ratio.value = 6;
+      this.voices.attack.value = 0.004;
+      this.voices.release.value = 0.12;
+      // It lifts whatever it is given by what it expects to take off it. Not here.
+      const level = this.ctx.createGain();
+      level.gain.value = 0.72;
+      this.voices.connect(level).connect(this.out);
+      // Less of the echo than a blow gets, or it says everything twice.
+      const some = this.ctx.createGain();
+      some.gain.value = 0.35;
+      level.connect(some).connect(this.echo);
+      this.under = this.ctx.createGain();
+      this.under.connect(this.out);
     }
     if (this.ctx.state === "suspended" && !document.hidden) void this.ctx.resume();
   }
@@ -506,6 +579,13 @@ export class SoundPlayer {
   /** Once through: `level` of 1, from -1 on the left to 1, and this much higher. */
   play(name: Cue | Cry, level = 1, side = 0, pitch = 1): void {
     if (this.quiet || !this.ctx || !this.out || this.ctx.state !== "running") return;
+    const voice = isCry(name);
+    const now = this.ctx.currentTime;
+    if (voice) {
+      // Three at a time can be told apart. More is a din.
+      this.talking = this.talking.filter((until) => until > now);
+      if (this.talking.length >= CROWD) return;
+    }
     const node = this.ctx.createBufferSource();
     node.buffer = this.buffer(name);
     node.playbackRate.value = pitch;
@@ -517,9 +597,33 @@ export class SoundPlayer {
       pan.pan.value = Math.max(-1, Math.min(1, side));
       from = node.connect(gain).connect(pan);
     }
-    from.connect(this.out);
-    if (this.sampled && this.echo) from.connect(this.echo);
+    if (voice && this.sampled && this.voices && this.under) {
+      from.connect(this.voices);
+      const long = node.buffer!.duration / pitch;
+      const until = Math.max(now + long, ...this.talking);
+      this.talking.push(now + long);
+      const { gain } = this.under;
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(STANDS_BACK, now, 0.05);
+      gain.setTargetAtTime(1, until, 0.3);
+    } else {
+      from.connect(this.out);
+      if (this.sampled && this.echo) from.connect(this.echo);
+    }
     node.start();
+  }
+
+  /**
+   * Make one more of the voices, if any are still to be made. They take longer
+   * than a frame can spare in the middle of a fight, so it is done beforehand,
+   * a little at a time. Asked every frame.
+   */
+  rehearse(): void {
+    if (!this.ctx || !this.sampled || this.ctx.state !== "running" || ++this.asked % 6 !== 0) return;
+    const next = CRY_NAMES[this.rehearsed];
+    if (!next) return;
+    this.rehearsed++;
+    this.buffer(next);
   }
 
   /** Change machines. Whatever is sounding all the time starts again on the new one. */
@@ -557,41 +661,64 @@ export class SoundPlayer {
 
   /**
    * Keep this tune going, or none. Asked every frame, because making one takes
-   * longer than a frame has: each time it is asked it does a little more.
+   * longer than a frame has: each time it is asked it does a little more. What
+   * is playing goes on until there is something to put in its place, and one
+   * that was broken off goes on from there. `soon` is worth making ready.
    */
-  setTune(tune: number | null, level = 1): void {
+  setTune(tune: TuneId | null, level = 1, fade = 0.2, soon: readonly TuneId[] = []): void {
     if (!this.ctx || !this.out) return;
     const now = this.ctx.currentTime;
-    if (this.music && this.music.tune !== tune) {
-      this.music.gain.gain.setTargetAtTime(0, now, 0.2);
-      this.music.node.stop(now + 1.4);
-      this.music = null;
+    if (tune === null) {
+      this.hush(now, 0.2);
+      return;
     }
-    if (tune === null) return;
-    if (this.music) {
+    if (this.music?.tune === tune) {
       if (this.music.level !== level) this.music.gain.gain.setTargetAtTime(level, now, 0.3);
       this.music.level = level;
+      const next = soon.find((t) => !this.loops.has(t));
+      if (next) this.compose(next, 1.5, soon);
       return;
     }
     const loop = this.loops.get(tune);
     if (!loop) {
-      this.compose(tune);
+      this.compose(tune, 4);
       return;
     }
+    this.hush(now, fade);
+    this.loops.delete(tune);
+    this.loops.set(tune, loop);
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(level, now, 0.1);
+    gain.gain.setTargetAtTime(level, now, fade / 2);
     const node = this.ctx.createBufferSource();
     node.buffer = loop;
     node.loop = true;
-    node.connect(gain).connect(this.out);
-    node.start();
-    this.music = { tune, level, node, gain };
+    node.connect(gain).connect(this.under ?? this.out);
+    // What comes in suddenly comes in at its beginning.
+    const at = fade < 0.2 ? 0 : (this.left.get(tune) ?? 0);
+    node.start(now, at);
+    this.music = { tune, level, from: now - at, node, gain };
   }
 
-  private compose(tune: number): void {
+  /** How many times this one has been all the way through, if it is what is playing. */
+  rounds(tune: TuneId): number {
+    if (!this.ctx || this.music?.tune !== tune || !this.music.node.buffer) return 0;
+    return Math.floor((this.ctx.currentTime - this.music.from) / this.music.node.buffer.duration);
+  }
+
+  /** Let what is playing die away. */
+  private hush(now: number, fade: number): void {
+    if (!this.music) return;
+    const { tune, node, gain, from } = this.music;
+    gain.gain.setTargetAtTime(0, now, fade);
+    node.stop(now + fade * 6 + 0.2);
+    this.left.set(tune, node.buffer ? (now - from) % node.buffer.duration : 0);
+    this.music = null;
+  }
+
+  private compose(tune: TuneId, ms: number, keep: readonly TuneId[] = []): void {
     if (this.making?.tune !== tune) this.making = { tune, steps: play(TUNES[tune]) };
-    const until = performance.now() + 4;
+    const until = performance.now() + ms;
     while (performance.now() < until) {
       const step = this.making.steps.next();
       if (!step.done) continue;
@@ -599,6 +726,11 @@ export class SoundPlayer {
       step.value.forEach((side, c) => loop.copyToChannel(side, c));
       this.loops.set(tune, loop);
       this.making = null;
+      // Each is some ten megabytes, so the one longest out of use makes way.
+      for (const old of this.loops.keys()) {
+        if (this.loops.size <= SHELF) break;
+        if (old !== this.music?.tune && old !== tune && !keep.includes(old)) this.loops.delete(old);
+      }
       return;
     }
   }
@@ -629,7 +761,7 @@ export class SoundPlayer {
     void this.ctx?.close();
     this.ctx = null;
     this.out = null;
-    this.echo = null;
+    this.echo = this.voices = this.under = null;
     this.air = null;
     this.going.clear();
     this.music = null;

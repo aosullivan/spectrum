@@ -5,7 +5,9 @@
 import {
   ELF_ARCHER,
   NPC_HERMIT,
+  NPC_NOMAD,
   NPC_SHADE,
+  RAVEN,
   WATER_SPIRIT,
   WATER_SPIRIT_FRAMES,
 } from "@/lib/rpg/bestiary";
@@ -14,9 +16,16 @@ import type { Actor } from "@/lib/rpg/interact";
 import {
   REFERENCE_DRAGON,
 } from "@/lib/rpg/reference-art.generated";
-import { LASTPOST_POS, LOOKOUT_POS, REEDCUTTER_POS } from "@/lib/rpg/lands";
+import { LASTPOST_POS, LOOKOUT_POS, OASIS_POS, REEDCUTTER_POS } from "@/lib/rpg/lands";
 import { GROVE_POS, HENGE_POS, HERMITAGE_POS } from "@/lib/rpg/world";
+import { TOWN } from "@/lib/rpg/town";
+import { TOWER_POS } from "@/lib/rpg/thresholds";
+import { WYRM } from "@/lib/rpg/wyrm";
 import {
+  TOWN_BAKER,
+  TOWN_CHILD,
+  TOWN_REEVE,
+  TOWN_WATCH,
   VILLAGE_INNKEEPER,
   VILLAGE_POS,
   VILLAGE_WANDERER,
@@ -58,8 +67,8 @@ const DENIZENS: readonly Denizen[] = [
     rate: 0.11,
     phase: 0,
     sprite: REFERENCE_DRAGON,
-    height: 72,
-    reach: 96,
+    height: WYRM.height,
+    reach: WYRM.girth + 34,
     label: "GREET THE WYRM",
     interaction: {
       kind: "talk",
@@ -186,6 +195,58 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
 
+  // The town: a man on the gate, and whoever is out in the square.
+  denizen({
+    id: "watch", originX: TOWN.x0 - 26, originY: 88, roamX: 0, roamY: 0, rate: 0.1, phase: 0,
+    sprite: TOWN_WATCH, height: 27, reach: 42, label: "SPEAK TO THE WATCHMAN",
+    interaction: {
+      kind: "talk", name: "THE WATCHMAN",
+      lines: [
+        "HALT. OH. YOU ARE ONLY A LIGHT. GO IN, GO IN.",
+        "THIS GATE IS SHUT TO GOBLINS, TINKERS AND THE DRAGON. THE DRAGON ASKED VERY NICELY.",
+        "SEE THAT, OUT WEST OVER THE TREES? THE BLACK TOWER. IF YOU MUST GO, GO BY DAY. IT DOES NOT HELP, BUT YOU WILL SEE IT COMING.",
+      ],
+    },
+  }),
+  denizen({
+    id: "reeve", originX: 818, originY: 126, roamX: 12, roamY: 9, rate: 0.16, phase: 0.8,
+    sprite: TOWN_REEVE, height: 27, reach: 44, label: "SPEAK TO THE REEVE",
+    interaction: {
+      kind: "talk", name: "THE REEVE",
+      lines: ["WELCOME TO THE TOWN. IT IS THE ONLY ONE WE HAVE. WIPE YOUR FEET, IF THAT IS WHAT THOSE ARE."],
+    },
+  }),
+  denizen({
+    id: "baker", originX: 700, originY: 168, roamX: 9, roamY: 0, rate: 0.3, phase: 2,
+    sprite: TOWN_BAKER, height: 25, reach: 46, label: "SPEAK TO THE BAKER",
+    interaction: {
+      kind: "talk", name: "THE BAKER",
+      lines: ["BREAD? NO, I DO NOT SUPPOSE YOU DO. IT IS NICE TO BE ASKED, THOUGH."],
+    },
+  }),
+  denizen({
+    id: "smith", originX: 836, originY: 75, roamX: 8, roamY: 0, rate: 0.24, phase: 1,
+    sprite: VILLAGE_INNKEEPER, height: 26, reach: 46, label: "SPEAK TO THE SMITH",
+    interaction: {
+      kind: "talk", name: "THE SMITH",
+      lines: [
+        "SWORDS? NO. NAILS. NOBODY WHO BUYS A SWORD EVER COMES BACK FOR A SECOND ONE.",
+        "MY GRANDFATHER MADE THE IRON DOOR UNDER THE KEEP. HE MADE ONE KEY. IT IS STILL IN THERE SOMEWHERE.",
+      ],
+    },
+  }),
+  denizen({
+    id: "child", originX: 868, originY: 118, roamX: 22, roamY: 26, rate: 0.9, phase: 0,
+    sprite: TOWN_CHILD, height: 17, reach: 38, label: "SPEAK TO THE CHILD",
+    interaction: {
+      kind: "talk", name: "A CHILD",
+      lines: [
+        "ARE YOU A GHOST? MY SISTER SAYS YOU ARE A GHOST.",
+        "THERE IS A LIGHT ON TOP OF THE BLACK TOWER. IT BLINKED AT ME. THERE ARE STAIRS ON IT THAT GO UP AND DO NOT STOP.",
+      ],
+    },
+  }),
+
   // Three who live, or did, just inside the lands beyond, each by a waystone.
   denizen({
     id: "reedcutter",
@@ -251,6 +312,27 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
 
+  denizen({
+    id: "nomad",
+    originX: OASIS_POS.x - 24,
+    originY: OASIS_POS.y + 10,
+    roamX: 7,
+    roamY: 5,
+    rate: 0.14,
+    phase: 2.2,
+    sprite: NPC_NOMAD,
+    height: 27,
+    reach: 46,
+    label: "SPEAK TO THE NOMAD",
+    interaction: {
+      kind: "talk",
+      name: "THE NOMAD",
+      lines: [
+        "COME IN OUT OF IT, BLUE ONE. THERE IS WATER HERE, AND THERE IS SHADE, AND THERE IS NOT MUCH OF EITHER ANYWHERE ELSE.",
+      ],
+    },
+  }),
+
   // The lady of the sacred pool. She rises where the water is stillest,
   // drifting slowly on it, her cascade animated and her light doubled in
   // the black water below her.
@@ -304,6 +386,13 @@ const DENIZENS: readonly Denizen[] = [
       elevate: 16,
       reach: 0,
       label: "",
+    }),
+  ),
+  // What goes round and round the black tower, and has done for a long time.
+  ...[0, 1, 2, 3, 4, 5, 6].map((i) =>
+    denizen({
+      id: `kite-${i}`, originX: TOWER_POS.x, originY: TOWER_POS.y, roamX: 130 + (i % 3) * 34, roamY: 120 + (i % 2) * 50,
+      rate: 0.34 + (i % 3) * 0.05, phase: i * 0.93, sprite: RAVEN, height: 15, elevate: 190 + ((i * 53) % 190), reach: 0, label: "",
     }),
   ),
   ...([

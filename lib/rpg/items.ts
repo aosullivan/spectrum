@@ -242,3 +242,53 @@ export const ITEM_HORN = sprite(
   ],
   METAL,
 );
+
+/** The dragon's, and it wants it back. */
+export const ITEM_EGG = sprite(
+  [
+    "....kkkk....",
+    "...kmllmk...",
+    "..kmllwlmk..",
+    "..kmlwwlmk..",
+    ".kdmllwllmk.",
+    ".kmdmlllmdk.",
+    ".kmmdmlmdmk.",
+    "kdmmlmdmlmdk",
+    "kmdmllmllmmk",
+    "kdmdmllmmddk",
+    "kddmdmmdmddk",
+    ".kddmdmmddk.",
+    ".kdddmdddk..",
+    "..kkddddkk..",
+    "....kkkk....",
+  ],
+  METAL,
+);
+/** A plain gold ring, cut from the torc's cloth. */
+export const ITEM_RING = { ...ITEM_TORC };
+/** The sun's, before it was the sun. */
+/** Two of what the witch wants. Modelled, like the rest of these. */
+export const ITEM_THREAD: typeof ITEM_TORC = { ...ITEM_TORC };
+export const ITEM_STAR: typeof ITEM_TORC = { ...ITEM_TORC };
+/** And what the nomad wants, out of the temple. */
+export const ITEM_MASK: typeof ITEM_TORC = { ...ITEM_TORC };
+
+export const ITEM_COAL = sprite(
+  [
+    "......l.....",
+    "..l..lwl....",
+    "..ll.lwl.l..",
+    "...lwlwwll..",
+    "..llwwwwl...",
+    "..lwwwwwwl..",
+    ".kkmlwwwlkk.",
+    "kdkmmllmmkdk",
+    "kddkmffmkddk",
+    "kdfdkmmkdfdk",
+    "kddfddddfddk",
+    ".kddfddfddk.",
+    "..kkddddkk..",
+    "....kkkk....",
+  ],
+  METAL,
+);

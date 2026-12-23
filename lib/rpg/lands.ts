@@ -1,41 +1,53 @@
-// The country beyond the moor: a mire to the west, fells to the north and
-// burnt ground to the east, each as big again as everything round the ley.
+// The country beyond the moor: a mire to the west, fells to the north, burnt
+// ground to the east and a desert to the south, each as big again as everything
+// round the ley.
 //
 // Only where things are. The ground, the trees and the stones are laid out by
 // world.ts, the light by regions.ts, what lives there by combat.ts and what
 // there is to be done about it by errands.ts, and all of them ask here.
+
+import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { TOWN_POS } from "@/lib/rpg/town";
 
 export interface Spot {
   readonly x: number;
   readonly y: number;
 }
 
-export type Land = "moor" | "mire" | "fells" | "waste";
+export type Land = "moor" | "mire" | "fells" | "waste" | "desert";
+/** The lands the ley went on through. It gives out under the sand. */
+export type LeyLand = Exclude<Land, "moor" | "desert">;
 
 /** Where one land has become the next, and how far either side it takes. */
 const MIRE_X = -980;
 const WASTE_X = 1240;
 const FELLS_Y = 1760;
+const DESERT_Y = -420;
 const FRAY = 100;
+/** Sand blows about. It is further from all moor to all desert. */
+const DRIFT = 130;
 
 function smooth(v: number, lo: number, hi: number): number {
   const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
   return t * t * (3 - 2 * t);
 }
 
-/** How far into the fells, the mire or the waste a place is, 0 to 1. */
+/** How far into the fells, the desert, the mire or the waste a place is, 0 to 1. */
 export function fellness(y: number): number {
   return smooth(y, FELLS_Y - FRAY, FELLS_Y + FRAY);
 }
+export function desertness(y: number): number {
+  return y > DESERT_Y + DRIFT ? 0 : 1 - smooth(y, DESERT_Y - DRIFT, DESERT_Y + DRIFT);
+}
 export function mireness(x: number, y: number): number {
-  return x > MIRE_X + FRAY ? 0 : (1 - smooth(x, MIRE_X - FRAY, MIRE_X + FRAY)) * (1 - fellness(y));
+  return x > MIRE_X + FRAY ? 0 : (1 - smooth(x, MIRE_X - FRAY, MIRE_X + FRAY)) * (1 - fellness(y)) * (1 - desertness(y));
 }
 export function wasteness(x: number, y: number): number {
-  return x < WASTE_X - FRAY ? 0 : smooth(x, WASTE_X - FRAY, WASTE_X + FRAY) * (1 - fellness(y));
+  return x < WASTE_X - FRAY ? 0 : smooth(x, WASTE_X - FRAY, WASTE_X + FRAY) * (1 - fellness(y)) * (1 - desertness(y));
 }
 
 export function landAt(x: number, y: number): Land {
-  return y > FELLS_Y ? "fells" : x < MIRE_X ? "mire" : x > WASTE_X ? "waste" : "moor";
+  return y > FELLS_Y ? "fells" : y < DESERT_Y ? "desert" : x < MIRE_X ? "mire" : x > WASTE_X ? "waste" : "moor";
 }
 
 export const LAND_NAMES: Readonly<Record<Land, string>> = {
@@ -43,6 +55,7 @@ export const LAND_NAMES: Readonly<Record<Land, string>> = {
   mire: "THE MIRE",
   fells: "THE FELLS",
   waste: "THE BURNT LAND",
+  desert: "THE HAUNTED DESERT",
 };
 
 // ------------------------------------------------------------------ the mire
@@ -70,8 +83,22 @@ export const CINDER_POS: Spot = { x: 2330, y: 620 };
 export const SLAG_POS: Spot = { x: 2300, y: 1420 };
 export const FORT_POS: Spot = { x: 1900, y: 1190 };
 
+// ---------------------------------------------------------------- the desert
+
+/** The one green place in it, and the pool that makes it so. */
+export const OASIS_POS: Spot = { x: 170, y: -760 };
+export const POOL_POS: Spot = { x: OASIS_POS.x + 58, y: OASIS_POS.y - 24 };
+export const BONES_POS: Spot = { x: -330, y: -1000 };
+export const TEMPLE_POS: Spot = { x: 590, y: -1210 };
+export const MOUTH_POS: Spot = { x: 30, y: -1500 };
+
+/** How far out from the middle of the pool a place is: 1 is the edge of the water. */
+export function fromPool(x: number, y: number): number {
+  return Math.hypot((x - POOL_POS.x) / 52, (y - POOL_POS.y) / 38);
+}
+
 /** The three stones the ley went through (errands.ts). They are solid. */
-export const LEY_STONE_SPOTS: Readonly<Record<Exclude<Land, "moor">, Spot>> = {
+export const LEY_STONE_SPOTS: Readonly<Record<LeyLand, Spot>> = {
   mire: { x: RING_POS.x, y: RING_POS.y + 46 },
   fells: { x: CAIRN_POS.x, y: CAIRN_POS.y + 40 },
   waste: { x: FORT_POS.x, y: FORT_POS.y + 104 },
@@ -94,6 +121,14 @@ export const PLACES_BEYOND: ReadonlyArray<Spot & { r: number; name: string; open
   { ...CINDER_POS, r: 130, name: "CINDER WOOD", open: 50 },
   { ...SLAG_POS, r: 130, name: "THE SLAG PITS", open: 90 },
   { ...FORT_POS, r: 250, name: "THE BURNT FORT", open: 285 },
+  { ...OASIS_POS, r: 150, name: "THE OASIS", open: 150 },
+  { ...BONES_POS, r: 170, name: "THE GREAT BONES", open: 150 },
+  { ...TEMPLE_POS, r: 220, name: "THE BURIED TEMPLE", open: 230 },
+  { ...MOUTH_POS, r: 200, name: "THE DEVIL'S MOUTH", open: 170 },
+  { ...TOWER_POS, r: 210, name: "THE BLACK TOWER", open: 190 },
+  { ...CLEFT_POS, r: 200, name: "THE CLEFT", open: 185 },
+  { ...HOVEL_POS, r: 130, name: "THE WITCH'S HOVEL", open: 120 },
+  { ...TOWN_POS, r: 245, name: "THE TOWN", open: 0 },
 ];
 
 // ------------------------------------------------------------------ the ways
@@ -102,7 +137,17 @@ export const PLACES_BEYOND: ReadonlyArray<Spot & { r: number; name: string; open
 export const TRACKS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[0, 760], [-150, 752], [-400, 735], [-700, 748], [-980, 716], [-1160, 664], [-1480, 760], [-1780, 830], [-1960, 910], [-2060, 930]],
   [[0, 760], [180, 806], [430, 846], [640, 822], [720, 726], [800, 672], [910, 668], [1100, 716], [1320, 770], [1600, 800], [1830, 930], [1900, 1040]],
+  [[-400, 735], [-520, 700], [-690, 770], [-752, 880], [-716, 1000], [-700, 1060]],
+  [[-222, 1400], [-380, 1436], [-560, 1430], [-690, 1452], [-720, 1520]],
+  [[-1160, 664], [-1218, 742], [-1296, 800], [-1310, 876]],
+  [[0, 128], [180, 118], [330, 132], [476, 128]],
+  [[645, 376], [664, 402], [724, 470], [742, 580], [722, 660], [720, 726]],
   [[-20, 1150], [-190, 1204], [-222, 1400], [-206, 1590], [-100, 1730], [-20, 1850], [40, 2140], [60, 2440], [80, 2780]],
+  // South, and in among the dunes.
+  [[24, 20], [44, -120], [104, -300], [92, -470], [128, -640], [150, -716]],
+  [[128, -640], [40, -790], [-110, -910], [-176, -990], [-262, -1000]],
+  [[128, -640], [72, -742], [70, -850], [260, -990], [430, -1000], [500, -962], [576, -960]],
+  [[70, -850], [70, -1040], [90, -1210], [40, -1370]],
 ];
 export const TRACK_HALF = 11;
 

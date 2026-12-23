@@ -79,7 +79,7 @@ export class Clay {
   readonly h: number;
   readonly s: number;
   readonly half: number;
-  private readonly data: Uint8Array;
+  private readonly data: Uint16Array;
   private readonly glow: Uint8Array;
   private readonly sun: number;
   private readonly o: ClayOptions;
@@ -91,7 +91,7 @@ export class Clay {
     this.w = Math.max(2, Math.round(this.h * o.aspect));
     this.s = this.h / 100;
     this.half = this.w / this.s / 2;
-    this.data = new Uint8Array(this.w * this.h).fill(T);
+    this.data = new Uint16Array(this.w * this.h).fill(T);
     this.glow = new Uint8Array(this.w * this.h);
     this.sun = o.side === "left" ? -1 : 1;
   }
@@ -312,7 +312,7 @@ export class Clay {
     const { w, h, data, glow, o } = this;
     const open = (x: number, y: number) =>
       x < 0 || y < 0 || x >= w || (y < h && data[y * w + x] === T);
-    const out = new Uint8Array(data);
+    const out = new Uint16Array(data);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const at = y * w + x;

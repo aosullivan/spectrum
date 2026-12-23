@@ -99,11 +99,16 @@ export interface House {
   rise: number;
   doorW: number;
   doorH: number;
-  /** Which side of the chimney stack, and how far out it sits. */
+  /** Which side of the middle the stack is, and how far out; wider than the house for none. */
   chimney: number;
+  /** Quarters round from facing south (see town.ts). */
+  turn?: number;
+  /** What has been put in the limewash, as an ink. */
+  wash?: number;
+  roofing?: "thatch" | "tile" | "slate";
 }
 
-function houseBoxes(h: House): Box[] {
+export function houseBoxes(h: House): Box[] {
   const face = h.y - h.d / 2;
   return [
     { x: h.x, y: h.y, w: h.w, d: h.d, base: 0, top: h.eave, detail: "timber" },
@@ -122,15 +127,15 @@ function houseBoxes(h: House): Box[] {
       detail: "opening",
     },
     // The stack, rising past the ridge.
-    {
+    ...(h.chimney > h.w ? [] : [{
       x: h.x + h.chimney,
       y: h.y + h.d * 0.1,
       w: 14,
       d: 16,
       base: h.eave + h.levels * h.rise - 8,
       top: h.eave + h.levels * h.rise + 22,
-      detail: "wall",
-    },
+      detail: "wall" as const,
+    }]),
   ];
 }
 
@@ -139,7 +144,7 @@ function houseBoxes(h: House): Box[] {
  * and to the south. Outward, because a door that opens away from you does its
  * work off-screen — the whole point is to see the plank face come round.
  */
-function houseLeaf(h: House): DoorLeaf {
+export function houseLeaf(h: House): DoorLeaf {
   return {
     hx: h.x - h.doorW / 2,
     hy: h.y - h.d / 2 - 2.5,
@@ -387,6 +392,12 @@ export const VILLAGE_WANDERER = sprite(
   ],
   { H: BW, w: W, k: K, y: Y, Y: BY },
 );
+
+/** The people of the town, who have no older drawing of their own (see cast.ts). */
+export const TOWN_WATCH = { ...VILLAGE_WANDERER };
+export const TOWN_REEVE = { ...VILLAGE_INNKEEPER };
+export const TOWN_BAKER = { ...VILLAGE_WANDERER };
+export const TOWN_CHILD = { ...VILLAGE_WANDERER };
 
 // ------------------------------------------------------------------ indoors
 

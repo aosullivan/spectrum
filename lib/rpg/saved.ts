@@ -1,0 +1,63 @@
+// The game as it was when she last wrote it down.
+//
+// It is what she has done and what she has, and where she stood. It is not the
+// moment itself: whatever was in the air, or half way through a blow, is not
+// in it, which is why she cannot do it with something after her.
+
+import type { Standing } from "@/lib/rpg/errands";
+
+/** Whoever keeps it. The engine knows no more about where than this. */
+export interface Keeper {
+  read(): string | null;
+  /** Null is to forget it. False if it could not be done. */
+  write(text: string | null): boolean;
+}
+
+export interface Saved {
+  v: 1;
+  at: { x: number; y: number; yaw: number };
+  life: number;
+  power: number;
+  held: number[];
+  known: number;
+  /** For each scroll that lies about, how long ago it was taken, or null. */
+  lying: (number | null)[];
+  cleared: string[];
+  beaten: string[];
+  /** The foes that were dead, by id. */
+  dead: string[];
+  errands: [string, Standing][];
+  awake: boolean[];
+  waystone: string;
+  seen: string[];
+  taken: string[];
+  carried: string[];
+  learned: string[];
+  /** What she had set herself to do. */
+  goal?: string;
+}
+
+const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const listOf = (v: unknown, is: (x: unknown) => boolean) => Array.isArray(v) && v.every(is);
+const word = (v: unknown) => typeof v === "string";
+
+/** What was written, or null if it is not something this game wrote. */
+export function readSaved(text: string | null): Saved | null {
+  if (!text) return null;
+  try {
+    const s = JSON.parse(text) as Partial<Saved> | null;
+    const whole =
+      s?.v === 1 &&
+      number(s.at?.x) && number(s.at?.y) && number(s.at?.yaw) &&
+      (s.goal === undefined || word(s.goal)) &&
+      number(s.life) && number(s.power) && number(s.known) && word(s.waystone) &&
+      listOf(s.held, number) &&
+      listOf(s.lying, (x) => x === null || number(x)) &&
+      listOf(s.awake, (x) => typeof x === "boolean") &&
+      listOf(s.errands, (x) => listOf(x, word)) &&
+      [s.cleared, s.beaten, s.dead, s.seen, s.taken, s.carried, s.learned].every((l) => listOf(l, word));
+    return whole ? (s as Saved) : null;
+  } catch {
+    return null;
+  }
+}

@@ -4,6 +4,7 @@
 
 import { textWidth } from "@/lib/rpg/assets";
 import type { Billboard } from "@/lib/rpg/projection";
+import type { Sprite } from "@/lib/rpg/screen";
 
 export type Interaction =
   | {
@@ -13,20 +14,21 @@ export type Interaction =
       /** One window-full per entry; the player pages through them. */
       lines: readonly string[];
     }
-  | { kind: "pickup"; item: string; onTake: string }
+  /** `kept` is the lair of whatever will not let her have it. */
+  | { kind: "pickup"; item: string; onTake: string; kept?: string }
   /**
    * Says its piece, then mends the mage. Repeatable — the pool does not run
    * out.
    */
   | { kind: "bless"; name: string; lines: readonly string[] }
-  /** Step through into another interior — a stair door, a inner gate. */
-  | { kind: "enter"; site: string }
   /** Where she will wake, from now on. */
   | { kind: "waystone" }
   /** One of the three that have gone dark (errands.ts), by which land it is in. */
   | { kind: "stone"; which: number }
-  /** Climb out of the top of a stair onto a roof. */
-  | { kind: "roof" }
+  /** Up a rope, or down it: which of the place's own. */
+  | { kind: "climb"; rope: number }
+  /** Something that wakes when it is touched, and changes the place (site.ts). */
+  | { kind: "wake"; says: string }
   | { kind: "exit" };
 
 export interface Actor extends Billboard {
@@ -41,6 +43,8 @@ export interface Actor extends Billboard {
    * an orc — leave this out and simply prowl.
    */
   interaction?: Interaction;
+  /** What it looks like once it has been woken, for what does not go away when it is touched. */
+  woken?: Sprite;
 }
 
 /** The nearest actor within its own reach, or null. */

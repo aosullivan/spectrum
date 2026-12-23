@@ -16,29 +16,31 @@
 import { bayer, noise } from "@/lib/rpg/dither";
 import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { wallMap } from "@/lib/rpg/lowsun";
-import { BM, BW, BY, DIM0, K, M, R, RAMP_G0, RAMP_K0, Y } from "@/lib/rpg/palette";
 import { TIMBER0 } from "@/lib/rpg/sixteen";
+import { B, BM, BR, BW, BY, DIM0, K, M, PALETTE_N, R, RAMP_G0, RAMP_K0, Y } from "@/lib/rpg/palette";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 import type { Box, FaceDraw } from "@/lib/rpg/structures";
+import { washed } from "@/lib/rpg/sixteen";
+import { unturn } from "@/lib/rpg/town";
 import type { Doorway, House } from "@/lib/rpg/village";
 
 const NEAR = 6;
-const CLEAR = -1;
+export const CLEAR = -1;
 /** The seven tones of thatch and oak. */
-const oak = () => (sixteenBit() ? TIMBER0 : RAMP_G0);
-const mod = (v: number, n: number) => ((v % n) + n) % n;
+export const oak = () => (sixteenBit() ? TIMBER0 : RAMP_G0);
+export const mod = (v: number, n: number) => ((v % n) + n) % n;
 const clamp = (v: number) => Math.max(0, Math.min(0.9999, v));
 
 /** A rung of a seven-step ramp, dithered only close to the change. */
-function rung(base: number, level: number, x: number, y: number): number {
+export function rung(base: number, level: number, x: number, y: number): number {
   const l = clamp(level) * 6;
   const i = Math.floor(l);
   return base + (bayer(x, y) < (l - i - 0.5) / 0.6 + 0.5 ? i + 1 : i);
 }
 
 /** Everything about the eye a surface needs, worked out once a frame. */
-interface View {
+export interface View {
   ex: number;
   ey: number;
   eh: number;
@@ -52,17 +54,32 @@ interface View {
   coverZ: Float32Array;
   coverTop: Int16Array;
   coverEnd: Int16Array;
+  /** Quarters the house in hand is turned from facing south; its own frame is the one drawn in. */
+  turn: number;
+}
+
+const ROUND: readonly Side[] = ["south", "west", "north", "east"];
+/** Which way a side really faces. */
+const truly = (v: View, side: Side): Side => ROUND[(ROUND.indexOf(side) + v.turn) % 4];
+/** The same eye, as something turned so many quarters about a point would have it. */
+export function turnView(v: View, turn: number, x: number, y: number): View {
+  if (turn === 0) return v;
+  const [ex, ey] = unturn(turn, v.ex - x, v.ey - y);
+  const [fx, fy] = unturn(turn, v.fx, v.fy);
+  return { ...v, ex: x + ex, ey: y + ey, fx, fy, turn };
 }
 
 /** What is at a point of a surface: an ink, or CLEAR for nothing. */
-type Skin = (u: number, v: number, z: number, sx: number, sy: number) => number;
+export type Skin = (u: number, v: number, z: number, sx: number, sy: number) => number;
 
-const depthOf = (v: View, x: number, y: number) => (x - v.ex) * v.fx + (y - v.ey) * v.fy;
+export const depthOf = (v: View, x: number, y: number) => (x - v.ex) * v.fx + (y - v.ey) * v.fy;
 
 function put(s: Screen, at: number, ink: number, z: number): void {
   if (ink < 0) return;
+  // There may be a hill between.
+  if (s.groundZ && s.groundZ[at] < z - s.groundSlack) return;
   // Inks W and BW are lamps here, not chalk lines: only distance recolours.
-  s.fb[at] = z > 650 ? wallMap(z)[ink] : ink;
+  s.fb[at] = z > 650 && ink < PALETTE_N ? wallMap(z)[ink] : ink;
 }
 
 /** Screen columns a run of ground points covers, or null when all behind. */
@@ -93,7 +110,7 @@ function columns(v: View, pts: ReadonlyArray<readonly [number, number]>): [numbe
  * An upright surface from a to b. `u` runs in world units from `from`, `v` is
  * height. `both` for a door leaf, which has two sides; walls show one.
  */
-function upright(
+export function upright(
   v: View,
   a: readonly [number, number],
   b: readonly [number, number],
@@ -161,7 +178,7 @@ function upright(
 }
 
 /** An upright surface in lengths, so each sorts where it stands. */
-function run(
+export function run(
   out: FaceDraw[],
   v: View,
   a: readonly [number, number],
@@ -188,7 +205,7 @@ function run(
  * A level or pitched rectangle: height h0 at y0 running to h1 at y1. The skin
  * is told world x and y, and whether it is being seen from beneath.
  */
-function slab(
+export function slab(
   v: View,
   x0: number,
   x1: number,
@@ -263,10 +280,10 @@ function slab(
 
 // ------------------------------------------------------------------- light
 
-type Side = "south" | "north" | "west" | "east";
+export type Side = "south" | "north" | "west" | "east";
 
 /** The light hangs in the north-west; a face turned from it has the sky. */
-function facing(side: Side): number {
+export function facing(side: Side): number {
   const moon = lowMoon();
   if (side === "north") return moon ? 0.74 : 0.8;
   if (side === "west") return moon ? 0.68 : 0.76;
@@ -278,7 +295,7 @@ function facing(side: Side): number {
  * Lamplight over a surface. By day it is a lift up the same warm ramp; after
  * dark the ramp is blue, so it is laid in as amber through the dither.
  */
-function lamplit(ink: number, glow: number, dark: boolean, sx: number, sy: number): number {
+export function lamplit(ink: number, glow: number, dark: boolean, sx: number, sy: number): number {
   if (!lowMoon() || glow <= 0.04) return ink;
   const b = bayer(sx, sy);
   if (dark) return b < glow * 0.55 ? DIM0 + Y : ink;
@@ -288,7 +305,7 @@ function lamplit(ink: number, glow: number, dark: boolean, sx: number, sy: numbe
 // ------------------------------------------------------------------- stone
 
 /** Coursed blocks: a tone each, a dark joint, and a lit upper arris. */
-function ashlar(
+export function ashlar(
   u: number,
   h: number,
   z: number,
@@ -317,7 +334,7 @@ function ashlar(
 const DETAIL_COURSE: Record<string, number> = { tower: 12, gate: 13, wall: 11 };
 
 /** One wall of a stone box: blocks, a slit or two, and its edges alight. */
-function masonrySkin(box: Box, side: Side, length: number): Skin {
+export function masonrySkin(box: Box, side: Side, length: number): Skin {
   const light = facing(side) * (box.detail ? 0.86 : 0.95);
   const course = Math.min(DETAIL_COURSE[box.detail ?? ""] ?? 9, (box.top - box.base) / 1.5);
   const seed = Math.round(box.x * 3 + box.y) & 255;
@@ -350,7 +367,7 @@ function masonrySkin(box: Box, side: Side, length: number): Skin {
 // ------------------------------------------------------------------ timber
 
 /** A squared beam: grain along it, dark at its lower edge, bright at the top. */
-function beam(across: number, width: number, along: number, light: number, pixel: number, sx: number, sy: number): number {
+export function beam(across: number, width: number, along: number, light: number, pixel: number, sx: number, sy: number): number {
   const line = Math.max(0.7, pixel);
   if (across < line) return RAMP_K0;
   const fair = sixteenBit();
@@ -360,7 +377,7 @@ function beam(across: number, width: number, along: number, light: number, pixel
 }
 
 /** Boards, nailed and hinged: a leaf, or the shut face of a small door. */
-function planks(u: number, h: number, width: number, height: number, light: number, pixel: number, sx: number, sy: number, warded: boolean): number {
+export function planks(u: number, h: number, width: number, height: number, light: number, pixel: number, sx: number, sy: number, warded: boolean): number {
   const line = Math.max(0.8, pixel);
   const edge = Math.min(u, width - u, height - h);
   if (edge < line) return RAMP_K0;
@@ -394,9 +411,30 @@ function thatch(x: number, down: number, light: number, pixel: number, sx: numbe
   return rung(oak(), light * (coat > 0.86 ? 0.52 : 0.84 + coat * 0.2) + straw + patch, sx, sy);
 }
 
+/** Courses of tile or slate, as a rung from 0 to 6: each its own tone, and lapping the one below. */
+export function tiles(x: number, down: number, light: number, pixel: number, sx: number, sy: number): number {
+  const course = Math.floor(down / 6);
+  const in6 = mod(down, 6);
+  const shift = x + (course & 1) * 3.5;
+  const tone = ((hash(Math.floor(shift / 7), course) % 100) / 100 - 0.5) * 0.26;
+  const lap = pixel < 2.2 && in6 > 6 - Math.max(1, pixel) ? 0.42 : 1;
+  const gap = pixel < 0.9 && mod(shift, 7) < 0.9 ? 0.6 : 1;
+  return rung(0, light * lap * gap * (0.86 + in6 * 0.03) + tone, sx, sy);
+}
+
+/** The tones a roof is laid in, if it is not thatch. */
+export function roofing({ roofing: kind }: Pick<House, "roofing">): Uint16Array | null {
+  if (kind === undefined || kind === "thatch") return null;
+  if (!sixteenBit()) return Uint16Array.from({ length: 7 }, (_, i) => (kind === "tile" ? RAMP_G0 : RAMP_K0) + i);
+  return kind === "tile" ? washed(oak(), 7, BR) : washed(RAMP_K0, 7, B, true);
+}
+/** How much of the light a pitch gets, by the way it faces. */
+const ROOF_LIGHT: Record<Side, number> = { south: 0.66, north: 0.95, west: 0.92, east: 0.7 };
+
 // ------------------------------------------------------------------- houses
 
 const WINDOW = { half: 9, sill: 20, head: 36 };
+const UPSTAIRS = 39;
 const OVER = 7;
 
 /** A window from the street: frame, leaded panes, and whoever is in. */
@@ -474,7 +512,8 @@ interface Front {
 
 /** A timbered wall: stone foot, oak frame, plaster between, holes and all. */
 function houseSkin(house: House, v: View, side: Side, length: number, windows: readonly number[], door: Front | null): Skin {
-  const base = facing(side);
+  const base = facing(truly(v, side));
+  const lime = house.wash !== undefined && sixteenBit() ? washed(RAMP_K0, 7, house.wash) : null;
   const eave = house.eave;
   const frame = posts(length, [
     ...windows.map((at) => ({ at, half: WINDOW.half + 1.5 })),
@@ -537,8 +576,10 @@ function houseSkin(house: House, v: View, side: Side, length: number, windows: r
     }
     for (const at of windows) {
       const du = u - at;
-      if (Math.abs(du) < WINDOW.half + 2.2 && h > WINDOW.sill - 2.4 && h < WINDOW.head + 2.2) {
-        return pane(du, h, l, house.lived, pixel, sx, sy);
+      // A tall house has a floor over the first, with windows of its own.
+      const up = h > 50 && eave >= UPSTAIRS + WINDOW.head + 8 ? h - UPSTAIRS : h;
+      if (Math.abs(du) < WINDOW.half + 2.2 && up > WINDOW.sill - 2.4 && up < WINDOW.head + 2.2) {
+        return pane(du, up, l, house.lived && (up === h || (at + eave) % 3 !== 1), pixel, sx, sy);
       }
     }
     if (h < 10.5) return aged(beam(h - 7, 3.5, u, l, pixel, sx, sy));
@@ -570,7 +611,8 @@ function houseSkin(house: House, v: View, side: Side, length: number, windows: r
     const tuck = Math.min(u - left - 2.4, right - u - 2.4, h - 10.5, eave - 5 - h);
     const angle = tuck < 1.6 && pixel < 1.2 ? 0.86 : 1;
     const stain = (noise(hash, u + seed, h, 15) - 0.5) * 0.26 + (noise(hash, u * 1.4, h + seed, 4) - 0.5) * 0.1;
-    return lamplit(rung(RAMP_K0, l * angle * (0.98 + stain), sx, sy), glow, false, sx, sy);
+    const tone = rung(RAMP_K0, l * angle * (0.98 + stain), sx, sy);
+    return lamplit(lime ? lime[tone - RAMP_K0] : tone, glow, false, sx, sy);
   };
 }
 
@@ -579,7 +621,7 @@ function pitchOf(house: House): number {
   return (house.levels * house.rise * 1.35) / (house.d / 2);
 }
 
-function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | undefined, open: number): void {
+export function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | undefined, open: number): void {
   const x0 = house.x - house.w / 2;
   const x1 = house.x + house.w / 2;
   const y0 = house.y - house.d / 2;
@@ -589,20 +631,26 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
   const ridge = house.eave + (house.d / 2) * pitch;
 
   // Runs go so that outward is on the left; `u` is fitted to match.
-  run(out, v, [x1, y0], [x0, y0], 0, house.eave, flip(houseSkin(house, v, "south", house.w, house.windows.south, front), house.w), 32, house.eave);
+  // An odd number of lengths, so that the door is all in the middle one and
+  // the leaf has only that to be in front of.
+  const lengths = Math.max(1, Math.round(house.w / 64 - 0.5) * 2 + 1);
+  run(out, v, [x1, y0], [x0, y0], 0, house.eave, flip(houseSkin(house, v, "south", house.w, house.windows.south, front), house.w), house.w / lengths, house.eave);
   run(out, v, [x0, y1], [x1, y1], 0, house.eave, houseSkin(house, v, "north", house.w, [], null), 32, house.eave);
   run(out, v, [x0, y0], [x0, y1], 0, ridge, houseSkin(house, v, "west", house.d, house.windows.west, null), 32, house.eave);
   run(out, v, [x1, y1], [x1, y0], 0, ridge, flip(houseSkin(house, v, "east", house.d, house.windows.east, null), house.d), 32, house.eave);
 
   // The leaf hangs in the plane of the hole and turns on its west jamb.
-  if (door) {
+  // Shut, it is not there from behind: that is an eye backed into the house.
+  if (door && (open > 0 || v.ey < y0)) {
     const hx = house.x - house.doorW / 2;
     const hy = y0 - 0.3;
     const angle = Math.PI / 2 + door.leaves[0].swing * open;
-    const tip: [number, number] = [hx + Math.sin(angle) * house.doorW, hy + Math.cos(angle) * house.doorW];
+    // Shut, it laps the jambs a little: no chink of what is behind it.
+    const lap = open > 0 ? 0 : 0.8;
+    const tip: [number, number] = [hx + Math.sin(angle) * (house.doorW + lap), hy + Math.cos(angle) * house.doorW];
     const lamp = house.lived ? 0.16 : 0;
-    const leaf = upright(v, [hx, hy], tip, 2, house.doorH, 0, (u, h, z, sx, sy) =>
-      planks(u, h - 2, house.doorW, house.doorH - 2, facing("south") * 1.1 + lamp, z / FOCAL, sx, sy, false), true);
+    const leaf = upright(v, [hx - lap, hy], tip, 2, house.doorH, 0, (u, h, z, sx, sy) =>
+      planks(u, h - 2, house.doorW, house.doorH - 2, facing(truly(v, "south")) * 1.1 + lamp, z / FOCAL, sx, sy, false), true);
     if (leaf) {
       leaf.z = Math.min(leaf.z, depthOf(v, house.x, y0)) - 0.4;
       out.push(leaf);
@@ -622,10 +670,12 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
   }
 
   // The roof: two pitches of thatch oversailing the walls on every side.
+  const laid = roofing(house);
+  const covering: typeof thatch = laid ? (x, down, l, pixel, sx, sy) => laid[tiles(x, down, l, pixel, sx, sy)] : thatch;
   for (const south of [true, false]) {
     const eaveY = south ? y0 - OVER : y1 + OVER;
     const low = house.eave - OVER * pitch;
-    const light = (south ? 0.66 : 0.95) * (lowMoon() ? 0.92 : 1);
+    const light = ROOF_LIGHT[truly(v, south ? "south" : "north")] * (lowMoon() ? 0.92 : 1);
     const slope = house.d / 2 + OVER;
     const cover = (x: number, y: number, z: number, sx: number, sy: number, under: boolean) => {
       if (under) {
@@ -637,9 +687,10 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
         // The ridge: a thick roll, pegged down with crossed hazel.
         const cross = Math.abs(mod(x, 12) - 6) - down;
         const spar = Math.abs(cross) < Math.max(0.7, z / FOCAL) || down > 6 - Math.max(0.8, z / FOCAL);
+        if (laid) return laid[rung(0, (Math.abs(mod(x, 11) - 5) < 0.7 ? 0.5 : 1.1) * light, sx, sy)];
         return rung(oak(), spar ? 0.2 : light * 1.12, sx, sy);
       }
-      return thatch(x, down, light, z / FOCAL, sx, sy);
+      return covering(x, down, light, z / FOCAL, sx, sy);
     };
     const tile = (xa: number, xb: number, ya: number, yb: number, z: number) => {
       const at = (y: number) => low + Math.abs(y - eaveY) * pitch;
@@ -668,7 +719,8 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
           const drop = low + Math.abs(y - eaveY) * pitch - h;
           if (drop < 0 || drop > 6) return CLEAR;
           if (drop > 4) return rung(RAMP_K0, 0.16, sx, sy);
-          return rung(oak(), facing(west ? "west" : "east") * (drop < 1.2 ? 1.1 : 0.8), sx, sy);
+          const l = facing(truly(v, west ? "west" : "east")) * (drop < 1.2 ? 1.1 : 0.8);
+          return laid ? laid[rung(0, l, sx, sy)] : rung(oak(), l, sx, sy);
         };
         const job = upright(v, [outer, ya], [outer, yb], low - 6, ridge + 1, 0, edge, true);
         if (job) {
@@ -681,6 +733,7 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
     const lip: Skin = (u, h, z, sx, sy) => {
       const drop = low - h;
       const rag = 4.4 + (hash(Math.floor(u / 1.6), 5) % 100) / 70;
+      if (laid) return drop > 3 ? CLEAR : laid[rung(0, light * (drop < 1 ? 1.1 : 0.5), sx, sy)];
       if (drop > rag) return CLEAR;
       return rung(oak(), light * (drop < 1 ? 1.15 : 0.72 - drop * 0.09) + ((hash(Math.floor(u), 11) % 100) / 100 - 0.5) * 0.12, sx, sy);
     };
@@ -691,31 +744,36 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
     for (const job of lips) out.push({ z: job.z - 0.7, paint: job.paint });
   }
 
+  if (house.chimney > house.w) return;
   const cx = house.x + house.chimney;
   const stack: Box = { x: cx, y: house.y + house.d * 0.1, w: 14, d: 16, base: ridge - 14, top: ridge + 20 };
   boxFaces(out, v, stack);
 }
 
 /** A skin with its run reversed: the same wall read from its other end. */
-function flip(skin: Skin, length: number): Skin {
+export function flip(skin: Skin, length: number): Skin {
   return (u, h, z, sx, sy) => skin(length - u, h, z, sx, sy);
 }
 
 // -------------------------------------------------------------------- boxes
 
-function boxFaces(out: FaceDraw[], v: View, box: Box, skinFor?: (side: Side, length: number) => Skin): void {
+export function boxFaces(
+  out: FaceDraw[], v: View, box: Box, skinFor?: (side: Side, length: number) => Skin,
+  /** How high there is nothing to be seen through it. */
+  solid = box.top,
+): void {
   const x0 = box.x - box.w / 2;
   const x1 = box.x + box.w / 2;
   const y0 = box.y - box.d / 2;
   const y1 = box.y + box.d / 2;
-  const skin = skinFor ?? ((side: Side, length: number) => masonrySkin(box, side, length));
-  run(out, v, [x1, y0], [x0, y0], box.base, box.top, flip(skin("south", box.w), box.w), 40, box.top);
-  run(out, v, [x0, y1], [x1, y1], box.base, box.top, skin("north", box.w), 40, box.top);
-  run(out, v, [x0, y0], [x0, y1], box.base, box.top, skin("west", box.d), 40, box.top);
-  run(out, v, [x1, y1], [x1, y0], box.base, box.top, flip(skin("east", box.d), box.d), 40, box.top);
+  const skin = skinFor ?? ((side: Side, length: number) => masonrySkin(box, truly(v, side), length));
+  run(out, v, [x1, y0], [x0, y0], box.base, box.top, flip(skin("south", box.w), box.w), 40, solid);
+  run(out, v, [x0, y1], [x1, y1], box.base, box.top, skin("north", box.w), 40, solid);
+  run(out, v, [x0, y0], [x0, y1], box.base, box.top, skin("west", box.d), 40, solid);
+  run(out, v, [x1, y1], [x1, y0], box.base, box.top, flip(skin("east", box.d), box.d), 40, solid);
   // A lid seen from above, or a soffit from below. Leaving the soffit out is
   // what let the sky show between the keep's gate and the arch over it.
-  if (box.top < v.eh || box.base > v.eh) {
+  if (solid === box.top && (box.top < v.eh || box.base > v.eh)) {
     const h = box.top < v.eh ? box.top : box.base;
     const job = slab(v, x0, x1, y0, y1, h, h, depthOf(v, box.x, box.y) - (box.base > v.eh ? 0 : 1),
       (x, y, z, sx, sy, under) =>
@@ -808,7 +866,7 @@ const WARD = 13; // bright cyan: the ley's own colour
 
 // ------------------------------------------------------------------ collect
 
-function viewOf(cam: CameraState): View {
+export function viewOf(cam: CameraState): View {
   return {
     ...eyeOf(cam),
     ...forward(cam.yaw),
@@ -816,6 +874,7 @@ function viewOf(cam: CameraState): View {
     coverZ: new Float32Array(SCREEN_W).fill(Infinity),
     coverTop: new Int16Array(SCREEN_W),
     coverEnd: new Int16Array(SCREEN_W),
+    turn: 0,
   };
 }
 

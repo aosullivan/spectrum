@@ -3,10 +3,8 @@
 // than like two different games stitched together.
 
 import { LOOK, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { PARAPET, ROOF_HATCH } from "@/lib/rpg/tower";
 import {
   LANDMARK_MAP,
-  ROOF_INKS,
   rimInk,
   rimLit,
   silhouetteMap,
@@ -20,7 +18,8 @@ import { redrawn } from "@/lib/rpg/redrawn";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, T } from "@/lib/rpg/palette";
+import { mixInk } from "@/lib/rpg/sixteen";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, RAMP_G0, T } from "@/lib/rpg/palette";
 import {
   HORIZON,
   HUD_TOP,
@@ -398,8 +397,6 @@ export function collectBillboards(
       ? FLASH[it.flash]
       : it.modelled
       ? null
-      : sixteenBit() && (it.sprite === PARAPET || it.sprite === ROOF_HATCH)
-      ? ROOF_INKS
       : low
       ? it.scenery
         ? silhouetteMap(it.z)
@@ -568,7 +565,8 @@ function drawGlow(
   // and one cyan pixel in front of a dithered wall is indistinguishable from
   // the wall. Close up it dithers, far off it goes solid — the opposite of
   // the distance fade, and the only way it survives the far end of the hall.
-  const solid = rx <= 7;
+  const many = sixteenBit();
+  const solid = many || rx <= 7;
   for (let dy = -ry; dy <= ry; dy++) {
     for (let dx = -rx; dx <= rx; dx++) {
       const n = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
@@ -578,7 +576,7 @@ function drawGlow(
       if (y < HORIZON || y >= HUD_TOP) continue;
       if (depth && x >= 0 && x < SCREEN_W && depth[x] < z) continue;
       if (!solid && ((x + y) & 1) !== 0) continue;
-      s.px(x, y, n < 0.4 ? BC : C);
+      s.px(x, y, many ? (n < 0.3 ? C : mixInk(C, RAMP_G0 + 1)) : n < 0.4 ? BC : C);
     }
   }
 }

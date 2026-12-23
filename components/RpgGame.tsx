@@ -3,12 +3,35 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Game, emptyInput, type InputState, type Leaf } from "@/lib/rpg/game";
-import { TUNES } from "@/lib/rpg/music";
 import { LOOK, setLook, sixteenBit, swapMachine } from "@/lib/rpg/look";
+import type { Keeper } from "@/lib/rpg/saved";
+import { Conductor } from "@/lib/rpg/score";
 import { SCREEN_H, SCREEN_W, Screen } from "@/lib/rpg/screen";
 import { SoundPlayer } from "@/lib/rpg/sound";
+import { TUNES, TUNE_IDS } from "@/lib/rpg/tunes";
 
 const STEP = 1 / 60;
+
+/** The game is written down in this browser, and nowhere else. */
+const SAVED_AS = "moor-rpg";
+const keeper: Keeper = {
+  read() {
+    try {
+      return localStorage.getItem(SAVED_AS);
+    } catch {
+      return null;
+    }
+  },
+  write(text) {
+    try {
+      if (text === null) localStorage.removeItem(SAVED_AS);
+      else localStorage.setItem(SAVED_AS, text);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
 
 /** Largest integer zoom of the 256x192 frame that fits the container. */
 function fittingZoom(width: number, height: number): number {
@@ -38,18 +61,24 @@ export function RpgGame() {
     if (!bufferCtx || !displayCtx) return;
 
     const screen = new Screen(bufferCtx);
-    const game = new Game();
+    let game = new Game(keeper);
     const input = emptyInput();
     const sound = new SoundPlayer();
-    // Which tune is playing; one past the last is none of them.
-    let tune = 0;
+    // Which tune to play: whatever suits the place and what is happening in it,
+    // unless T has been pressed, and then none, or one of them.
+    const conductor = new Conductor();
+    const choices = ["suits", "none", ...TUNE_IDS] as const;
+    let choice = 0;
 
     // Dev escape hatch: the browser pane throttles hidden tabs and swallows
     // scripted key events unreliably, so verification sessions teleport the
     // camera through this handle instead of driving the arrows.
-    if (process.env.NODE_ENV === "development") {
-      (window as unknown as { __rpg?: unknown }).__rpg = { game, sound };
-    }
+    const handle = () => {
+      if (process.env.NODE_ENV === "development") {
+        (window as unknown as { __rpg?: unknown }).__rpg = { game, sound };
+      }
+    };
+    handle();
 
     type HeldKey = {
       [K in keyof InputState]: InputState[K] extends boolean ? K : never;
@@ -87,8 +116,9 @@ export function RpgGame() {
       }
       // Round the tunes and off, for choosing between them.
       if (down && !e.repeat && e.code === "KeyT" && sixteenBit()) {
-        tune = (tune + 1) % (TUNES.length + 1);
-        game.say(tune < TUNES.length ? `TUNE ${tune + 1}   ${TUNES[tune].name}` : "NO MUSIC");
+        choice = (choice + 1) % choices.length;
+        const to = choices[choice];
+        game.say(to === "suits" ? "MUSIC TO SUIT THE PLACE" : to === "none" ? "NO MUSIC" : `TUNE ${choice - 1}   ${TUNES[to].name}`);
         return;
       }
       // V drops back to the four-step ramps the Relief look shipped with,
@@ -152,6 +182,11 @@ export function RpgGame() {
         e.preventDefault();
         return;
       }
+      // Only the map listens for this one, and it asks twice.
+      if (e.code === "KeyR" && !e.metaKey && !e.ctrlKey) {
+        if (down && !e.repeat) input.again = true;
+        return;
+      }
       const bind = keymap[e.code];
       if (bind) {
         input[bind] = down;
@@ -193,17 +228,27 @@ export function RpgGame() {
     let last = performance.now();
     let acc = 0;
     const frame = (now: number) => {
-      acc += Math.min(0.25, (now - last) / 1000);
+      const passed = Math.min(0.25, (now - last) / 1000);
+      acc += passed;
       last = now;
       while (acc >= STEP) {
         game.update(STEP, input);
         acc -= STEP;
+        if (!game.over) continue;
+        game = new Game(keeper);
+        handle();
       }
       sound.setSampled(sixteenBit());
       for (const cue of game.takeCues()) sound.play(cue);
       for (const c of game.takeCalls()) sound.play(c.cry, c.level, c.side, c.pitch);
+      sound.rehearse();
       sound.setAir(game.air());
-      sound.setTune(sixteenBit() && tune < TUNES.length ? tune : null, game.music());
+      const pick = choices[choice];
+      if (!sixteenBit() || pick === "none") sound.setTune(null);
+      else if (pick === "suits") {
+        conductor.listen(game.scene(), sound.rounds(conductor.tune), passed);
+        sound.setTune(conductor.tune, game.music(), conductor.fade, conductor.soon());
+      } else sound.setTune(pick, game.music());
       sound.setMotion("glide", game.motion("glide"));
       sound.setMotion("storm", game.motion("storm"));
       game.render(screen);

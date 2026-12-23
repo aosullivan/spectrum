@@ -35,6 +35,7 @@ export function sward(colour: number, wx: number, wy: number, z: number, footpri
     const air = (z - AIR.from) / (AIR.to - AIR.from);
     if (bayer(sx, sy) < air * 0.85) return RAMP_S0 + 2;
   }
+  if (lie.green > 0) return bayer(sx, sy) < lie.green ? RAMP_F0 + rung : colour;
   if (lie.earth) return TIMBER0 + rung;
   if (lie.strange > 0.5 && !lie.mire) return colour;
   // How far into the old woods to the west, and into the green one to the east.

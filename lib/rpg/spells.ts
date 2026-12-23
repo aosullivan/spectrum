@@ -51,17 +51,22 @@ export function spellInks(i: number): { ink: number; deep: number } {
 /** No more than this many of a colour. */
 export const MOST = 3;
 
-/** How far the blast goes, how fast, and what it takes off whatever it meets. */
-export const BLAST_REACH = 155;
+/** How far the blast goes, how fast, and what it takes off whatever is right beside her. */
+export const BLAST_REACH = 120;
 export const BLAST_SPEED = 430;
-export const BLAST_HARM = 12;
+export const BLAST_HARM = 9;
+/**
+ * How much of that is gone by the time it is spent. At one harm all the way out
+ * it emptied a lair from the edge of it; this way she has to let them come.
+ */
+export const BLAST_FADES = 0.65;
 export const WARD_TIME = 6;
-export const HUSH_TIME = 5;
-export const HUSH_REACH = 330;
+export const HUSH_TIME = 4;
+export const HUSH_REACH = 170;
 
 const FOUND = 17;
 /** One that was taken lies there again this long after, if she is elsewhere. */
-const AGAIN_AFTER = 260;
+const AGAIN_AFTER = 900;
 const AGAIN_BEYOND = 460;
 
 /** Where they lie. The first is on the road, where she cannot but find it. */
@@ -72,7 +77,6 @@ const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
   ["hush", 334, 748],
   ["mend", -44, 906],
   ["ward", 78, 1016],
-  ["nova", -268, 1236],
   ["hush", -470, 690],
   ["mend", 236, 1204],
   // Along the ways out, and by the places that are worth getting to.
@@ -84,33 +88,25 @@ const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
   ["mend", 1560, 806],
   ["ward", 1780, 890],
   ["hush", 2180, 1000],
-  ["nova", -150, 1660],
   ["mend", 24, 2120],
   ["ward", 66, 2430],
   ["hush", 300, 2560],
 ];
 
-/** What the last of each lair leaves behind. The great ones come from the hard fights. */
+/**
+ * What the last of a lair leaves behind, for the ones that are hard to beat; the
+ * rest leave nothing. A spell is for getting out of trouble. When every lair
+ * paid for the next with a flame, there was no trouble.
+ */
 const LEFT_BY: Readonly<Record<string, Spell>> = {
-  road: "ward",
   camp: "nova",
-  rookery: "mend",
-  web: "mend",
   graves: "hush",
-  henge: "nova",
   gate: "ward",
-  towers: "nova",
-  hollow: "nova",
   sunken: "hush",
-  carrion: "mend",
   brood: "mend",
-  barrows: "hush",
-  snowcamp: "nova",
-  watchtower: "ward",
+  barrows: "ward",
   giant: "mend",
   raiders: "nova",
-  cinder: "mend",
-  slag: "ward",
   king: "mend",
 };
 
@@ -156,15 +152,34 @@ export class Satchel {
     this.scrolls = LYING.map(([spell, x, y]) => ({ spell, x, y, taken: null, dropped: false }));
   }
 
-  /** The last of a band has fallen here. What she could not read is a flame. */
+  /** The last of a band has fallen here. What she could not read is not there. */
   leave(pack: string, x: number, y: number): void {
-    const spell = LEFT_BY[pack] ?? "nova";
-    this.scrolls.push({ spell: slot(spell) < this.known ? spell : "nova", x, y, taken: null, dropped: true });
+    const spell = LEFT_BY[pack];
+    if (spell && slot(spell) < this.known) this.scrolls.push({ spell, x, y, taken: null, dropped: true });
   }
 
-  /** As many as she can carry of all she can read. It is what people pay in. */
-  fill(): void {
-    for (let i = 0; i < this.known; i++) this.held[i] = MOST;
+  /** One more of each that she can read. It is what people pay in. */
+  add(): void {
+    for (let i = 0; i < this.known; i++) this.held[i] = Math.min(MOST, this.held[i] + 1);
+  }
+
+  /** Which of those that lie about she has taken, and how long ago. */
+  ages(t: number): (number | null)[] {
+    return LYING.map(([, x, y]) => {
+      const s = this.scrolls.find((q) => !q.dropped && q.x === x && q.y === y);
+      return s && s.taken !== null ? t - s.taken : null;
+    });
+  }
+
+  /** As it was when it was written down. */
+  resume(held: readonly number[], known: number, ages: readonly (number | null)[], t: number): void {
+    this.restore();
+    this.known = Math.max(1, Math.min(SPELLS.length, Math.floor(known)));
+    for (let i = 0; i < this.known; i++) this.held[i] = Math.max(0, Math.min(MOST, Math.floor(held[i] ?? 0)));
+    this.scrolls.forEach((s, i) => {
+      const age = ages[i] ?? null;
+      s.taken = age === null ? null : t - age;
+    });
   }
 
   count(spell: Spell): number {

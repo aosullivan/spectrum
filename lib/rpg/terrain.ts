@@ -4,7 +4,21 @@
 // determinism rule as the rest of the terrain.
 
 import { HERMITAGE_POS, HERMITAGE_R } from "@/lib/rpg/hermitage";
-import { CAIRN_POS, FORT_POS, RING_POS, WATCHTOWER_POS, fellness, mireness } from "@/lib/rpg/lands";
+import {
+  BONES_POS,
+  CAIRN_POS,
+  FORT_POS,
+  MOUTH_POS,
+  OASIS_POS,
+  RING_POS,
+  TEMPLE_POS,
+  WATCHTOWER_POS,
+  desertness,
+  fellness,
+  mireness,
+} from "@/lib/rpg/lands";
+import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { TOWN_POS } from "@/lib/rpg/town";
 import { LOOK } from "@/lib/rpg/look";
 import { hash } from "@/lib/rpg/screen";
 import {
@@ -45,7 +59,26 @@ const APRONS: ReadonlyArray<{ x: number; y: number; r0: number; r1: number }> = 
   { x: WATCHTOWER_POS.x, y: WATCHTOWER_POS.y, r0: 120, r1: 230 },
   { x: RING_POS.x, y: RING_POS.y, r0: 150, r1: 280 },
   { x: CAIRN_POS.x, y: CAIRN_POS.y, r0: 120, r1: 250 },
+  { x: TOWN_POS.x, y: TOWN_POS.y, r0: 325, r1: 450 },
+  { x: TOWER_POS.x, y: TOWER_POS.y, r0: 210, r1: 380 },
+  { x: CLEFT_POS.x, y: CLEFT_POS.y - 10, r0: 180, r1: 320 },
+  { x: HOVEL_POS.x, y: HOVEL_POS.y - 20, r0: 120, r1: 230 },
+  { x: OASIS_POS.x + 20, y: OASIS_POS.y - 10, r0: 120, r1: 250 },
+  { x: BONES_POS.x, y: BONES_POS.y, r0: 130, r1: 250 },
+  { x: TEMPLE_POS.x, y: TEMPLE_POS.y, r0: 220, r1: 350 },
+  { x: MOUTH_POS.x, y: MOUTH_POS.y, r0: 165, r1: 290 },
 ];
+
+/**
+ * A dune: up the long side of it with the wind, and down the short one. They run
+ * across the way south in long bent lines, no two as high as each other.
+ */
+function dunes(x: number, y: number): number {
+  const u = (x * 0.4 - y * 0.92) / 250 + vnoise(x, y, 360, 0x2b) * 2.2;
+  const f = u - Math.floor(u);
+  const s = f < 0.7 ? f / 0.7 : (1 - f) / 0.3;
+  return s * s * (3 - 2 * s) * (10 + 26 * vnoise(x, y, 290, 0x77));
+}
 
 function smooth01(t: number): number {
   const c = Math.min(1, Math.max(0, t));
@@ -61,7 +94,8 @@ export function terrainHeight(wx: number, wy: number): number {
   if (!LOOK.hills) return 0;
   // Level ground first: it is asked about tens of thousands of times a frame,
   // and round the keep and the village most of the answers are nought.
-  let factor = smooth01((Math.abs(wx) - 30) / 95);
+  const desert = desertness(wy);
+  let factor = Math.max(desert, smooth01((Math.abs(wx) - 30) / 95));
   if (factor === 0) return 0;
   for (const a of APRONS) {
     const dx = wx - a.x;
@@ -75,5 +109,6 @@ export function terrainHeight(wx: number, wy: number): number {
   const swell = (vnoise(wx, wy, 310, 0x51) - 0.5) * 2 * 46;
   const humps = (vnoise(wx, wy, 92, 0x9d) - 0.5) * 2 * 9;
   // A mire lies level, and a fell does not.
-  return (swell + humps) * factor * (1 - mireness(wx, wy) * 0.75 + fellness(wy) * 0.3);
+  const lie = (swell + humps) * factor * (1 - mireness(wx, wy) * 0.75 + fellness(wy) * 0.3 - desert * 0.7);
+  return desert > 0 ? lie + dunes(wx, wy) * desert * factor : lie;
 }

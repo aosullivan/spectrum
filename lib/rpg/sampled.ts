@@ -100,6 +100,39 @@ const PATCHES: Record<Cue, Patch> = {
     gain: 0.24,
     notes: [0, 1, 2, 3].map((i): Note => ({ say: "drum", at: i * 0.15, len: 0.1, hz: 150 + i * 22, to: 80 + i * 10, vol: 1 - i * 0.14 })),
   },
+  rope: {
+    gain: 0.18,
+    notes: [
+      { say: "breath", len: 0.12, hz: 900, to: 1700, vol: 0.7, attack: 0.03, release: 0.06 },
+      { say: "string", len: 0.1, hz: 150, to: 190, vol: 0.4, attack: 0.02, release: 0.06, vibrato: 0.08 },
+    ],
+  },
+  wake: {
+    gain: 0.3,
+    notes: [
+      ...run("bell", [12, 19, 24, 28, 31, 36], 0.1, 0.9, 0.7),
+      ...[0, 7, 16].map((n): Note => ({ say: "string", len: 1.3, hz: step(n), vol: 0.3, attack: 0.3, release: 0.8, vibrato: 0.006 })),
+    ],
+  },
+  heave: {
+    gain: 0.34,
+    notes: [
+      { say: "breath", len: 0.3, hz: 260, to: 900, vol: 0.9, attack: 0.1, release: 0.12 },
+      { say: "drum", at: 0.05, len: 0.2, hz: 90, to: 140, vol: 0.8 },
+    ],
+  },
+  grab: {
+    gain: 0.36,
+    notes: [
+      { say: "string", len: 0.34, hz: 240, to: 82, attack: 0.01, release: 0.16, vibrato: 0.1 },
+      { say: "breath", len: 0.4, hz: 1500, to: 240, vol: 0.9, attack: 0.01, release: 0.2 },
+      { say: "drum", len: 0.24, hz: 120, to: 44 },
+    ],
+  },
+  loose: {
+    gain: 0.3,
+    notes: [...run("harp", [7, 14, 19], 0.05, 0.2), { say: "breath", len: 0.16, hz: 900, to: 4200, vol: 0.8, attack: 0.01, release: 0.1 }],
+  },
   // High, short and always the same: it is the sound she dodges by.
   warn: {
     gain: 0.28,
@@ -385,6 +418,21 @@ const BEDS: Record<Air | Motion, Bed> = {
     level: () => 0.45,
     also: (t) =>
       (Math.sin(t * Math.PI * 2 * 55) + Math.sin(t * Math.PI * 2 * 82.5) * 0.5 * tide(t, 1) + Math.sin(t * Math.PI * 2 * 110.125) * 0.25 * tide(t, 2, 1)) * 0.11,
+  },
+  // Something turning over a long way down.
+  cave: {
+    gain: 0.034,
+    hz: () => 120,
+    level: (t) => 0.5 + 0.3 * tide(t, 1),
+    also: (t) => (Math.sin(t * Math.PI * 2 * 41.25) * (0.6 + 0.4 * tide(t, 2)) + Math.sin(t * Math.PI * 2 * 61.5) * 0.4 * tide(t, 1, 2)) * 0.13,
+  },
+  // A chord that nobody is playing, very high up.
+  sky: {
+    gain: 0.022,
+    hz: () => 1500,
+    level: () => 0.25,
+    also: (t) =>
+      (Math.sin(t * Math.PI * 2 * 330) * tide(t, 1) + Math.sin(t * Math.PI * 2 * 495) * 0.7 * tide(t, 2, 1) + Math.sin(t * Math.PI * 2 * 660) * 0.5 * tide(t, 1, 3) + Math.sin(t * Math.PI * 2 * 831.5) * 0.3 * tide(t, 3, 2)) * 0.09,
   },
   // Lightning gathering: a hum with the current's own pitch, torn all over.
   storm: {

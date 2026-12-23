@@ -168,7 +168,7 @@ export function faint(of: Sprite, ink: number, bed = K): Sprite {
   let inks = faints.get(of);
   if (!inks) faints.set(of, (inks = new Map()));
   // The hour changes the panel's inks, and so these.
-  const key = ink * 256 + bed;
+  const key = ink * 512 + bed;
   let hit = inks.get(key);
   if (!hit) {
     hit = { w: of.w, h: of.h, data: of.data.map((v) => (v === T ? T : v === K ? bed : ink)) };

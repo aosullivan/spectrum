@@ -8,13 +8,13 @@ import {
   textWidth,
 } from "@/lib/rpg/assets";
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
-import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { bayer, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
-import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
+import { FLAT, drawBurning, drawCharge, drawFightGlass, drawGrip, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
 import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { AT_REST, HERO_TALL, drawMage, heroShade, staffTip, type HeroPose } from "@/lib/rpg/hero";
 import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
-import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
+import { FAR_RANGE, SUN } from "@/lib/rpg/lowsun";
 import {
   B,
   BC,
@@ -82,7 +82,15 @@ import {
   groundLevel,
   groundRamp,
 } from "@/lib/rpg/world";
-import { CAIRN_POS, FORT_POS, RING_POS, WATCHTOWER_POS } from "@/lib/rpg/lands";
+import { CAIRN_POS, FORT_POS, RING_POS, TEMPLE_POS, WATCHTOWER_POS, desertness } from "@/lib/rpg/lands";
+import { collectBones } from "@/lib/rpg/bones";
+import { drawDarkRain } from "@/lib/rpg/darkfire";
+import { CRAG_BOXES, CRAG_CULL, CRAG_HEIGHT, collectCrag } from "@/lib/rpg/crag";
+import { HUT_BOXES, HUT_CULL, HUT_HEIGHT, collectWitchHut } from "@/lib/rpg/witchhut";
+import { DARK_BOXES, DARK_CULL, DARK_HEIGHT, collectDarkTower } from "@/lib/rpg/darktower";
+import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { BELFRY, TOWN_BOXES, TOWN_POS } from "@/lib/rpg/town";
+import { collectTown } from "@/lib/rpg/townface";
 import { RUINS } from "@/lib/rpg/ruins";
 import { sward } from "@/lib/rpg/meadow";
 import { collectArches } from "@/lib/rpg/stones";
@@ -160,6 +168,8 @@ function ridgeAt(wx: number, range: number): number {
 // keep is exempt on purpose: its distant billboard already draws at any
 // range, and two keeps are worse than one.
 
+const TOWN_CULL = 980;
+
 interface SkySite {
   x: number;
   y: number;
@@ -168,7 +178,7 @@ interface SkySite {
   h: number;
   /** Range its real geometry stops drawing at — the fade-in starts here. */
   cull: number;
-  kind: "village" | "henge" | "grove" | "stones" | "hut";
+  kind: "village" | "henge" | "grove" | "stones" | "hut" | "spire" | "horned";
 }
 
 const SKY_SITES: SkySite[] = [
@@ -178,9 +188,15 @@ const SKY_SITES: SkySite[] = [
   { ...CIRCLE_POS, w: 300, h: 30, cull: 900, kind: "stones" },
   { ...HERMITAGE_POS, w: 64, h: 34, cull: 700, kind: "hut" },
   { ...FORT_POS, w: 350, h: 80, cull: 820, kind: "village" },
+  { ...TEMPLE_POS, w: 236, h: 104, cull: 860, kind: "stones" },
   { ...WATCHTOWER_POS, w: 66, h: 90, cull: 760, kind: "hut" },
   { ...RING_POS, w: 240, h: 50, cull: 900, kind: "stones" },
   { ...CAIRN_POS, w: 170, h: 60, cull: 900, kind: "stones" },
+  { ...TOWN_POS, w: 440, h: 84, cull: TOWN_CULL, kind: "village" },
+  { ...BELFRY, w: 36, h: 214, cull: TOWN_CULL, kind: "spire" },
+  { ...TOWER_POS, w: 116, h: DARK_HEIGHT, cull: DARK_CULL, kind: "horned" },
+  { ...CLEFT_POS, w: 230, h: CRAG_HEIGHT, cull: CRAG_CULL, kind: "stones" },
+  { ...HOVEL_POS, w: 100, h: HUT_HEIGHT, cull: HUT_CULL, kind: "hut" },
 ];
 
 /**
@@ -275,6 +291,18 @@ function drawSiteShape(
         if ((j + half) % 3 === 0) top = 2 + (hash(cx + j, 515) % 2);
         break;
       }
+      case "spire": {
+        top = Math.round(sh * (Math.abs(j) < 2 ? 1 : 0.62));
+        break;
+      }
+      case "horned": {
+        // Waisted, and forked at the top.
+        const r = Math.abs(j) / half;
+        top = Math.round(sh * (r > 0.75 ? 0.4 : r > 0.55 ? 1 : r > 0.2 ? 0.84 : 0.9));
+        dark = true;
+        crest = K;
+        break;
+      }
       case "hut": {
         top = sh - Math.min(Math.abs(j), 1);
         break;
@@ -301,7 +329,9 @@ function drawSkylineRing(s: Screen, cam: CameraState): void {
     if (Math.abs(d) > 1.15) continue;
     const cx = Math.round(128 + d * SKY_PX_PER_RAD);
     const scale = SKY_PX_PER_RAD / dist;
-    const sh = Math.max(2, Math.min(16, Math.round(site.h * scale)));
+    // The black tower is meant to be seen, and to be the size it is.
+    const horned = site.kind === "horned";
+    const sh = horned ? Math.round((site.h * FOCAL) / dist) : Math.max(2, Math.min(16, Math.round(site.h * scale)));
     const sw = Math.max(4, Math.min(34, Math.round(site.w * scale)));
     const fade = Math.min(1, (dist - site.cull) / 250);
     drawSiteShape(s, site, cx, sw, sh, fade);
@@ -704,7 +734,8 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
     const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
     const cell = wx - (wx % 8);
     const t = hash(cell, 1313);
-    if (t >= (deep ? 420 : 210)) continue;
+    // Nothing grows on the skyline of a desert.
+    if (t >= (deep ? 420 : 210) || desertness(cam.y) > 0.5) continue;
     const tx = x + (t % 5) - 2;
     const th = 8 + (t % (deep ? 15 : 11));
     // White deadwood against a black sky; by day the polarity flips and the
@@ -983,6 +1014,7 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
   if (!fight) return;
   const tip = staffTip(mid, t, pose);
   if (fight.burning) drawBurning(s, mid, t);
+  if (fight.grip) drawGrip(s, mid, fight.grip, t);
   drawSpells(s, mid, tip.x, tip.y, fight, t);
   drawCharge(s, tip.x, tip.y, pose.charge, t);
 }
@@ -1119,7 +1151,7 @@ export function drawLightning(
     let last: { x: number; y: number } | null = end;
     for (const [i, { foe, from }] of (bolt.hops ?? []).entries()) {
       if (t < from) break;
-      const to = place({ x: foe.x, y: foe.y, height: (foe.elevate ?? 0) + foe.height * 0.6 });
+      const to = place({ x: foe.x, y: foe.y, height: (foe.stands ?? 0) + (foe.elevate ?? 0) + foe.height * 0.6 });
       if (to && last) {
         // A thread or two that miss, the body of it, and a star where it lands.
         strand(s, last.x, last.y, to.x, to.y + 3, seed + i * 11 + 5, 2.4, THREAD);
@@ -1190,7 +1222,7 @@ export interface HudState {
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */
   blips: readonly Blip[];
-  /** What there is to do next and where, or null under a roof. */
+  /** What there is to do next and where, by the same measure as `cam`; null in a house. */
   guide: Guide | null;
   /** Whatever is after her. */
   after: readonly { x: number; y: number }[];
@@ -1283,8 +1315,8 @@ export function drawOverlay(
   drawHero(s, t, fight);
   if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
-  // Under a roof there is one room to look at and no north to it.
-  const open = !hud.plan;
+  // In a house there is one room to look at and no north to it.
+  const open = !hud.plan || !!hud.guide;
   // Mid-fight is no time to be told where else to go.
   const quiet = hud.after.length > 0 || !!overlay?.dialogue || !hud.guide;
   if (open) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
@@ -1292,66 +1324,25 @@ export function drawOverlay(
   drawHud(s, hud, t);
 }
 
-/**
- * Stone leads under the mage's feet: a floor plane at `height`, drawn only
- * where it lies inside the platform's footprint so the moor still shows
- * beyond the battlements. Without this you can see the ground straight
- * through the roof you are standing on.
- */
-function drawPlatform(
-  s: Screen,
-  cam: CameraState,
-  plat: { x: number; y: number; halfX: number; halfY: number; height: number },
-): void {
-  const { fx, fy } = forward(cam.yaw);
-  const { ex, ey } = eyeOf(cam);
-  // Height of the eye above the platform, not above the moor.
-  const above = eyeHeight(cam) - plat.height;
-  if (above <= 0) return;
-  for (let sy = HORIZON + 1; sy < HUD_TOP; sy++) {
-    const dist = (above * FOCAL) / (sy - HORIZON);
-    if (dist > Math.max(plat.halfX, plat.halfY) * 3) continue;
-    for (let sx = 0; sx < SCREEN_W; sx++) {
-      const lat = ((sx - 128) * dist) / FOCAL;
-      const wx = ex + fx * dist + fy * lat;
-      const wy = ey + fy * dist - fx * lat;
-      if (Math.abs(wx - plat.x) > plat.halfX || Math.abs(wy - plat.y) > plat.halfY) {
-        continue;
-      }
-      // Big flags, sparse joints — the same language as the floors below.
-      const jx = ((wx % 48) + 48) % 48;
-      const jy = ((wy % 48) + 48) % 48;
-      if (sixteenBit()) {
-        // Weathered leads: slabs a tone apart, in the evening's own stone.
-        const tone = (hash(Math.floor(wx / 48) + 40, Math.floor(wy / 48)) % 100) / 100;
-        const wear = fbm(hash, wx, wy, 17);
-        const joint = Math.min(jx, jy) < Math.max(1.2, dist / FOCAL);
-        const level = joint ? 0.2 : 0.36 + tone * 0.08 + wear * 0.14;
-        s.fb[sy * SCREEN_W + sx] = rampColour(WALL_RAMP, level, sx, sy);
-        continue;
-      }
-      s.fb[sy * SCREEN_W + sx] = jx < 1.4 || jy < 1.4 ? W : K;
-    }
-  }
+/** What is different about how the moor is to be drawn. */
+export interface MoorView {
+  /** Features to leave out: she cannot see the keep from its own roof. */
+  omit?: ReadonlySet<string>;
+  /** How far each door has swung, by doorway id. Absent means shut. */
+  doors?: ReadonlyMap<string, number>;
+  /** Whatever fighting is going on. */
+  fight?: FightView;
+  /** She is up on something, and not on it. */
+  aloft?: boolean;
 }
 
-export function renderFrame(
+/** The moor and everything on it, but for the mage. */
+export function drawMoor(
   s: Screen,
   cam: CameraState,
   entities: readonly Billboard[],
-  hud: HudState,
   t: number,
-  overlay?: OverlayState,
-  /** Features to leave out — you cannot see the keep from its own roof. */
-  omit?: ReadonlySet<string>,
-  /** A raised stone surface you are standing on, e.g. the keep's leads. */
-  platform?: { x: number; y: number; halfX: number; halfY: number; height: number },
-  /** Current cast, if its brief flash has not expired. */
-  lightning?: LightningState,
-  /** How far each door has swung, by doorway id. Absent means shut. */
-  doors?: ReadonlyMap<string, number>,
-  /** Whatever fighting is going on. */
-  fight?: FightView,
+  { omit, doors, fight, aloft }: MoorView,
 ): void {
   s.clear();
   if (LOOK.shadows) {
@@ -1359,8 +1350,7 @@ export function renderFrame(
     // mostly falls behind the sprite or under the HUD, and only shows when
     // the light is off to one side.
     //
-    // Up on the leads nobody does: everyone in the scene is standing on the
-    // platform, and their shadows belong on it, not on the moor below.
+    // Up on the leads she does not: hers belongs on them, not on the moor.
     const near = entities.filter(
       (e) =>
         !e.elevate &&
@@ -1370,8 +1360,8 @@ export function renderFrame(
         Math.abs(e.y - cam.y) < SHADOW_RANGE,
     );
     setShadowCasters(
-      platform
-        ? []
+      aloft
+        ? near
         : [
             ...near,
             {
@@ -1384,12 +1374,12 @@ export function renderFrame(
     );
   }
   drawSky(s, cam, deadness(cam.x), t);
+  drawDarkRain(s, cam, t);
   const ley = LOOK.hills ? drawGroundRelief(s, cam, t) : drawGround(s, cam, t);
   // The far sites' silhouettes stand where the drawn land actually meets the
   // sky — after the ground pass so the relief cannot swallow them, before
   // the attribute pass so they clash-vote like any background art.
   drawSkylineRing(s, cam);
-  if (platform) drawPlatform(s, cam, platform);
   s.attributePass(0, HUD_TOP);
   // On the sixteen-bit screen the ley's outer light lies over the ground; only
   // the heart of it is a colour by itself.
@@ -1423,6 +1413,11 @@ export function renderFrame(
   // swung door is at an angle to both world axes, so it cannot be a box.
   const leaves: FaceDraw[] = [];
   const surfaced = lowSun();
+  // Whatever is built stands on level ground; she may not be.
+  const lift = LOOK.hills ? terrainHeight(cam.x, cam.y) : 0;
+  const eye = lift === 0 ? cam : { ...cam, elev: (cam.elev ?? 0) + lift };
+  const townDistance = Math.hypot(cam.x - TOWN_POS.x, cam.y - TOWN_POS.y);
+  const towerDistance = Math.hypot(cam.x - TOWER_POS.x, cam.y - TOWER_POS.y);
   for (const door of surfaced ? [] : DOORWAYS) {
     if (omit?.has("keep") && door.id === "keep-gate") continue;
     if (Math.hypot(cam.x - door.x, cam.y - door.y) > 900) continue;
@@ -1439,20 +1434,28 @@ export function renderFrame(
     ...(omit?.has("keep") || keepDistance > 800
       ? []
       : surfaced
-        ? collectBuilding(cam, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors, fight?.seal)
-        : collectFaces(cam, KEEP_BOXES)),
+        ? collectBuilding(eye, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors, fight?.seal)
+        : collectFaces(eye, KEEP_BOXES)),
     ...(villageDistance > 850
       ? []
       : surfaced
-        ? collectVillage(cam, HOUSES, DOORWAYS, WELL_BOX, doors)
-        : collectFaces(cam, VILLAGE_BOXES)),
+        ? collectVillage(eye, HOUSES, DOORWAYS, WELL_BOX, doors)
+        : collectFaces(eye, VILLAGE_BOXES)),
     ...(hermitageDistance > 700
       ? []
       : surfaced
-        ? collectBuilding(cam, HERMITAGE_BOXES)
-        : collectFaces(cam, HERMITAGE_BOXES)),
+        ? collectBuilding(eye, HERMITAGE_BOXES)
+        : collectFaces(eye, HERMITAGE_BOXES)),
+    ...(townDistance > TOWN_CULL ? [] : surfaced ? collectTown(eye, doors, t) : collectFaces(eye, TOWN_BOXES)),
+    ...(towerDistance > DARK_CULL
+      ? []
+      : surfaced
+        ? collectDarkTower(eye, doors?.get("black-tower") ?? 0, t)
+        : collectFaces(eye, DARK_BOXES)),
+    ...(Math.hypot(cam.x - CLEFT_POS.x, cam.y - CLEFT_POS.y) > CRAG_CULL ? [] : surfaced ? collectCrag(eye) : collectFaces(eye, CRAG_BOXES)),
+    ...(Math.hypot(cam.x - HOVEL_POS.x, cam.y - HOVEL_POS.y) > HUT_CULL ? [] : surfaced ? collectWitchHut(eye, t) : collectFaces(eye, HUT_BOXES)),
     ...RUINS.filter((r) => Math.hypot(cam.x - r.x, cam.y - r.y) < r.cull).flatMap((r) =>
-      surfaced ? collectBuilding(cam, r.boxes) : collectFaces(cam, r.boxes),
+      surfaced ? collectBuilding(eye, r.boxes) : collectFaces(eye, r.boxes),
     ),
     ...collectBillboards(
       cam,
@@ -1462,14 +1465,42 @@ export function renderFrame(
       LOOK.hills ? terrainHeight : null,
     ),
     ...(surfaced ? collectArches(cam, LOOK.hills ? terrainHeight : null) : []),
-    ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? terrainHeight : null) : []),
+    ...(desertness(cam.y - 500) > 0 ? collectBones(cam, LOOK.hills ? terrainHeight : null) : []),
+    ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? { here: terrainHeight(cam.x, cam.y), at: terrainHeight } : FLAT) : []),
   ];
   jobs.sort((a, b) => b.z - a.z);
   for (const j of jobs) j.paint(s);
-  if (lightning && t < lightning.until) {
-    drawLightning(s, cam, t, lightning, LOOK.hills && !platform ? terrainHeight : null, fight?.pose);
-  }
-  if (hud.guide && !overlay?.dialogue) drawGuide(s, cam, hud.guide, t, LOOK.hills && !platform ? terrainHeight : null);
+}
+
+export function renderFrame(
+  s: Screen,
+  cam: CameraState,
+  entities: readonly Billboard[],
+  hud: HudState,
+  t: number,
+  overlay?: OverlayState,
+  /** Current cast, if its brief flash has not expired. */
+  lightning?: LightningState,
+  view: MoorView = {},
+): void {
+  drawMoor(s, cam, entities, t, view);
+  const terrain = LOOK.hills ? terrainHeight : null;
+  if (hud.guide && !overlay?.dialogue) drawGuide(s, cam, hud.guide, t, terrain);
+  drawFront(s, cam, hud, t, overlay, lightning, view.fight, terrain);
+}
+
+/** What is nearer than anything in the place: her lightning, the mage, the words and the panel. */
+export function drawFront(
+  s: Screen,
+  cam: CameraState,
+  hud: HudState,
+  t: number,
+  overlay: OverlayState | undefined,
+  lightning: LightningState | undefined,
+  fight: FightView | undefined,
+  terrain: ((x: number, y: number) => number) | null = null,
+): void {
+  if (lightning && t < lightning.until) drawLightning(s, cam, t, lightning, terrain, fight?.pose);
   if (fight) drawFightGlass(s, cam, fight, t);
   drawOverlay(s, hud, t, overlay, fight);
 }

@@ -7,7 +7,8 @@
 // to another, so that it never flits from one to the next as she walks.
 
 import type { Denizen } from "@/lib/rpg/denizens";
-import { ERRANDS, LEY_STONES, type Errands } from "@/lib/rpg/errands";
+import { ERRANDS, LEY_STONES, type Errand, type Errands } from "@/lib/rpg/errands";
+import type { Spot } from "@/lib/rpg/lands";
 import { LAND_NAMES } from "@/lib/rpg/lands";
 import { KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
 
@@ -21,6 +22,8 @@ export interface Goal {
   high: number;
   /** It is somebody or something to walk up to, and not a place to clear. */
   close: boolean;
+  /** Where it really is, if that is under or over the moor and (x, y) is only the door to it. */
+  within?: Spot;
 }
 
 /** What the game knows that a goal depends on. */
@@ -44,7 +47,12 @@ interface Ranked extends Goal {
 /** Everything there is to do just now, best first from (x, y). */
 export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
   const all: Ranked[] = [];
-  const person = (id: string) => p.denizens.find((d) => d.id === id);
+  /** Whoever asks for one, wherever they are to be found. */
+  const asker = (e: Errand): Pick<Goal, "x" | "y" | "high" | "within"> | null => {
+    const who = p.denizens.find((d) => d.id === e.giver);
+    if (who) return { x: who.x, y: who.y, high: who.height + 8 };
+    return e.home ? { ...e.home, high: 60, within: e.hearth } : null;
+  };
   LEY_STONES.forEach((s, i) => {
     if (p.awake[i]) return;
     const dead = p.beaten(s.keeper);
@@ -55,17 +63,21 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
   });
   const open = p.errands.open();
   for (const e of open) {
-    const giver = person(e.giver);
+    const giver = asker(e);
     if (e.ready && giver) {
       const text = e.item ? `TAKE THE ${e.item} TO THE ${e.who}` : `TELL THE ${e.who} IT IS DONE`;
-      all.push({ id: e.id, text, x: giver.x, y: giver.y, high: giver.height + 8, close: true, rank: COLLECT });
-    } else all.push({ id: e.id, text: e.goal, x: e.at.x, y: e.at.y, high: 44, close: e.item !== undefined, rank: ASKED });
+      all.push({ id: e.id, text, ...giver, close: true, rank: COLLECT });
+    } else all.push({ id: e.id, text: e.goal, x: e.at.x, y: e.at.y, high: 44, close: e.item !== undefined || e.within !== undefined, within: e.within, rank: ASKED });
   }
-  for (const e of ERRANDS) {
-    const giver = person(e.giver);
-    if (!giver || p.errands.heard(e.id)) continue;
-    all.push({ id: e.id, text: `SPEAK TO THE ${e.who}`, x: giver.x, y: giver.y, high: giver.height + 8, close: true, rank: OPEN });
-  }
+  ERRANDS.forEach((e, i) => {
+    const giver = asker(e);
+    if (!giver || p.errands.heard(e.id)) return;
+    // Nobody asks for a second thing before the first is done.
+    if (ERRANDS.slice(0, i).some((o) => o.giver === e.giver && !p.errands.done(o.id))) return;
+    // There is no way up to the sky until the black tower has been won.
+    if (e.after && !p.beaten(e.after)) return;
+    all.push({ id: e.id, text: `SPEAK TO THE ${e.who}`, ...giver, close: true, rank: OPEN });
+  });
   if (!p.beaten("gate")) {
     all.push({ id: "gate", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: OPEN });
   }

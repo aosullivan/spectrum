@@ -68,7 +68,7 @@ const drawnZ = new Float32Array(SCREEN_W * HUD_TOP);
 const drawnBy = new Int32Array(SCREEN_W * HUD_TOP);
 let serial = 0;
 
-const hidden = (s: Screen, at: number, z: number) => s.groundZ !== null && s.groundZ[at] < z - 24;
+const hidden = (s: Screen, at: number, z: number) => s.groundZ !== null && s.groundZ[at] < z - s.groundSlack;
 
 /** One pillar: an oval in plan, narrowing upward, its sides worn uneven. */
 function pillar(v: View, arch: Arch, x: number, y: number, seed: number, top: number, me: number): FaceDraw | null {

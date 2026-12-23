@@ -38,8 +38,8 @@ import {
 import type { Sprite } from "@/lib/rpg/screen";
 import { LIGHT_AZIMUTH } from "@/lib/rpg/shadow";
 
-function inkMap(change: Record<number, number>): Uint8Array {
-  const map = new Uint8Array(PALETTE_N);
+function inkMap(change: Record<number, number>): Uint16Array {
+  const map = new Uint16Array(PALETTE_N);
   for (let i = 0; i < PALETTE_N; i++) map[i] = change[i] ?? i;
   return map;
 }
@@ -78,7 +78,7 @@ export function rimLit(spr: Sprite, side: SunSide): Sprite {
   const { w, h } = spr;
   const open = (x: number, y: number) =>
     x < 0 || y < 0 || x >= w || y >= h || spr.data[y * w + x] === T;
-  const data = new Uint8Array(spr.data);
+  const data = new Uint16Array(spr.data);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const at = y * w + x;
@@ -103,14 +103,14 @@ export function rimLit(spr: Sprite, side: SunSide): Sprite {
  * distance a wood is one dark mass. Keep the edges lit any further and forty
  * trees close into a strip of brown noise that hides whatever walks in front.
  */
-const SCENERY_BANDS: ReadonlyArray<{ beyond: number; map: Uint8Array }> = [
+const SCENERY_BANDS: ReadonlyArray<{ beyond: number; map: Uint16Array }> = [
   { beyond: 700, map: inkMap({ [BY]: RAMP_G0 + 1, [W]: RAMP_G0 + 1, [K]: RAMP_G0 + 1 }) },
   { beyond: 430, map: inkMap({ [BY]: RAMP_G0 + 2, [W]: RAMP_G0 + 2, [K]: RAMP_G0 }) },
   { beyond: 320, map: inkMap({ [BY]: RAMP_G0 + 3, [W]: RAMP_G0 + 3, [K]: RAMP_G0 }) },
   { beyond: 250, map: inkMap({ [BY]: RAMP_G0 + 4, [W]: RAMP_G0 + 4, [K]: RAMP_G0 }) },
 ];
 
-export function silhouetteMap(z: number): Uint8Array | null {
+export function silhouetteMap(z: number): Uint16Array | null {
   for (const band of SCENERY_BANDS) if (z > band.beyond) return band.map;
   return null;
 }
@@ -122,7 +122,7 @@ export function silhouetteMap(z: number): Uint8Array | null {
  */
 const wood = (k: number, y: number, w: number, g: number, bg: number) =>
   inkMap({ [K]: k, [Y]: y, [W]: w, [G]: g, [BG]: bg });
-const WOOD_BANDS: ReadonlyArray<{ beyond: number; rim: number; map: Uint8Array }> = [
+const WOOD_BANDS: ReadonlyArray<{ beyond: number; rim: number; map: Uint16Array }> = [
   { beyond: 700, rim: RAMP_G0 + 1, map: wood(RAMP_G0 + 1, RAMP_G0 + 1, RAMP_G0 + 1, RAMP_G0 + 1, RAMP_G0 + 1) },
   { beyond: 430, rim: RAMP_G0 + 2, map: wood(RAMP_G0, RAMP_G0, RAMP_G0 + 1, RAMP_G0, RAMP_G0 + 1) },
   { beyond: 320, rim: RAMP_G0 + 3, map: wood(RAMP_G0, RAMP_G0 + 1, RAMP_G0 + 1, RAMP_F0 + 1, RAMP_F0 + 1) },
@@ -143,8 +143,8 @@ const FAIR_BANDS: ReadonlyArray<{ beyond: number; bark: readonly [number, number
   { beyond: 250, bark: [0, 2, 3], leaf: [1, 3] },
   { beyond: 0, bark: [0, 2, 4], leaf: [3, 5] },
 ];
-const fairWoods = new Map<string, { rim: number; map: Uint8Array }>();
-function fairWood(z: number, leaf: Leaf): { rim: number; map: Uint8Array } {
+const fairWoods = new Map<string, { rim: number; map: Uint16Array }>();
+function fairWood(z: number, leaf: Leaf): { rim: number; map: Uint16Array } {
   const n = FAIR_BANDS.findIndex((band) => z > band.beyond);
   const band = FAIR_BANDS[n < 0 ? FAIR_BANDS.length - 1 : n];
   const key = `${band.beyond}|${leaf}|${lowMoon()}`;
@@ -169,7 +169,7 @@ function fairWood(z: number, leaf: Leaf): { rim: number; map: Uint8Array } {
  */
 const rock = (k: number, y: number, w: number, leaf: number) =>
   inkMap({ [K]: STONE0 + k, [Y]: STONE0 + y, [W]: STONE0 + w, [G]: RAMP_F0 + leaf, [BG]: RAMP_F0 + leaf + 2 });
-const ROCK_BANDS: ReadonlyArray<{ beyond: number; rim: number; map: Uint8Array }> = [
+const ROCK_BANDS: ReadonlyArray<{ beyond: number; rim: number; map: Uint16Array }> = [
   { beyond: 700, rim: STONE0 + 2, map: rock(1, 2, 2, 0) },
   { beyond: 430, rim: STONE0 + 3, map: rock(1, 2, 3, 0) },
   { beyond: 250, rim: STONE0 + 4, map: rock(1, 2, 3, 1) },
@@ -178,7 +178,7 @@ const ROCK_BANDS: ReadonlyArray<{ beyond: number; rim: number; map: Uint8Array }
 /** The Spectrum's greys are its two whites and a dim one. */
 const SPECTRUM_ROCK = wood(K, DIM0 + W, W, RAMP_F0 + 2, RAMP_F0 + 4);
 
-export function woodLight(z: number, stone = false, leaf: Leaf = "green"): { rim: number; map: Uint8Array } {
+export function woodLight(z: number, stone = false, leaf: Leaf = "green"): { rim: number; map: Uint16Array } {
   if (stone) {
     if (!sixteenBit()) return { rim: z > 430 ? W : BW, map: SPECTRUM_ROCK };
     return ROCK_BANDS.find((band) => z > band.beyond) ?? ROCK_BANDS[ROCK_BANDS.length - 1];
@@ -195,9 +195,6 @@ export function rimInk(): number {
 
 /** The far keep: gold on black at any range, because it is where you are going. */
 export const LANDMARK_MAP = inkMap({ [K]: RAMP_G0, [W]: Y, [BW]: BY });
-
-/** The parapet and the hatch, filled in as stone for the sixteen-bit roof. */
-export const ROOF_INKS = inkMap({ [K]: RAMP_K0 + 2, [W]: RAMP_K0 + 4, [BW]: RAMP_K0 + 6 });
 
 // ----------------------------------------------------------------- masonry
 
@@ -221,7 +218,7 @@ const FAR_WALL = inkMap({
   [BW]: RAMP_G0 + 5,
 });
 
-export function wallMap(z: number): Uint8Array {
+export function wallMap(z: number): Uint16Array {
   return z > WALL_FAR ? FAR_WALL : NEAR_WALL;
 }
 

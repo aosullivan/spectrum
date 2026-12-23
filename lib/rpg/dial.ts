@@ -19,8 +19,12 @@ import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, MAP } from "@/lib/rpg/sixteen";
 import type { Screen } from "@/lib/rpg/screen";
 import { HERMITAGE_BOXES } from "@/lib/rpg/hermitage";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
+import { CRAG_BOXES } from "@/lib/rpg/crag";
+import { DARK_BOXES } from "@/lib/rpg/darktower";
+import { HUT_BOXES } from "@/lib/rpg/witchhut";
+import { TOWN_BOXES } from "@/lib/rpg/town";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
-import { fellness } from "@/lib/rpg/lands";
+import { desertness, fellness, fromPool } from "@/lib/rpg/lands";
 import { GROVE_POS, KEEP_BOXES, KEEP_POS, POOL_R, featuresNear, isWater, onLava } from "@/lib/rpg/world";
 
 /** What a mark on either instrument stands for. */
@@ -76,18 +80,18 @@ const HALF_FOV = Math.atan(128 / 110);
 
 // -------------------------------------------------------- what is on the ground
 
-type Ground = "open" | "wood" | "snow" | "water" | "lava" | "track" | "wall" | "ley";
+type Ground = "open" | "sand" | "wood" | "snow" | "water" | "lava" | "track" | "wall" | "ley";
 
 /** What each is painted with: not lit, and lit. The Spectrum has no half tones. */
 const inks = (g: Ground): readonly [number, number] => {
   if (sixteenBit()) return MAP[g];
-  const flat = { open: K, wood: G, snow: K, water: B, lava: R, track: Y, wall: W, ley: C }[g];
+  const flat = { open: K, sand: K, wood: G, snow: K, water: B, lava: R, track: Y, wall: W, ley: C }[g];
   return [flat, flat];
 };
 
 /** Footprints of everything that has to be walked round. */
 const BUILT = [
-  ...[...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES].filter(
+  ...[...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...HUT_BOXES, ...HERMITAGE_BOXES].filter(
     (b) => b.base === 0 && b.w > 20 && b.d > 20 && b.detail !== "opening",
   ),
   ...RUIN_BOXES.filter((b) => b.base === 0),
@@ -138,11 +142,12 @@ function groundAt(wx: number, wy: number): Ground {
     const x = (i + 0.5) * FINE;
     const y = (j + 0.5) * FINE;
     if (BUILT.some((b) => Math.abs(x - b.x) < b.w / 2 + 3 && Math.abs(y - b.y) < b.d / 2 + 3)) g = "wall";
-    else if (Math.abs(x) < 7 && y < KEEP_POS.y) g = "ley";
+    else if (Math.abs(x) < 7 && y < KEEP_POS.y && desertness(y) < 0.5) g = "ley";
     else if (offTrack(x, y) < 10) g = "track";
     else if (Math.hypot(x - GROVE_POS.x, y - GROVE_POS.y) < POOL_R || isWater(x, y)) g = "water";
     else if (onLava(x, y)) g = "lava";
     else if (wooded(x, y)) g = "wood";
+    else if (desertness(y) > 0.5) g = fromPool(x, y) < 2.9 ? "wood" : "sand";
     else g = fellness(y) > 0.5 ? "snow" : "open";
     if (fine.size > 120000) fine.clear();
     fine.set(key, g);
@@ -218,7 +223,7 @@ export function drawDial(s: Screen, p: DialState, at: DialAt): void {
   }
 
   if (round) drawRim(s, p, at);
-  if (p.guide && !p.plan) {
+  if (p.guide) {
     const to = toDial(p.guide.x, p.guide.y);
     const far = Math.hypot(to.dx, to.dy);
     const lim = round ? r : r - 2;
@@ -264,11 +269,12 @@ function roomOf(plan: DialPlan): (x: number, y: number, step: number) => number 
     plan.rows[Math.floor(y / plan.cell)]?.charAt(Math.floor(x / plan.cell)) ?? "";
   const floor = (x: number, y: number) => {
     const c = what(x, y);
-    return c !== "" && c !== "#";
+    return c !== "" && c !== "#" && c !== "?";
   };
   return (x, y, step) => {
     if (floor(x, y)) {
       if (what(x, y) === "X") return BY;
+      if (what(x, y) === "~") return rich ? MAP.lava[1] : R;
       if (Math.floor(x / plan.cell) === plan.leyCellX) return C;
       return rich ? MAP.open[1] : BB;
     }

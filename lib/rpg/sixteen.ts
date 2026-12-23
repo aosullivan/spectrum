@@ -37,6 +37,7 @@ const MAP_RGB = {
   open: [[52, 72, 60], [92, 122, 78]],
   wood: [[20, 44, 44], [30, 70, 54]],
   snow: [[112, 122, 156], [164, 178, 208]],
+  sand: [[140, 88, 84], [214, 158, 104]],
   water: [[34, 48, 116], [48, 84, 176]],
   lava: [[132, 44, 24], [208, 76, 20]],
   track: [[138, 108, 72], [218, 178, 112]],
@@ -80,38 +81,67 @@ export const HEATH0 = TIMBER0 + TIMBER_N;
 const HEATH_SUN = [[36, 28, 68], [66, 46, 98], [108, 68, 128], [158, 98, 156], [212, 148, 188]] as const;
 const HEATH_MOON = [[18, 18, 44], [34, 32, 74], [58, 52, 108], [90, 82, 146], [140, 134, 192]] as const;
 export const HEATH_N = HEATH_SUN.length;
-const MIX0 = HEATH0 + HEATH_N;
-const MIX_END = T;
+export const MIX0 = HEATH0 + HEATH_N;
+/**
+ * As many colours as there can be, and the places for mixes among them: every
+ * one after the fixed ones but T. That is twice what the machine had, but they
+ * are for the whole game. No one place comes near to showing 256 of them.
+ */
+export const INKS = 512;
+const MIXES = INKS - MIX0 - 1;
+const mixInkAt = (i: number) => (MIX0 + i < T ? MIX0 + i : MIX0 + i + 1);
+const mixOfInk = (ink: number) => (ink < T ? ink - MIX0 : ink - MIX0 - 1);
 
 // ------------------------------------------------------------------- mixes
 
+/** What an ink becomes, for each of the 63. */
+export type InkMap = Uint8Array | Uint16Array;
+
 const mixA: number[] = [];
 const mixB: number[] = [];
+const mixT: number[] = [];
 const mixOf = new Map<number, number>();
 
-/** The colour halfway between two inks, as an index of its own. */
-export function mixInk(a: number, b: number): number {
+/**
+ * The colour halfway between two inks, as an index of its own, or `t` of the
+ * way to the second. There is room for MIXES of them and no more, so ask for
+ * the tone wanted in one step and not by way of others.
+ */
+export function mixInk(a: number, b: number, t = 0.5): number {
   if (a === b) return a;
   if (a === T || b === T) return a;
-  const key = Math.min(a, b) * 256 + Math.max(a, b);
+  const key = t === 0.5 ? Math.min(a, b) * INKS + Math.max(a, b) : (Math.round(t * 64) * INKS + a) * INKS + b;
   const hit = mixOf.get(key);
   if (hit !== undefined) return hit;
-  const at = MIX0 + mixA.length;
-  if (at >= MIX_END) return b;
+  if (mixA.length >= MIXES) {
+    // No room. Whatever there already is that looks most like it.
+    let best = b;
+    let least = Infinity;
+    for (let i = 1; i < INKS; i++) {
+      if ((i >= SKY && i < MIX0) || i === T) continue;
+      let off = 0;
+      for (let c = 0; c < 3; c++) off += (RGB[i * 3 + c] - RGB[a * 3 + c] * (1 - t) - RGB[b * 3 + c] * t) ** 2;
+      if (off < least) [best, least] = [i, off];
+    }
+    mixOf.set(key, best);
+    return best;
+  }
+  const at = mixInkAt(mixA.length);
   mixA.push(a);
   mixB.push(b);
+  mixT.push(t);
   mixOf.set(key, at);
   return at;
 }
 
 /** How many of the places for mixes are taken, and how many there are. */
-export const mixesUsed = (): readonly [number, number] => [mixA.length, MIX_END - MIX0];
+export const mixesUsed = (): readonly [number, number] => [mixA.length, MIXES];
 
 /** Put an ink through a map made for the 63: a mix goes through by halves. */
-export function mapInk(map: Uint8Array, ink: number): number {
+export function mapInk(map: InkMap, ink: number): number {
   if (ink < MIX0) return ink < map.length ? map[ink] : ink;
-  const i = ink - MIX0;
-  return i < mixA.length ? mixInk(mapInk(map, mixA[i]), mapInk(map, mixB[i])) : ink;
+  const i = mixOfInk(ink);
+  return i < mixA.length ? mixInk(mapInk(map, mixA[i]), mapInk(map, mixB[i]), mixT[i]) : ink;
 }
 
 /**
@@ -125,7 +155,7 @@ export function between(a: number, b: number, f: number): number {
 
 // ----------------------------------------------------------------- colours
 
-const RGB = new Float32Array(256 * 3);
+const RGB = new Float32Array(INKS * 3);
 /** What the sky's one index is worth on each line. */
 const SKY_LINES = new Float32Array(HORIZON * 3);
 
@@ -182,21 +212,22 @@ function loadColours(palette: PaletteTable): void {
   lay(STONE0, lowMoon() ? STONE_MOON : STONE_SUN);
   lay(TIMBER0, lowMoon() ? TIMBER_MOON : TIMBER_SUN);
   lay(HEATH0, lowMoon() ? HEATH_MOON : HEATH_SUN);
-  for (let i = 0; i < mixA.length; i++) blend(MIX0 + i, mixA[i], mixB[i], 0.5);
+  for (let i = 0; i < mixA.length; i++) blend(mixInkAt(i), mixA[i], mixB[i], mixT[i]);
 }
 
 // ------------------------------------------------------- stipple into blend
 
-/** Which colours are the two halves of one stipple. */
+/** Which colours are the two halves of one stipple: a square of them, and SELF the step down its middle. */
+const SELF = INKS + 1;
 const KIN: Uint8Array = (() => {
-  const kin = new Uint8Array(256 * 256);
+  const kin = new Uint8Array(INKS * INKS);
   const pair = (a: number, b: number) => {
-    kin[a * 256 + b] = 1;
-    kin[b * 256 + a] = 1;
+    kin[a * INKS + b] = 1;
+    kin[b * INKS + a] = 1;
   };
   for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7], [STONE0, STONE_N], [TIMBER0, TIMBER_N], [HEATH0, HEATH_N]]) {
     for (let i = 0; i < n; i++) {
-      kin[(base + i) * 257] = 1;
+      kin[(base + i) * SELF] = 1;
       if (i > 0) pair(base + i - 1, base + i);
     }
   }
@@ -210,7 +241,7 @@ const KIN: Uint8Array = (() => {
   // Lamplight and firelight, which are laid over a wall through the stipple.
   const heat = [K, DIM0 + R, DIM0 + Y, Y, BY];
   for (let i = 0; i < heat.length; i++) {
-    kin[heat[i] * 257] = 1;
+    kin[heat[i] * SELF] = 1;
     if (i > 0) pair(heat[i - 1], heat[i]);
   }
   for (let i = 0; i < 7; i++) pair(DIM0 + Y, RAMP_K0 + i);
@@ -221,6 +252,30 @@ const KIN: Uint8Array = (() => {
   pair(R, Y);
   return kin;
 })();
+
+const washes = new Map<string, Uint16Array>();
+/**
+ * A run of `n` tones with a colour through it: limewash, tile, slate. `strong`
+ * for half of each and not a quarter. Next to each other they blend as the run
+ * they were made from does.
+ */
+export function washed(base: number, n: number, wash: number, strong = false): Uint16Array {
+  const key = `${base},${n},${wash},${strong}`;
+  let run = washes.get(key);
+  if (!run) {
+    run = Uint16Array.from({ length: n }, (_, i) => mixInk(base + i, wash, strong ? 0.5 : 0.25));
+    washes.set(key, kindred(run));
+  }
+  return run;
+}
+/** Say that tones next to each other in a run are two halves of one stipple. */
+export function kindred(run: Uint16Array): Uint16Array {
+  for (let i = 0; i < run.length; i++) {
+    KIN[run[i] * SELF] = 1;
+    if (i > 0) KIN[run[i] * INKS + run[i - 1]] = KIN[run[i - 1] * INKS + run[i]] = 1;
+  }
+  return run;
+}
 
 /**
  * Weights over five pixels that make any pattern four wide come out even: the
@@ -237,7 +292,7 @@ const glow = new Float32Array(GW * GH * 3);
 const spread = new Float32Array(GW * GH * 3);
 
 /** What gives off light, and how much of a cell it must fill to count. */
-const LAMP = new Float32Array(256);
+const LAMP = new Float32Array(INKS);
 LAMP[BC] = 1;
 LAMP[C] = 0.6;
 LAMP[Y] = 0.7;
@@ -247,7 +302,7 @@ LAMP[RAMP_L0 + 5] = 0.6;
 LAMP[RAMP_L0 + 6] = 1;
 
 /** Pools of light round whatever is alight, by adding, as colour maths did. */
-function gatherGlow(fb: Uint8Array): boolean {
+function gatherGlow(fb: Uint16Array): boolean {
   glow.fill(0);
   let any = false;
   for (let gy = 0; gy < GH; gy++) {
@@ -308,9 +363,9 @@ const FIVE = Uint8Array.from({ length: 512 }, (_, v) => {
  * one: windows let a third of it through.
  */
 export function compose(
-  fb: Uint8Array,
+  fb: Uint16Array,
   palette: PaletteTable,
-  under: Uint8Array | null,
+  under: Uint16Array | null,
   out: Uint8ClampedArray,
 ): void {
   loadColours(palette);
@@ -324,12 +379,12 @@ export function compose(
       let r = RGB[c * 3];
       let g = RGB[c * 3 + 1];
       let b = RGB[c * 3 + 2];
-      if (view && KIN[c * 257] === 1) {
+      if (view && KIN[c * SELF] === 1) {
         // Nothing round it but itself is the common case, and costs nothing.
         const inner = x > 1 && x < SCREEN_W - 2 && y > 1 && y < HUD_TOP - 2;
         if (!inner || fb[i - 1] !== c || fb[i + 1] !== c || fb[i - SCREEN_W] !== c || fb[i + SCREEN_W] !== c) {
           let sr = 0, sg = 0, sb = 0, n = 0;
-          const row = c * 256;
+          const row = c * INKS;
           for (let dy = -2; dy <= 2; dy++) {
             if (!inner && (y + dy < 0 || y + dy >= HUD_TOP)) continue;
             const at = i + dy * SCREEN_W;

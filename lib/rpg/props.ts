@@ -139,47 +139,22 @@ export const LEY_FONT = sprite(
 
 /** The same, out of doors, where it is lit and marks where she will wake. */
 export const WAYSTONE: typeof LEY_FONT = { ...LEY_FONT };
-
-/**
- * Freestanding interior archway; the opening is transparent so
- * the chamber beyond shows through.
- * (26x30)
- */
-export const INNER_ARCH = sprite(
-  [
-    "..........WWWWWW..........",
-    "........WWWKKKKWWW........",
-    "......WWKKWKCCKWKKWW......",
-    ".....WWKKKWWCCWWKKKWW.....",
-    "....WKKWKKKWKKWKKKWKKW....",
-    "...WKKKWWKWWWWWWKWWKKKW...",
-    "...WKKKKWW......WWKKKKW...",
-    "..WWKKKKW........WKKKKWW..",
-    "..WWWKKW..........WKKWWW..",
-    ".WKKWWW............WWWKKW.",
-    ".WKKKKW............WKKKKW.",
-    ".WKKKW..............WKKKW.",
-    "WKKKKW..............WKKKKW",
-    "WWWWWW..............WWWWWW",
-    "WKKKKW..............WKKKKW",
-    "WKKKKW..............WKKKKW",
-    "WKKKKW..............WKKKKW",
-    "WWWWWW..............WWWWWW",
-    "WKWKKW..............WKKWKW",
-    "WKWKKW..............WKKWKW",
-    "WKWKKW..............WKKWKW",
-    "WWWWWW..............WWWWWW",
-    "WKKKKW..............WKKKKW",
-    "WKKKKW..............WKKKKW",
-    "WKKKKW..............WKKKKW",
-    "WKKKKW..............WKKKKW",
-    "WWWWWW..............WWWWWW",
-    "WKKWKW..............WKWKKW",
-    "WKKWKW..............WKWKKW",
-    "WWWWWW..............WWWWWW",
-  ],
-  { K: K, W: W, C: C },
-);
+/** Only names, for things.ts to model: a rope, a crystal, a pot on a fire. */
+export const ROPE: typeof LEY_FONT = { ...LEY_FONT };
+/** The same goes for these: only names for what is modelled. */
+export const CAULDRON: typeof LEY_FONT = { ...LEY_FONT };
+export const TOADSTOOLS: typeof LEY_FONT = { ...LEY_FONT };
+export const CRYSTAL_ASLEEP: typeof LEY_FONT = { ...LEY_FONT };
+export const CRYSTAL_ROSE: typeof LEY_FONT = { ...LEY_FONT };
+export const CRYSTAL_GOLD: typeof LEY_FONT = { ...LEY_FONT };
+export const CRYSTAL_BLUE: typeof LEY_FONT = { ...LEY_FONT };
+export const RIBS: typeof LEY_FONT = { ...LEY_FONT };
+export const BIG_SKULL: typeof LEY_FONT = { ...LEY_FONT };
+export const RAG_POST: typeof LEY_FONT = { ...LEY_FONT };
+export const PALM: typeof LEY_FONT = { ...LEY_FONT };
+export const TENT: typeof LEY_FONT = { ...LEY_FONT };
+/** Sand that the sky has struck. */
+export const GLASS: typeof LEY_FONT = { ...LEY_FONT };
 
 /**
  * A hall banner off the keep's better days: purple field hung from an

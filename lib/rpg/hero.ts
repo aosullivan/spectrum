@@ -18,6 +18,10 @@ export interface HeroPose {
   loosed: number | null;
   /** How fast he is going over the ground, 0 to 1. */
   pace: number;
+  /** On a rope: how many times he has reached for the next of it, or null. */
+  climb?: number | null;
+  /** How many pixels of him have gone into the ground. */
+  sunk?: number;
 }
 export const AT_REST: HeroPose = { charge: 0, swing: null, loosed: null, pace: 0 };
 
@@ -97,6 +101,19 @@ function back(c: Clay, m: Cloth, s: number, b: number, raised: number): void {
   c.limb(-9.8, 17.8, 9.8, 17.2, 1.7, 1.7, m.trim);
 }
 
+/** Both hands on a rope in front of him, one over the other. `q` goes round once for each pair of reaches. */
+function hauling(c: Clay, m: Cloth, q: number): void {
+  const swap = Math.sin(q * Math.PI * 2);
+  for (const side of [-1, 1]) {
+    const up = 9 - side * swap * 7;
+    c.limb(side * 13, 38, side * 25, 30 + up * 0.35, 6.2, 5.8, m.cloak, { lift: 0.06 });
+    c.limb(side * 25, 30 + up * 0.35, side * 7, up + 1, 5.4, 4.8, m.cloak, { lift: 0.1, fused: true });
+    c.limb(side * 9, up + 4, side * 5.4, up - 0.5, 1.7, 1.7, m.trim);
+    c.ball(side * 3.4, up - 2, 3.8, 3.6, m.skin);
+  }
+  back(c, m, swap * 3, 0, -1);
+}
+
 /** The same man from the front, for the panel. */
 function front(c: Clay, m: Cloth): void {
   c.drape([[62, -22, 22], [76, -42, 42], [100, -52, 52]], m.cloak, { folds: 3, foldDepth: 0.2 });
@@ -137,6 +154,19 @@ function figure(sway: number, blown: number, raised: number): Sprite {
   return out;
 }
 
+const REACHES = 8;
+function onRope(q: number): Sprite {
+  const step = Math.floor((q - Math.floor(q)) * REACHES);
+  const key = `rope|${sixteenBit()}|${step}`;
+  const hit = made.get(key);
+  if (hit) return hit;
+  const c = new Clay({ h: TALL, aspect: ASPECT, side: "left", rim: undefined, outline: true });
+  hauling(c, cloth(), step / REACHES);
+  const out = c.finish();
+  made.set(key, out);
+  return out;
+}
+
 /** His face, for the panel, `h` pixels high. */
 export function portrait(h: number, aspect: number): Sprite {
   const key = `face|${sixteenBit()}|${h}`;
@@ -167,7 +197,7 @@ const lifted = (p: HeroPose) => Math.max(Math.min(1, p.charge * 2.2), p.loosed !
 /** Where the staff is, for a mage standing in column `mid`. */
 function held(mid: number, t: number, p: HeroPose): Held {
   const up = lifted(p);
-  const base = HUD_TOP - 1 - TALL + breathe(t);
+  const base = HUD_TOP - 1 - TALL + breathe(t) + (p.sunk ?? 0);
   const hx = mid + (HAND.x + up) * UNIT;
   const hy = base + (HAND.y - up * 12) * UNIT;
   if (p.swing !== null) {
@@ -264,13 +294,21 @@ function streak(s: Screen, mid: number, t: number, p: HeroPose): void {
 
 /** All of him, standing in column `mid`. */
 export function drawMage(s: Screen, mid: number, t: number, p: HeroPose): void {
+  if (p.climb !== undefined && p.climb !== null) {
+    const art = onRope(p.climb);
+    const y = HUD_TOP - 9 - art.h + Math.round(Math.abs(Math.sin(p.climb * Math.PI * 2)) * 3);
+    s.blit(art, mid - (art.w >> 1), y, 1);
+    // The staff goes across his back.
+    staff(s, { hand: [mid, y + 40], tip: [mid + 23, y + 17], foot: [mid - 19, y + 66] });
+    return;
+  }
   const h = held(mid, t, p);
   // The cloak swings with his pace, and stands out when he gathers a charge.
   const wide = 1.4 + p.pace * 2.6 + p.charge * 2.2;
   const sway = p.swing !== null ? Math.round(5 - ease(p.swing) * 10) : Math.round(Math.sin(t * (2.4 + p.pace * 4 + p.charge * 9)) * wide);
   const art = figure(sway, Math.round(p.pace * 2 + p.charge * 4), p.swing !== null ? -3 : Math.round(lifted(p) * 3));
   const x = mid - (art.w >> 1);
-  const y = HUD_TOP - 1 - art.h + breathe(t);
+  const y = HUD_TOP - 1 - art.h + breathe(t) + (p.sunk ?? 0);
   // In a swing the staff goes by in front of him, which is behind him from here.
   const beyond = p.swing !== null && p.swing > 0.12 && p.swing < 0.9;
   if (p.swing !== null) streak(s, mid, t, p);

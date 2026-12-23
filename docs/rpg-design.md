@@ -75,11 +75,11 @@ version, and the drawing the sixteen-bit game is built on. Where they disagree w
 | Spellbook | Dragontorc-style pause-menu spellbook (windowed, runic) + 3–4 quick-select slots. |
 | Input | Keyboard moves (WASD/arrows). `Space` tapped looses a bolt; held, it charges, and letting go strikes; `A` and `D` slide sideways without turning, the left and right arrows always turn, `Shift` goes faster; `Q` keeps facing a foe, with A/D circling it, until an arrow is pressed; `1` to `4` cast scrolls, one of them known at the start; `M` opens the map and the arrows turn its sheets; `G` changes which goal the compass follows. (A dodge-dash on `Shift` was built and taken out the same day: the user did not like it.) The mouse was meant to refine facing, aim and casts; nothing reads it yet. Desktop-first. |
 | Sound | **The game's own sound is the sampled bank in the row below.** The Spectrum version's: AY-3-8912-style 3-channel chiptune + SFX, synthesized in WebAudio (128K fiction). Effects and a background for each kind of place were built 2026-12-22 in `lib/rpg/sound.ts` (square waves and noise on the chip's own dividers, sixteen volume steps, fifty changes a second); the game only names what happened and the page plays it. `X` mutes. The mage glides, so moving is one continuous sound that follows her speed, never steps. The Spectrum version has no music. |
-| Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `hall.ts` gives the keep and tower lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `voices.ts` gives each kind of foe a call, a cry of attack, of pain and of death, for both sets of sounds; they are heard from the side and distance they come from, and only when something happens, so a lair at rest is silent. `V`, the coarse-shading comparison, works only in the Spectrum version. It has 255 colour places and `mixInk` takes a new one for every blend it has not made before, for good; when none are left, blends quietly come out flat. A long session used to run out, so the sky now takes one place, recoloured on every line, and about 9 stay spare after every room, foe and spell and 360 random views, day and night (`mixesUsed`): count again before adding a ramp. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
+| Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `chamber.ts` and `skins.ts` give the keep, the tower and the places under them lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `voices.ts` gives each kind of foe a call, a cry of attack, of pain and of death, for both sets of sounds; they are heard from the side and distance they come from, and only when something happens, so a lair at rest is silent. Anything with a mouth for it speaks (`speech.ts`, 2026-12-22: "if they are humanoid they should be saying stuff"): words written as sounds and spoken by a small model of a mouth, in a voice for each kind, and the ravens screech. `V`, the coarse-shading comparison, works only in the Spectrum version. Colours are numbered in two bytes (`INKS`, 512), because the game asks for more blends than one byte holds: `mixInk` takes a place for every blend it has not made before, for good, and when none are left it gives the nearest colour there is. How many it uses is under "Above and below". The number 255 always means clear. The sky takes one place, recoloured on every line. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
 | Colour | **Green land, violet heather, grey stone** (2026-12-22: the user called the background "very grey, very sort of reddish brown"). In the sixteen-bit game each region has a `FAIR_*` table: green moor, straw west, teal mire, russet burnt land, each under a sky running from blue to gold. The fells keep their snow. `meadow.ts` then changes what the light falls on and never how light it is: heather, lush grass in the hollows, bare earth on the ways, drifts of flowers close to hand, and air toward the far hills. Bark and thatch have a timber ramp of their own, and some trees are gold or in blossom. The Spectrum version keeps its brown. For the sixteen-bit game this ends the older rule, in the rows above, that green marks growth and never ground. |
 | Standing stones | **Real arches, in grey** (2026-12-22, asked for). `ARCHES` in `world.ts` lists eleven, each two posts and a lintel with its own bearing. `stones.ts` traces them per pixel; only the posts are solid, so he walks between them. |
 | The mage | **A blue wizard in a drooping pointed hat** (chosen 2026-12-22 from three rendered outfits; a red hood and a white mage were turned down). White hair, gold hems, a satchel, a staff with a stone in its head. Drawn in `hero.ts`; his fourteen colours are his own, in `sixteen.ts`, so he looks the same in every land. |
-| Saves | Auto-save at safe moments + named slots, in localStorage. |
+| Saves | **One save, made by hand from the map** (2026-12-22): see "Saving" below. |
 | Lore | "Same soil, new myth": dark-ages Britain, leylines, barrows, stone circles — original hero, antagonist, artifact. No Maroc, no Morag, no Merlyn. |
 | Authoring | World + sprites as readable data files in-repo (text bitmaps, biome maps). A Studio world editor only if data-file friction demands it. |
 | Home | This repo, route `/rpg`; engine code in `lib/rpg/`. Single-player. |
@@ -146,7 +146,9 @@ table or at the top of those two files.
   room: in a fort a quarter smaller, half of the king's hits were the wall's doing.
 - **What falls** (`lib/rpg/drops.ts`). A heart mends 0.16 of a life; it comes more
   often to someone who needs it. A wild spell goes off where it lies when run over,
-  and is weaker than its scroll. Barrels go up when lightning or fire finds them,
+  and is weaker than its scroll. About one kill in seventeen leaves one, and one
+  barrel in seven: it was one in five and nearly half, and the user found that too
+  easy. Barrels go up when lightning or fire finds them,
   set off their neighbours, and leave the same. Nothing a wild flame kills leaves
   another, or one would pay for the next for ever.
 - **The view goes over the shoulder in a fight.** Straight behind, the mage
@@ -180,13 +182,17 @@ does (`lib/rpg/icons.ts`): a flame, a shield, a snowflake, a green cross.
 
 | Key | Scroll | Does |
 |---|---|---|
-| 1 | Red, BLAST | A ring of fire goes out 155 units and kills anything ordinary it meets, shields or not (it remembers who it has met: testing only its edge let anyone running inward step over it) |
+| 1 | Red, BLAST | A ring of fire goes out 120 units, through shields. It does 9 to whatever is right beside the mage and about a third of that at its edge, so he has to let them come (it remembers who it has met: testing only its edge let anyone running inward step over it) |
 | 2 | Blue, SHIELD | Nothing hurts the mage for six seconds |
-| 3 | Violet, FREEZE | Everything within 330 units is held for five seconds, shields down |
+| 3 | Violet, FREEZE | Everything within 170 units is held for four seconds, shields down |
 | 4 | Green, HEAL | Life and power full |
 
-Twenty-one lie at fixed places (`LYING`), the first on the road at the start; the last
-of each lair to fall leaves one (`LEFT_BY`), red from the camp, the henge and the towers. A cast that
+A few lie at fixed places (`LYING`), the first on the road at the start, and are
+back after fifteen minutes. Only the lairs that are hard to beat leave one (`LEFT_BY`).
+**Scrolls are for getting out of trouble** (2026-12-22: the user said range spells were
+"too common" and area spells "a bit OP"). When every lair paid for the next with a
+flame, 78 kills in 100 were the scrolls', by simulated players on a ten-minute round; now it
+is 28. A cast that
 would be wasted is refused and not spent. Falling loses the ones carried and puts
 the rest back. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it
 was asked to kill quickly.
@@ -210,25 +216,144 @@ all in `lib/rpg/lands.ts`; add a place there first.
   bearing, a gold mark for the goal with its name and distance, and red marks for foes.
   A goal stays until it is done or `G` changes it. The dial at the bottom right
   (`lib/rpg/dial.ts`) is a small picture of the ground: woods, water, paths and
-  buildings, foes in red, the goal in gold on the rim when it is further off.
-- **Seven errands** (`lib/rpg/errands.ts`), asked by people in the world: clear a
-  lair, or find a lost lantern, bell or horn. Each is paid with a full satchel, life
-  and power. One done before it is asked for is paid at once.
-- **Waystones** (blue fires) at the stone circle and the first stop in each land:
-  touch one and that is where he wakes after a fall.
+  buildings, foes in red, the goal in gold on the rim when it is further off. Below ground and up the
+  tower it shows the plan of the place instead, lava and all, and the mark and the
+  compass point to the next way to take (`toward` in `realms.ts`), not through the wall.
+- **Eighteen errands** (`lib/rpg/errands.ts`), asked by people in the world: clear a
+  lair, or find something lost and bring it back. Each is paid with one scroll of each
+  kind he can read, and full life and power. One done before it is asked for is paid
+  at once.
+- **Waystones** (blue fires) at the stone circle, the first stop in each land, the
+  town square, the black tower and the underworld: touch one and that is where he wakes after a fall.
 - **Trodden ways** (`TRACKS`), with lit stones beside them, lead from the leyline to
   each land and are kept clear of lairs and solid things.
-- **The map** (`lib/rpg/areamap.ts`) is four sheets, one to a land. A place shows as
-  `?` until he has been there. The list at the side is what there is to do, numbered
-  to match the marks on the sheet.
+- **The map** (`lib/rpg/areamap.ts`) is five sheets, one to a land; the arrows turn
+  them. A place shows as `?` until he has been there. The list at the side is what there
+  is to do on the sheet that is showing, numbered to match its marks. What there is no
+  room to list has a plain gold dot, and the last line says how many more there are.
 
-Not saved: like everything else in the game, it starts afresh with the page.
+## Saving (built 2026-12-22)
 
-## Music and panel (built 2026-12-22)
+`E` on the map writes the game down, `R` pressed twice there starts again
+(`lib/rpg/saved.ts`, kept in the browser under `moor-rpg`). It is refused in the air
+and with something after him. It holds what he has done, what he has and where he
+stood; a fall wakes him there, unless he has touched a waystone since. What is not
+readable as this game's own save is ignored, never half used. Coordinates are saved as
+they are, so **the order of the realms must never change**: add new ones at the end.
 
-Three tunes in `lib/rpg/music.ts`, made in the browser in small steps and looped:
-The Long Moor, Ride for the Keep, Ley Lights. `T` goes round them and off, until
-one is chosen. The Spectrum version has no music.
+## Above and below (built 2026-12-22)
+
+Asked for: "add underworld and add a way to the sky hero heavens", a deity to bring
+something to, "a dungeon and a built up area you can walk around", "a high tower, scary
+looking", a bigger dragon that gives quests, and "more verticality".
+
+**Rooms are now made of heights** (`chamber.ts`). Every square, eight units across, has
+a floor at one height and a ceiling at another, and each screen column walks a ray over
+them. A stair is floors that rise; an arch is a low ceiling in a thick wall. This
+replaced the flat hall, whose way out was a picture of an arch standing on the floor
+("the 3d on this room doesn't work ... they're like 2d stickers"). **No way in or out
+may be a picture**: each is an opening he can see through before he takes it. Only the
+timber houses still use `interior.ts`.
+
+| Place | Way in | What is there |
+|---|---|---|
+| The keep | the gate, once its two guards are dead | hall, dais, a stair up through the wall to the roof, an iron door |
+| The dungeon | the iron door; its key lies in the hall | guard room, cells, the Gaoler |
+| The underworld | the stair behind the Gaoler | one cavern, a river of fire with one bridge, the dead queen and the first coal |
+| The black tower | its door, in the dead wood north of the hermit | two floors of stair round a shaft of fire with no rail; on top, its warden and the wyrm's egg |
+| The heavens | the stair that lights on the tower's top when its warden falls | islands, the heroes, the sky lord |
+| The town | on foot, east of the start: west gate or north gate | a street, a market square, the hall, five people, two errands, a tavern |
+
+- **Where they are.** `realms.ts` puts each a long way east on the moor's own plane, so
+  foes, drops and saves work in them untold. Anything that moves asks `footing.ts` where
+  it may stand. What is in a place is its `site.ts`; what it is made of is `skins.ts`;
+  what is out of its windows is `beyond.ts`.
+- **The wyrm** is much bigger than it was (`WYRM` in `wyrm.ts`), and asks two favours: kill the Gaoler, and
+  bring back the egg from the black tower. The egg is paid with a scale, and blows hurt
+  less for good.
+- **The sky lord** wants the first coal back, which the dead queen has. For it he will
+  catch the mage when he falls: once, and again after he next wakes or touches a
+  waystone.
+- **How hard the six bosses are** (2026-12-23), as the share of fights won with no scrolls,
+  counting those fought to an end. "Any" is four kinds of simulated player, 48 tries each;
+  "slow" is the one that reacts slowly, which is nearest to a person. "Before" is without
+  what came with the other half: the charged bolt that jumps on, the kinder aim, and the
+  staff swung when power is out.
+
+  | Boss | Any, before | Any, now | Slow, before | Slow, now |
+  |---|---|---|---|---|
+  | The Gaoler | 59% | 94% | 54% | 92% |
+  | The tower's warden | 77% | 84% | 74% | 100% |
+  | The Pale Queen | 64% | 87% | 85% | 94% |
+  | The brood mother | 70% | 86% | 81% | 97% |
+  | The giant | 70% | 89% | 90% | 93% |
+  | The burnt king | 61% | 96% | 79% | 98% |
+
+  Turned off one at a time, the staff was worth about 8 points of the 22 and the jump to
+  other foes and the kinder aim about 1 each. What makes the rest is not known.
+- **The three under the moor and in the sand**, by the slow player, 48 tries each: the bull
+  100%, the one under the sand 100%, the three trolls together 63%. The trolls are three at
+  once and the hardest fight there is.
+- **Tried and taken out:** a quarter more life for the big ones and half harm from the staff.
+  It put the giant at 55% for the slow player, from 93%, and did nothing to the warden.
+- **Indoors there is nowhere he can walk to and not walk back from**, and nothing he cannot
+  walk to. `Chamber.bars` tests nine points across him, not his four corners: a gap one
+  square wide fits between corners, and he used to step into it and drop. That let him
+  into the underworld's river, whose bridge began a square too late, and he could not get
+  out. A long stride is taken as short ones (`walkIn`) for the same reason: running, he
+  could be squeezed into a corner behind a brazier. After changing a place, flood it from
+  its way in, a unit at a time, and check both.
+- **Seeing over an edge.** A foe on a height can be seen, hit and roused by its head as
+  well as its middle (`Fray.clear`). By the middle alone the queen could be looked in the
+  eye from her own steps and neither side could touch the other.
+- **The town** is drawn by `townface.ts` from `town.ts`. A house facing another way is
+  laid out as if it faced south and the eye is turned instead (`turnView`), so one set of
+  drawing does for all four.
+- **The black tower** is 500 high and seen from most of the moor (`darktower.ts`).
+- **Blends.** With everything in one game, a tour of every place, foe and spell asks for
+  173 blends, and one byte had room for 123: colours came to depend on the order places
+  were visited in. Colour numbers are two bytes now, with room for 379. At most 158
+  colours are on the screen at once. Anything that holds a painted colour must be a
+  `Uint16Array`.
+
+## Under the moor, and the desert (built 2026-12-23)
+
+Asked for: "a labyrinth, a huge spacious cavern with 3 trolls, a witch's hovel, a spooky
+gulch and a magical chasm, and also a bridge across a culvert of some kind, and cliff
+that has a rope", and then "if you head south you should reach the haunted desert, where
+devils will try to drag you down and dark fires rage from the sky".
+
+| Place | Way in | What is there |
+|---|---|---|
+| The gulch | a crack in a crag at the moor's north-west end (`crag.ts`) | a long ravine at night, a stone bridge over a culvert, a stair down beside it, and at the far end a cliff with a rope |
+| The labyrinth | the tunnel at the foot of that stair | four quarters each built of something else, the bull in the middle, the silver thread, which opens a short way out |
+| The trolls' hall | up the rope | three trolls, their fire and pot and beds, a hole in the roof with the moon in it |
+| The chasm | out at the back of the hall | rocks over nothing; three crystals, each putting out a bridge of light to the next; the fallen star; another way out |
+| The witch's hovel | its door, out west in the mire | the witch, who asks three things: the trolls, the thread, the star. For the last, shoes: he goes faster |
+| The haunted desert | on foot, south of the start | the oasis and the nomad, the great bones, the buried temple, the devil's mouth. The nomad asks three things too; for the last, a cloak: fire hurts less |
+
+- **Devils** come up out of the sand where he stands, after it has boiled, and hold him.
+- **Dark fire** (`fury` in `desert.ts`, `storm` in `game.ts`) comes in storms, half a minute
+  in every 48 seconds, and over the devil's mouth it never quite stops. Where each will land is
+  marked on the ground first. Crossing in a storm costs about a third to six tenths of a
+  life a minute. The rolls are seeded, so a test sees the same storm twice.
+- **The trodden ways must be walkable.** Two of the desert's ran into the great bones
+  and a tent, and were only found by walking them from end to end.
+- **A save made inside stone is mended when it is opened** (`unstuck` in `footing.ts`): it
+  looks for the nearest spot that can be reached from one of the place's own doors.
+
+## Music and panel (built 2026-12-22, music by place 2026-12-23)
+
+Fourteen tunes. How one is written down is `lib/rpg/notation.ts`, the tunes are
+`tunes.ts`, what plays them is `music.ts`, and which is wanted where is `score.ts`.
+"The music needs more variation": with three tunes to choose between by hand it was one
+tune in practice. So each kind of place has one or two of its own (the moor three) and
+goes round them, a fight has another within a second of being noticed, and the great
+foes have theirs. It comes back to where it left off four seconds after a fight is over.
+
+`T` goes from the music that suits the place, to none, to each tune by itself.
+The tunes have been measured (clashes, loudness) and not listened to by whoever
+wrote them. The Spectrum version has no music.
 
 The control panel is the portrait (`lib/rpg/board.ts`), chosen from four rendered
 side by side; a rack of slots, two orbs and a row of hearts were declined. It shows

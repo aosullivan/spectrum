@@ -47,6 +47,9 @@ import {
   CARRION_POS,
   CINDER_POS,
   FORT_POS,
+  MOUTH_POS,
+  OASIS_POS,
+  TEMPLE_POS,
   HOLLOW_POS,
   LASTPOST_POS,
   LEY_STONE_SPOTS,
@@ -59,7 +62,10 @@ import {
   TRACK_HALF,
   WAYMARKS,
   fellness,
+  desertness,
+  fromPool,
   landAt,
+  type Land,
   mireness,
   offTrack,
   wasteness,
@@ -87,6 +93,7 @@ import {
   Y,
 } from "@/lib/rpg/palette";
 import { hash, type Sprite } from "@/lib/rpg/screen";
+import { DESERT_THINGS, POST, STANDING_BONES, strewn } from "@/lib/rpg/desert";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
 import type { Box } from "@/lib/rpg/structures";
 import {
@@ -99,6 +106,12 @@ import {
   inVillageClearing,
   type Doorway,
 } from "@/lib/rpg/village";
+
+import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { FOUNTAIN, TOWN, TOWN_BOXES, TOWN_DOORWAYS, inTown, pavedAt, townLamp } from "@/lib/rpg/town";
+import { CLEFT_DOORWAY, CRAG_BOXES, SPURS } from "@/lib/rpg/crag";
+import { DARK_BOXES, FANGS, TOWER_DOORWAY } from "@/lib/rpg/darktower";
+import { HOVEL_DOORWAY, HUT_BOXES, HUT_POSTS } from "@/lib/rpg/witchhut";
 
 export { VILLAGE_POS } from "@/lib/rpg/village";
 export type { Doorway } from "@/lib/rpg/village";
@@ -333,8 +346,9 @@ function trodden(wx: number, wy: number): number {
   return Math.max(0, 1 - offTrack(wx + (noise(hash, wx, wy, 17) - 0.5) * 9, wy) / (TRACK_HALF * 1.4));
 }
 
-/** Does the mire stand in water here? */
+/** Does the mire stand in water here, or the oasis? */
 export function isWater(wx: number, wy: number): boolean {
+  if (fromPool(wx, wy) < 1) return true;
   return mireness(wx, wy) > 0.5 && wetness(wx, wy) > 1 && trodden(wx, wy) < 0.2;
 }
 
@@ -352,6 +366,7 @@ function stillWater(wx: number, wy: number, t: number, far: number, deep: number
 
 /** Lamplight on the street before an occupied house, 0 to 1. */
 export function streetLamp(wx: number, wy: number): number {
+  if (inTown(wx, wy)) return townLamp(wx, wy);
   let best = 0;
   // Asked of every pixel of ground there is, so say no quickly.
   if (wx < 360 || wx > 660 || wy < 940 || wy > 1150) return 0;
@@ -416,6 +431,43 @@ function swept(wx: number, wy: number, sx: number, sy: number, footprint: number
   const up = bayer(sx, sy) < (l - i - 0.5) / 0.5 + 0.5 ? 1 : 0;
   return RAMP_G0 + Math.min(6, i + up);
 }
+
+/** Underfoot in the town: earth in the yards, cobbles in the street, and flags in the square. */
+function townGround(kind: 1 | 2 | 3, wx: number, wy: number, sx: number, sy: number, footprint: number): number {
+  const joint = Math.max(0.9, footprint);
+  let level = 3 + (fbm(hash, wx, wy, 34) - 0.5) * 2.4;
+  if (kind === 2) {
+    // Setts, in rows across the way, no two the same.
+    const row = Math.floor(wy / 7);
+    const shift = wx + (row & 1) * 4 + (hash(row, 9) % 3);
+    const lost = footprint > 1.9;
+    level = !lost && (mod(shift, 8) < joint || mod(wy, 7) < joint) ? 2.5 : 4 + (lost ? 0.4 : (hash(Math.floor(shift / 8), row) % 100) / 60);
+  } else if (kind === 3) {
+    const dx = wx - FOUNTAIN.x;
+    const dy = wy - FOUNTAIN.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 58) {
+      // Laid in rings about the fountain, and one of them in the pale.
+      const ring = Math.floor(d / 12);
+      const n = Math.max(6, ring * 6);
+      const a = (Math.atan2(dy, dx) / (Math.PI * 2)) * n + (ring & 1) * 0.5;
+      const far = Math.min(mod(a, 1), 1 - mod(a, 1)) * ((d * Math.PI * 2) / n);
+      const cut = footprint < 2.6 && (mod(d, 12) < joint || far < joint * 0.5);
+      level = cut ? 2.8 : (ring === 3 ? 5.7 : 4.6) + (hash(Math.floor(a) + 40, ring) % 100) / 110;
+    } else {
+      const col = Math.floor(wx / 19);
+      const row = Math.floor((wy + (col & 1) * 9) / 19);
+      const cut = footprint < 2.6 && (mod(wx, 19) < joint || mod(wy + (col & 1) * 9, 19) < joint);
+      level = cut ? 2.8 : 4.5 + (hash(col, row) % 100) / 95;
+    }
+  }
+  const lamp = townLamp(wx, wy);
+  if (lamp > 0) level += lamp * 4 - 2.6;
+  const l = Math.max(0, Math.min(5.99, level));
+  const i = Math.floor(l);
+  return RAMP_G0 + Math.min(6, i + (bayer(sx, sy) < (l - i - 0.5) / 0.5 + 0.5 ? 1 : 0));
+}
+const mod = (v: number, n: number) => ((v % n) + n) % n;
 
 /**
  * Index of the highest rung of the ground ramp in force that is still bare
@@ -503,7 +555,21 @@ const MAT_DENSITY = 1.05;
  * What kind of ground `groundColour` was last asked about, for whoever paints
  * it (meadow.ts). It is asked of every pixel, and worked out on the way.
  */
-export const lie = { earth: false, strange: 0, mire: false };
+export const lie = { earth: false, strange: 0, mire: false, green: 0 };
+
+/**
+ * Sand, as a share of the way up the ramp: nearly all of it light, in long
+ * slow patches, combed fine by the wind where it is near enough to see.
+ */
+function sand(wx: number, wy: number, footprint: number): number {
+  let level = 0.72 + (fbm(hash, wx + 70, wy * 1.3, 190) - 0.5) * 0.5;
+  const comb = 1 - footprint / 1.9;
+  if (comb > 0) level += Math.sin((wy + wx * 0.28) * 0.62 + noise(hash, wx, wy, 46) * 12) * 0.055 * comb;
+  // Where the sky keeps striking it, it has gone to black glass.
+  const struck = 1 - Math.hypot(wx - MOUTH_POS.x, wy - MOUTH_POS.y) / 520;
+  if (struck > 0) level -= Math.max(0, Math.min(1, (noise(hash, wx + 300, wy, 58) * 0.7 + noise(hash, wx, wy, 19) * 0.3 - 0.74 + struck * 0.42) * 7)) * 0.52;
+  return level;
+}
 
 export function groundColour(
   wx: number,
@@ -519,6 +585,7 @@ export function groundColour(
   lie.earth = true;
   lie.strange = 0;
   lie.mire = false;
+  lie.green = 0;
 
   // --- the sacred pool: black glass under the moon ---
   // Still water is not painted water. It is deliberate black — K returned
@@ -598,6 +665,11 @@ export function groundColour(
       }
     }
   }
+  if (wx > TOWN.x0 - 30 && wx < TOWN.x1 && wy > TOWN.y0 && wy < TOWN.y1 + 30) {
+    const kind = pavedAt(wx, wy);
+    if (kind !== 0) return townGround(kind, wx, wy, sx, sy, footprint);
+  }
+
   // --- village lane and yard: a swept yard, not moorland ---
   // Bare earth with a cobble stipple, and no mat over it — the village reads
   // as trodden ground precisely because the shading stops at its edge. That
@@ -639,8 +711,10 @@ export function groundColour(
   // black outright: they fall through to the mat, so the gaps in the light
   // show the turf beneath it — on the looks whose ground is soil rather than
   // void, a hard K here read as a burnt strip beside the light.
+  // It goes under where the sand begins, in patches and then for good.
   const ax = Math.abs(wx);
-  if (wy < KEEP_POS.y) {
+  const desert = desertness(wy);
+  if (wy < KEEP_POS.y && (desert === 0 || noise(hash, wx, wy, 21) > desert * 1.15)) {
     const core = Math.max(1.6, footprint * 0.7);
     // Broken along its length near to hand. Walk along the vein rather than
     // across it and a solid core lies over the whole near floor as one flat
@@ -675,15 +749,19 @@ export function groundColour(
   const mire = mireness(wx, wy);
   const waste = wasteness(wx, wy);
   const fells = fellness(wy);
-  const strange = Math.min(1, mire + waste + fells);
+  const strange = Math.min(1, mire + waste + fells + desert);
   const trod = trodden(wx, wy);
-  lie.earth = trod > 0.3 && fells < 0.5;
+  lie.earth = trod > 0.3 && fells < 0.5 && desert < 0.5;
   lie.strange = strange;
   lie.mire = mire > 0.5;
   if (mire > 0.5 && trod < 0.2) {
     const wet = wetness(wx, wy);
     if (wet > 1) return stillWater(wx, wy, t, far, wet);
   }
+  // What there is of green in the desert is round the one pool of water in it.
+  const wet = desert > 0 ? fromPool(wx, wy) + (noise(hash, wx, wy, 23) - 0.5) * 0.5 : 9;
+  if (wet < 1) return stillWater(wx, wy, t, far, wet > 0.86 ? 1.05 : 2);
+  lie.green = Math.max(0, Math.min(1, (3.3 - wet) / 1.1));
   const hot = waste > 0.5 && trod < 0.2 ? heat(wx, wy) : 0;
   if (hot > 1) {
     // Dark plates adrift on it, slowly, and the light coming up between them.
@@ -707,6 +785,8 @@ export function groundColour(
   if (waste > 0) level += waste * (Math.max(0, hot) * 0.42 - 0.2);
   // Snow lies in long drifts, and is all but smooth.
   if (fells > 0) level += (0.5 + (fbm(hash, wx * 0.6, wy, 170) - 0.5) * 1.5 - level * 0.75) * fells;
+
+  if (desert > 0) level += ((lie.green > 0.5 ? 0.62 + (level - 0.5) * 0.5 : sand(wx, wy, footprint)) - level) * desert;
 
   // --- the living ground ringing the sacred pool ---
   // A gentle lift only: the old 0.34 closed the mat into wall-to-wall mint
@@ -749,9 +829,9 @@ export function groundColour(
     // Nothing tufts in the dead wood. The moor's grass noise ran through the
     // band unchanged, which put green speckle across a floor whose whole
     // premise is that nothing grows on it.
-    if (tuft < (70 + greenwood * 10) * (1 - grove * 0.8) * (1 - dead * 0.9) * (1 - Math.max(fells, waste))) {
+    if (tuft < (70 + greenwood * 10) * (1 - grove * 0.8) * (1 - dead * 0.9) * (1 - Math.max(fells, waste, desert - lie.green))) {
       level += 0.22;
-    } else if (tuft > 972 && grove < 0.3 && fells < 0.5) level -= 0.4;
+    } else if (tuft > 972 && grove < 0.3 && fells < 0.5 && desert < 0.5) level -= 0.4;
   }
 
   // --- the dead wood's floor: leaf litter, not turf ---
@@ -797,18 +877,21 @@ export function groundColour(
   // ladder's green rungs were 0.06% of ground pixels before this pass and the
   // drifts took that to 0.27%. Small either way — but it is the drifts' own
   // doing, so they pay for it, and the ceiling costs one subtraction.
-  if (dead > 0) {
+  // Nor does the desert, for the same reason.
+  const barren = Math.max(dead, lie.green > 0.5 ? 0 : desert);
+  if (barren > 0) {
     const ceiling = bareRampTop() / (groundRamp().length - 1);
-    level -= Math.max(0, level - ceiling) * dead;
+    level -= Math.max(0, level - ceiling) * barren;
   }
 
   // --- the ways: pale where the earth is trodden bare, dark where it is snow ---
-  if (trod > 0) level += ((fells > 0.5 ? 0.34 : 0.66) - level) * Math.min(1, trod * 2.4);
+  if (trod > 0) level += ((fells > 0.5 ? 0.34 : desert > 0.5 ? 0.5 : 0.66) - level) * Math.min(1, trod * 2.4);
 
   // --- loose stones scattered through it ---
   if (
     dead < 0.5 &&
     fells < 0.5 &&
+    desert < 0.5 &&
     trod === 0 &&
     footprint < 2.5 &&
     hash(ix >> 2, iy >> 2) < 5 &&
@@ -818,6 +901,8 @@ export function groundColour(
     return W;
   }
 
+  // The Spectrum has one green for all of it, and lays it over the sand.
+  if (lie.green > 0 && !sixteenBit() && bayer(sx, sy) < lie.green * 0.62) return G;
   const lit = groundLevel(level, far);
   return flatGround() ? flatColour(lit, sx, sy) : rampColour(groundRamp(), lit, sx, sy);
 }
@@ -1220,7 +1305,9 @@ const PLACED: Feature[] = ([
   })),
 
   // ---- beyond the moor (lands.ts)
-  ...WAYMARKS.map((p, i) => ({ ...p, sprite: MENHIR_LEY, height: 26 + (i % 3) * 5 })),
+  ...WAYMARKS.map((p, i) => ({ ...p, ...(landAt(p.x, p.y) === "desert" ? { sprite: POST } : { sprite: MENHIR_LEY }), height: 26 + (i % 3) * 5 })),
+  ...DESERT_THINGS,
+  { x: OASIS_POS.x - 8, y: OASIS_POS.y - 10, sprite: HEARTH, frames: [HEARTH, HEARTH_ALT], fps: 5, height: 12 },
   // The sunken graves, half under.
   ...rows(SUNKEN_POS, [
     [-62, -40, 0, 15], [-18, -48, 1, 12], [30, -44, 2, 17], [66, -22, 0, 12], [-70, 10, 1, 14],
@@ -1276,6 +1363,8 @@ const PLACED: Feature[] = ([
 
 /** Off the ways, and out of the places that are meant to be open. */
 function standsClear(f: Feature): boolean {
+  // Nor where the wyrm turns over in its sleep: nothing tall is left there.
+  if (f.height > 30 && Math.hypot((f.x + 340) / 235, (f.y - 280) / 165) < 1) return false;
   return (
     offTrack(f.x, f.y) > TRACK_HALF + 9 &&
     !PLACES_BEYOND.some((p) => Math.abs(f.x - p.x) < p.open && Math.hypot(f.x - p.x, f.y - p.y) < p.open)
@@ -1283,14 +1372,21 @@ function standsClear(f: Feature): boolean {
 }
 
 /** What grows, or did, in the lands beyond the moor. */
-function beyondFeatures(cx: number, cy: number, land: "mire" | "fells" | "waste"): Feature[] {
+function beyondFeatures(cx: number, cy: number, land: Exclude<Land, "moor">): Feature[] {
   const out: Feature[] = [];
   const roll = (n: number) => hash(cx * 11 + n * 5, cy * 13 + n * 17);
   const put = (h: number, sprite: Sprite, height: number, more?: Partial<Feature>) =>
     out.push({ x: cx * CHUNK + (h % CHUNK), y: cy * CHUNK + ((h * 7) % CHUNK), sprite, height, ...more });
   const bare = (h: number, height: number) =>
     put(h, TREE_BONE_FAR, height, { lod: [{ minH: 20, sprite: h & 1 ? TREE_GNARLED_A : TREE_GNARLED_C }] });
-  if (land === "mire") {
+  if (land === "desert") {
+    for (let i = 0; i < 2; i++) {
+      const h = roll(i);
+      const thing = strewn(h, cx * CHUNK, cy * CHUNK);
+      if (thing) put(h, thing.sprite, thing.height);
+      else if (h % 9 === 0) bare(h, 22 + (h % 4) * 7);
+    }
+  } else if (land === "mire") {
     for (let i = 0; i < 6; i++) {
       const h = roll(i);
       const x = cx * CHUNK + (h % CHUNK);
@@ -1472,7 +1568,7 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     // place with no clearing at all, so the wood grew through the houses,
     // stood in the doorways and closed over the lane. Trees inside the
     // village are authored below, not rolled for.
-    if (inVillageClearing(f.x, f.y)) return false;
+    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34)) return false;
     if (Math.hypot(f.x - GROVE_POS.x, f.y - GROVE_POS.y) < GROVE_R) return false;
     if (Math.hypot(f.x - HENGE_POS.x, f.y - HENGE_POS.y) < HENGE_R) return false;
     if (Math.hypot(f.x - CIRCLE_POS.x, f.y - CIRCLE_POS.y) < CIRCLE_R) return false;
@@ -1537,6 +1633,10 @@ export const DOORWAYS: readonly Doorway[] = [
     ],
   },
   ...VILLAGE_DOORWAYS,
+  ...TOWN_DOORWAYS,
+  TOWER_DOORWAY,
+  CLEFT_DOORWAY,
+  HOVEL_DOORWAY,
 ];
 
 /**
@@ -1546,6 +1646,10 @@ export const DOORWAYS: readonly Doorway[] = [
 const WORLD_COLLIDERS = [
   ...KEEP_BOXES,
   ...VILLAGE_BOXES,
+  ...TOWN_BOXES,
+  ...DARK_BOXES,
+  ...CRAG_BOXES,
+  ...HUT_BOXES,
   ...HERMITAGE_BOXES,
   ...RUIN_BOXES,
 ].filter(
@@ -1559,6 +1663,10 @@ const OUTDOOR_BODY_R = 10;
 const MEGALITHS: ReadonlyArray<{ x: number; y: number; solid?: number }> = [
   ...PLACED.filter((f) => f.solid !== undefined),
   ...Object.values(LEY_STONE_SPOTS).map((p) => ({ ...p, solid: 9 })),
+  ...STANDING_BONES.map((r) => ({ x: r.x, y: r.y, solid: r.girth * 0.6 })),
+  ...FANGS.map(([x, y, r]) => ({ x: TOWER_POS.x + x, y: TOWER_POS.y + y, solid: r })),
+  ...SPURS.map(([x, y, r]) => ({ x: CLEFT_POS.x + x, y: CLEFT_POS.y + y, solid: r * 0.8 })),
+  ...HUT_POSTS.map(([x, y]) => ({ x: HOVEL_POS.x + x, y: HOVEL_POS.y + y, solid: 2 })),
   ...ARCHES.flatMap((arch) => archPosts(arch).map((p) => ({ ...p, solid: arch.girth * 0.8 }))),
 ];
 
@@ -1584,6 +1692,8 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
   [FORT_POS.x + 118, FORT_POS.y + 26, 15],
   [FORT_POS.x + 128, FORT_POS.y + 38, 13],
   [SLAG_POS.x + 62, SLAG_POS.y - 20, 14],
+  [TEMPLE_POS.x + 96, TEMPLE_POS.y + 26, 15],
+  [TEMPLE_POS.x + 108, TEMPLE_POS.y + 38, 13],
 ];
 
 function blocked(x: number, y: number): boolean {
