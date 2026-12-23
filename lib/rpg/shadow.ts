@@ -17,7 +17,7 @@
 // built once per tile and kept. Things that walk are tested per pixel
 // instead — there are only ever a handful of them near enough to matter.
 
-import { lowSun } from "@/lib/rpg/look";
+import { LIGHT_AZIMUTH, lowSun } from "@/lib/rpg/look";
 import { stillOf } from "@/lib/rpg/redrawn";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -32,12 +32,6 @@ import { TOWN_BOXES } from "@/lib/rpg/town";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
 import { HERMITAGE_BOXES, KEEP_BOXES, featuresNear, type Arch } from "@/lib/rpg/world";
 
-/**
- * Bearing of whatever lights the world — the moon at night, the sun by day.
- * One bearing for both, so the sky, the masonry and the shadows cannot
- * disagree about where the light is.
- */
-export const LIGHT_AZIMUTH = -0.72;
 
 /** Unit vector pointing AWAY from the light: the way a shadow falls. */
 const AX = -Math.sin(LIGHT_AZIMUTH);

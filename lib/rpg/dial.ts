@@ -11,6 +11,7 @@
 // near and moving, read at a glance. They share the inks of their marks, which
 // are defined here, so that red means the same thing on both.
 
+import { lookAt, nearBorder } from "@/lib/rpg/borders";
 import { offTrack } from "@/lib/rpg/lands";
 import { sixteenBit } from "@/lib/rpg/look";
 import { BC, BG, BM, BR, BW, BY, C, G, K, R, W, Y, B, BB } from "@/lib/rpg/palette";
@@ -71,7 +72,7 @@ export interface DialState {
   cam: { x: number; y: number; yaw: number };
   blips: readonly Blip[];
   /** Where she is going, which is on the rim when it is further off than that. */
-  guide: { x: number; y: number } | null;
+  guide: { x: number; y: number; via?: { x: number; y: number } } | null;
   /** Set indoors; the dial draws the room instead of the moor. */
   plan?: DialPlan;
 }
@@ -134,6 +135,14 @@ function wooded(x: number, y: number): boolean {
   return south * (1 - v) + north * v > 0.62;
 }
 
+/** What there is where he cannot go, and the ways over it. */
+function overBrink(x: number, y: number): Ground | undefined {
+  const { free, what, on } = lookAt(x, y);
+  if (on && free > 0) return on.what === "pass" ? undefined : "track";
+  if (free > 0) return undefined;
+  return what === "river" || what === "sea" ? "water" : what === "fire" ? "lava" : "wall";
+}
+
 function groundAt(wx: number, wy: number): Ground {
   const i = Math.floor(wx / FINE);
   const j = Math.floor(wy / FINE);
@@ -143,6 +152,7 @@ function groundAt(wx: number, wy: number): Ground {
     const x = (i + 0.5) * FINE;
     const y = (j + 0.5) * FINE;
     if (BUILT.some((b) => Math.abs(x - b.x) < b.w / 2 + 3 && Math.abs(y - b.y) < b.d / 2 + 3)) g = "wall";
+    else if (nearBorder(x, y) && (g = overBrink(x, y)) !== undefined) void 0;
     else if (Math.abs(x) < 7 && y < KEEP_POS.y && desertness(y) < 0.5) g = "ley";
     else if (offTrack(x, y) < 10) g = "track";
     else if (Math.hypot(x - GROVE_POS.x, y - GROVE_POS.y) < POOL_R || isWater(x, y)) g = "water";
@@ -225,7 +235,7 @@ export function drawDial(s: Screen, p: DialState, at: DialAt): void {
 
   if (round) drawRim(s, p, at);
   if (p.guide) {
-    const to = toDial(p.guide.x, p.guide.y);
+    const to = toDial((p.guide.via ?? p.guide).x, (p.guide.via ?? p.guide).y);
     const far = Math.hypot(to.dx, to.dy);
     const lim = round ? r : r - 2;
     const k = far > lim ? lim / (round ? far : Math.max(Math.abs(to.dx), Math.abs(to.dy))) : 1;

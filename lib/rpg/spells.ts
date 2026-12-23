@@ -71,26 +71,26 @@ const AGAIN_BEYOND = 460;
 
 /** Where they lie. The first is on the road, where she cannot but find it. */
 const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
-  ["nova", 8, 158],
-  ["mend", -34, 470],
-  ["ward", 128, 548],
-  ["hush", 334, 748],
-  ["mend", -44, 906],
-  ["ward", 78, 1016],
-  ["hush", -470, 690],
-  ["mend", 236, 1204],
+  ["nova", 8, 159],
+  ["mend", -59, 823],
+  ["ward", 163, 908],
+  ["hush", 540, 1274],
+  ["mend", -77, 1586],
+  ["ward", 247, 1805],
+  ["hush", -799, 1175],
+  ["mend", 556, 2029],
   // Along the ways out, and by the places that are worth getting to.
-  ["nova", -940, 716],
-  ["mend", -1330, 726],
-  ["ward", -1690, 800],
-  ["hush", -1600, 1010],
-  ["nova", 1190, 742],
-  ["mend", 1560, 806],
-  ["ward", 1780, 890],
-  ["hush", 2180, 1000],
-  ["mend", 24, 2120],
-  ["ward", 66, 2430],
-  ["hush", 300, 2560],
+  ["nova", -1645, 1253],
+  ["mend", -2195, 1218],
+  ["ward", -2957, 1400],
+  ["hush", -2850, 1850],
+  ["nova", 2146, 1291],
+  ["mend", 2730, 1411],
+  ["ward", 3146, 1650],
+  ["hush", 3761, 1785],
+  ["mend", 42, 3710],
+  ["ward", 116, 4253],
+  ["hush", 533, 4485],
 ];
 
 /**
@@ -108,6 +108,8 @@ const LEFT_BY: Readonly<Record<string, Spell>> = {
   giant: "mend",
   raiders: "nova",
   king: "mend",
+  watchers: "hush",
+  frost: "ward",
 };
 
 interface Scroll {
@@ -156,6 +158,12 @@ export class Satchel {
   leave(pack: string, x: number, y: number): void {
     const spell = LEFT_BY[pack];
     if (spell && slot(spell) < this.known) this.scrolls.push({ spell, x, y, taken: null, dropped: true });
+  }
+
+  /** One of those she can read, left at (x, y) by something that kept no lair. */
+  leaveOne(x: number, y: number, t: number): void {
+    const { id } = SPELLS[Math.floor(t * 10) % this.known];
+    this.scrolls.push({ spell: id, x, y, taken: null, dropped: true });
   }
 
   /** One more of each that she can read. It is what people pay in. */

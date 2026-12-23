@@ -12,7 +12,7 @@ import type { Billboard } from "@/lib/rpg/projection";
 import { sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
 
-export const HERMITAGE_POS = { x: -540, y: 900 } as const;
+export const HERMITAGE_POS = { x: -945, y: 1575 } as const;
 /** Trees are cleared inside this radius, so the hut is a glade not a thicket. */
 export const HERMITAGE_R = 170;
 

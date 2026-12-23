@@ -16,6 +16,9 @@ export interface Guide {
   y: number;
   high: number;
   close: boolean;
+  /** What to make for first, when there is no going straight there, and how far it is by that way. */
+  via?: { x: number; y: number };
+  far?: number;
 }
 
 /** Everything the strip needs: where she is, where to go, and what is after her. */
@@ -99,11 +102,12 @@ export function drawCompass(s: Screen, c: CompassState, quiet: boolean): void {
   }
 
   if (!c.guide) return;
-  const dx = c.guide.x - c.cam.x;
-  const dy = c.guide.y - c.cam.y;
-  const away = Math.hypot(dx, dy);
+  const { x: toX, y: toY } = c.guide.via ?? c.guide;
+  const dx = toX - c.cam.x;
+  const dy = toY - c.cam.y;
+  const away = c.guide.far ?? Math.hypot(dx, dy);
   const off = at(Math.atan2(dx, dy));
-  if (away > 30) {
+  if (Math.hypot(dx, dy) > 30) {
     if (Math.abs(off) <= HALF) lozenge(s, Math.round(MIDDLE + off), mid, 4);
     else pointer(s, off > 0 ? x + w - 1 : x, mid, Math.sign(off));
   }
