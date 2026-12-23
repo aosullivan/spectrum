@@ -2473,7 +2473,7 @@ export class Game {
       .map((f) => ({
         ...f,
         energy: !f.faint && (f.life < f.whole || f.id === this.lock) ? f.life / f.whole : undefined,
-        sheer: f.faint,
+        there: f.there,
         stopped: f.state === "held" ? f.heldAt : undefined,
         stance: poseOf(f),
         flash:

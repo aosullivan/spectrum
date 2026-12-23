@@ -2,6 +2,7 @@
 // drawn back-to-front each frame, then presented to a canvas in one pass.
 
 import { LOOK, sixteenBit } from "@/lib/rpg/look";
+import { Mist, type Ghost } from "@/lib/rpg/mist";
 import { K, PALETTE_RGB, T, dimTable, type PaletteTable } from "@/lib/rpg/palette";
 import { EDGE_DARK, EDGE_LIGHT, EDGE_MID, PANE0, PANE_N, INKS, MIX0, compose, mapInk, type InkMap } from "@/lib/rpg/sixteen";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
@@ -20,6 +21,8 @@ export interface Sprite {
    * field the weakest thing on screen.
    */
   canopy?: boolean;
+  /** 1 wherever it is lit from inside: what still shows of a ghost when the rest does not. */
+  bright?: Uint8Array;
 }
 
 /** Parse string-art rows + char->palette legend into an indexed sprite. */
@@ -205,6 +208,7 @@ export class Screen {
     this.groundSlack = 24;
     this.veil = 0;
     this.glazed = false;
+    this.haunted = false;
     this.horizonRow.fill(HORIZON);
   }
 
@@ -547,10 +551,22 @@ export class Screen {
     }
   }
 
+  /** What is in the picture that can be seen through: see mist.ts. */
+  private mist: Mist | null = null;
+  private haunted = false;
+
+  /** There is a ghost in this one, of this sort. */
+  haunt(sort: Ghost): Mist {
+    this.mist ??= new Mist();
+    if (!this.haunted) this.mist.start(sort);
+    this.haunted = true;
+    return this.mist;
+  }
+
   /** The picture as it will be seen, four bytes a pixel. */
   resolve(out: Uint8ClampedArray): void {
     if (sixteenBit()) {
-      compose(this.fb, this.palette, this.glazed ? this.under : null, out);
+      compose(this.fb, this.palette, this.glazed ? this.under : null, this.haunted ? this.mist : null, out);
       return;
     }
     for (let i = 0; i < this.fb.length; i++) {

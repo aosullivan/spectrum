@@ -166,7 +166,7 @@ export const KINDS: Record<Kind, Temper> = {
   },
   // Only there where a lamp shines on him, and he cannot leave a lamp alone.
   lamplighter: {
-    sprite: LAMPLIGHTER, death: "spirit",
+    sprite: LAMPLIGHTER, death: "snuffed",
     life: 30, speed: 66, notice: 118, stand: 84, reach: 40,
     warn: 0.62, lock: 0.3, strike: 0.18, recover: 0.8, rest: 0.8,
     harm: 0.24, leash: 330,
@@ -539,6 +539,8 @@ export interface Foe extends Billboard {
   drift: 1 | -1;
   /** There is no lamplight on it, and it is not all there. */
   faint: boolean;
+  /** How much of it there is to see, 0 to 1. It is hit or missed by `faint`; this only comes after. */
+  there: number;
   /** The lamp it is putting out, and seconds until it will go to another. */
   snuffs: Lamp | null;
   wick: number;
@@ -710,6 +712,9 @@ const SNUFF_DRAINS = 0.22;
 const AT_LAMP = 1.5;
 const TO_LAMP = 17;
 const LEAVES_LAMP = 4;
+/** How much of him is to be seen out of the light, and how fast it brings him out. */
+const UNLIT = 0.34;
+const APPEARS = 7;
 /** How long before he goes to the next: after putting one out, after being driven off, and at the most when one has just been lit. */
 const WICK = { done: 5, driven: 3.4, lit: 1.3 };
 /** From when he sees her until all but one are out. */
@@ -1112,6 +1117,7 @@ export class Fray {
       let off = d;
       if (f.stands !== undefined) this.level(f, k, dt, her);
       f.faint = f.kind === "lamplighter" && !this.lamps.on(f.x, f.y);
+      f.there += ((f.faint ? UNLIT : 1) - f.there) * Math.min(1, dt * APPEARS);
       const sees = this.sees(f, her, d);
       if (sees) [f.seenX, f.seenY] = [her.x, her.y];
       else if (f.state === "hunt") {
@@ -1832,7 +1838,7 @@ function born(r: Resident, pack: string, i: number): Foe {
     up: perch, perch, elevate: perch || undefined, heldAt: 0,
     z: r.z ?? 0, homeZ: r.z ?? 0, stands: r.z, seenX: 0, seenY: 0,
     drift: hash(r.x + i * 7, r.y) & 1 ? 1 : -1, diedAt: 0,
-    faint: false, snuffs: null, wick: 0,
+    faint: false, there: 1, snuffs: null, wick: 0,
   };
 }
 
