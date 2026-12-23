@@ -11,7 +11,8 @@
 // their orientation to the light is a property of the world, not of you.
 
 import { rampColour, type Ramp } from "@/lib/rpg/dither";
-import { LOOK, daylight } from "@/lib/rpg/look";
+import { LOOK, daylight, lowSun } from "@/lib/rpg/look";
+import { WALL_RAMP, wallMap } from "@/lib/rpg/lowsun";
 import { BC, BW, BY, K, RAMP_K0, W } from "@/lib/rpg/palette";
 import {
   CAM_HEIGHT,
@@ -143,6 +144,19 @@ export interface FaceDraw {
   paint: (s: Screen) => void;
 }
 
+/** The same job, painted through the low sun's inks when the sun is low. */
+function inLight(job: FaceDraw): FaceDraw {
+  if (!lowSun()) return job;
+  return {
+    z: job.z,
+    paint: (s) => {
+      s.inks = wallMap(job.z);
+      job.paint(s);
+      s.inks = null;
+    },
+  };
+}
+
 /** Clip a polygon against the near plane in camera space. */
 function clipNear(poly: CamPoint[]): CamPoint[] {
   const out: CamPoint[] = [];
@@ -180,6 +194,7 @@ function paintPolygon(
   }
   const y0 = Math.max(0, Math.ceil(minY));
   const y1 = Math.min(HUD_TOP - 1, Math.floor(maxY));
+  const low = lowSun();
 
   for (let y = y0; y <= y1; y++) {
     let lo = Infinity;
@@ -199,7 +214,15 @@ function paintPolygon(
     const xb = Math.min(SCREEN_W - 1, Math.floor(hi));
     for (let x = xa; x <= xb; x++) {
       const edge = x === xa || x === xb || y === y0 || y === y1;
-      if (LOOK.shades) {
+      if (low) {
+        // A dark brown building with its edges picked out, on a ladder of its
+        // own. A hole is still black, and is the only thing here that is.
+        const colour =
+          level <= 0 && !edge
+            ? K
+            : rampColour(WALL_RAMP, (level <= 0 ? 0 : level + (edge ? 0.2 : 0)) * 0.867, x, y);
+        s.fb[y * SCREEN_W + x] = s.inks ? s.inks[colour] : colour;
+      } else if (LOOK.shades) {
         // The rim is two rungs above the face rather than always bright
         // white: on a lit wall that is still very nearly BW, but on a wall
         // turned away it stops drawing a wireframe around a dark shape.
@@ -484,7 +507,7 @@ export function collectLeaf(
     [leaf.hx, leaf.hy],
     [tipX, tipY],
   ];
-  return {
+  return inLight({
     // Ties broken in front of the opening it hangs in, so a shut door is
     // never half-eaten by the hole behind it.
     z: z - 0.5,
@@ -492,7 +515,7 @@ export function collectLeaf(
       paintPolygon(s, screen, 0);
       paintFaceDetail(s, asBox, edge, toCam, z);
     },
-  };
+  });
 }
 
 /**
@@ -625,5 +648,5 @@ export function collectFaces(
       });
     }
   }
-  return out;
+  return out.map(inLight);
 }

@@ -169,17 +169,22 @@ function groundLadder(soil: readonly Rgb[], green: Rgb, brightGreen: Rgb): Rgb[]
  *
  * The third line is the anchors under the key the tables ship in. The other
  * keys supply their own; see applyKey.
+ *
+ * A table may add a fourth line, four stone tones, where masonry should not
+ * simply be its white taken down: under the low sun a wall is dark and brown
+ * and only its lit rungs are gold.
  */
 function table(...hex: string[]): PaletteTable {
   const ula = hex.slice(0, 16).map(rgbOf);
   const soil = hex.slice(16, 20).map(rgbOf);
   const sky = hex.slice(20, 24).map(rgbOf);
+  const stone = hex.slice(24, 28).map(rgbOf);
   const black = ula[K];
   const out: Rgb[] = [
     ...ula,
     ...groundLadder(soil, ula[G], ula[BG]),
     ...interleave(sky),
-    ...familyRamp(black, ula[W], ula[BW]),
+    ...(stone.length ? interleave(stone) : familyRamp(black, ula[W], ula[BW])),
     ...familyRamp(black, ula[G], ula[BG]),
     ...familyRamp(black, ula[C], ula[BC]),
     ...ula.slice(0, 8).map((c) => mixRgb(black, c, 0.38)),
@@ -242,6 +247,110 @@ export const TORCHLIT = table(
   "07080c", "3c4c72", "b02820", "8c3898", "3c9050", "3a9eae", "d09a30", "a8a69a",
   "141008", "6a86c0", "ff5040", "d858e8", "52d878", "7ae8f2", "ffd75e", "f2f2ee",
   "150d06", "221709", "31220e", "422f14", "0a0510", "180b28", "281444", "3c2060",
+);
+
+// ----------------------------------------------------------------- low sun
+//
+// The four regions again, an hour before dark (see lowsun.ts). They share
+// their sixteen colours and their stone, so sprites and the panel do not
+// change hue as you walk; only the soil and the sky are a region's own. The
+// sky runs violet to gold and the soil burnt brown to orange, and the black
+// under both is a dark plum rather than nothing.
+
+const LOW_SUN_INKS = [
+  "140a18", "40307c", "c83428", "b03880", "5c7c34", "28a8b0", "f09a30", "d8b8a4",
+  "1c0f1c", "6c58d0", "ff5c38", "ff68a8", "b0d050", "78f4f0", "ffd460", "fff4e0",
+];
+const LOW_SUN_STONE = ["1c0f1c", "482430", "b86844", "ffd890"];
+
+const lowSunTable = (...weather: string[]) =>
+  table(...LOW_SUN_INKS, ...weather, ...LOW_SUN_STONE);
+
+/** The moor: orange turf going to rust, under purple and red. */
+export const LOW_SUN_MOOR = lowSunTable(
+  "1e101e", "44202c", "7c3a2c", "c4682c", "241444", "742458", "d44c34", "ffc458",
+);
+/** The dead wood, where the sun is going down: the reddest air there is. */
+export const LOW_SUN_WEST = lowSunTable(
+  "1c0c18", "4c1c22", "8c3420", "d86820", "2c1040", "8c2048", "e84c28", "ffc850",
+);
+/** The greenwood: olive ground, and the colour cooling out of the sky. */
+export const LOW_SUN_EAST = lowSunTable(
+  "161420", "30282c", "5c4830", "a0783c", "20183c", "602c5c", "c05440", "fcc068",
+);
+/** The grove, in its own dusk already: slate turf under a violet sky. */
+export const LOW_SUN_GROVE = lowSunTable(
+  "141a28", "24343c", "3c5450", "80946c", "1c1c44", "503468", "a8586c", "f8c088",
+);
+
+// Houses under the same sun. The soil row is timber here and the stone row is
+// limewash, which is how a room gets its own two materials without the table
+// growing. The sky row stays the hour's: it is what shows through the windows.
+const EVENING = ["241444", "742458", "d44c34", "ffc458"];
+
+/** A room with a fire going: amber wood, buttered plaster. */
+export const ROOM_WARM = table(
+  ...LOW_SUN_INKS, "170b10", "4a2418", "8e4c22", "d8903c", ...EVENING,
+  "1c1014", "60382a", "b07c4c", "f8d498",
+);
+/** One without: the same boards in the last of the daylight. */
+export const ROOM_COLD = table(
+  ...LOW_SUN_INKS, "130c18", "382230", "6c443c", "ac7850", ...EVENING,
+  "18101e", "4a344a", "8c6870", "dcb49c",
+);
+
+/**
+ * The keep for the sixteen-bit look (hall.ts). Its stone goes from night blue
+ * to gold, so a wall warms as it brightens; the soil row is the floor's.
+ */
+export const HALL = table(
+  "0a0a18", "384c9c", "b83030", "8c3898", "4c8c58", "28a4b8", "e09c38", "b8b0b4",
+  "0e1020", "7088e0", "ff6448", "e068e8", "78e090", "78f0fc", "ffd868", "fff8ec",
+  "0c0e20", "242c58", "665068", "e0a460", "0a0818", "181434", "281c50", "3c2860",
+  "0c1024", "2c3a70", "7c6880", "ffd48c",
+);
+
+// The same four by moonlight. One lamp again and one cast over everything, so
+// it is indigo down to the black; the ley, the mage and firelight are the
+// colours left with any heat in them.
+
+const LOW_MOON_INKS = [
+  "080914", "283a80", "b83040", "9840a0", "2e7460", "2898b4", "d8a850", "a4b0cc",
+  "0e1020", "5070d8", "f05848", "e070d0", "68c8a0", "70f0ff", "ffd880", "eef4ff",
+];
+const LOW_MOON_STONE = ["10121f", "222a44", "5c6a94", "c0d0f0"];
+
+const lowMoonTable = (...weather: string[]) =>
+  table(...LOW_MOON_INKS, ...weather, ...LOW_MOON_STONE);
+
+const MIDNIGHT = ["070818", "10143a", "2a2458", "6c3c5c"];
+
+/** Firelight does not care what time it is, only how dark the corners are. */
+export const ROOM_WARM_NIGHT = table(
+  ...LOW_MOON_INKS, "0c0a14", "38201e", "7c4424", "cc883c", ...MIDNIGHT,
+  "0f0d18", "483034", "986c4c", "f0cc94",
+);
+/** No fire and no sun. */
+export const ROOM_COLD_NIGHT = table(
+  ...LOW_MOON_INKS, "0a0b16", "1c2138", "363f60", "5c6a90", ...MIDNIGHT,
+  "0c0e1a", "262e4c", "505e88", "94a4c8",
+);
+
+/** The moor: slate turf, with the last plum of the sunset on the horizon. */
+export const LOW_MOON_MOOR = lowMoonTable(
+  "10121f", "1c2136", "2c3550", "46547a", "070818", "10143a", "2a2458", "6c3c5c",
+);
+/** The dead wood keeps an ember of it: the warmest corner of the night. */
+export const LOW_MOON_WEST = lowMoonTable(
+  "14101c", "241c30", "3a2c46", "5a4868", "0a0818", "1a1238", "3c2050", "8c3c4c",
+);
+/** The greenwood: the slate leans to green. */
+export const LOW_MOON_EAST = lowMoonTable(
+  "0d141c", "182630", "263c46", "3c5a60", "060a16", "0e1834", "20284e", "503c5c",
+);
+/** The grove: teal, and no sunset in it at all. */
+export const LOW_MOON_GROVE = lowMoonTable(
+  "0c161e", "142a34", "20444c", "38686c", "060c18", "0c1c36", "1c3052", "3c4868",
 );
 
 // --------------------------------------------------------------------- keys

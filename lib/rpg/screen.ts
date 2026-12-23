@@ -1,16 +1,12 @@
 // The indexed framebuffer and its drawing verbs. 256x192 palette indices,
 // drawn back-to-front each frame, then presented to a canvas in one pass.
 
-import { LOOK } from "@/lib/rpg/look";
+import { LOOK, sixteenBit } from "@/lib/rpg/look";
 import { K, PALETTE_RGB, T, dimTable, type PaletteTable } from "@/lib/rpg/palette";
+import { EDGE_DARK, EDGE_LIGHT, EDGE_MID, PANE0, PANE_N, compose, mapInk } from "@/lib/rpg/sixteen";
+import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
-export const SCREEN_W = 256;
-export const SCREEN_H = 192;
-
-/** Rows 0..HORIZON-1 are sky; the ground plane starts just below. */
-export const HORIZON = 60;
-/** First row of the HUD strip; the scene owns rows above it. */
-export const HUD_TOP = 152;
+export { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W };
 
 export interface Sprite {
   w: number;
@@ -167,6 +163,12 @@ export class Screen {
    */
   palette: PaletteTable = PALETTE_RGB;
   /**
+   * An index map `px` paints through while it is set: the light something is
+   * standing in, for drawing that names its own inks and cannot take a map as
+   * an argument. Whoever sets it clears it.
+   */
+  inks: Uint8Array | null = null;
+  /**
    * Topmost ground row per column — where land meets sky. The flat renderer
    * leaves it at HORIZON (clear() resets it); the relief march records each
    * column's crest, so horizon dressing (the skyline ring) can stand on the
@@ -196,12 +198,13 @@ export class Screen {
   clear(colour = K): void {
     this.fb.fill(colour);
     this.groundZ = null;
+    this.glazed = false;
     this.horizonRow.fill(HORIZON);
   }
 
   px(x: number, y: number, colour: number): void {
     if (x >= 0 && x < SCREEN_W && y >= 0 && y < SCREEN_H) {
-      this.fb[y * SCREEN_W + x] = colour;
+      this.fb[y * SCREEN_W + x] = this.inks ? mapInk(this.inks, colour) : colour;
     }
   }
 
@@ -253,11 +256,13 @@ export class Screen {
     depth?: Float32Array | null,
     z = 0,
     shade = 0,
+    inks: Uint8Array | null = null,
   ): void {
     // Distance as tone: every opaque pixel steps that many rungs down its own
     // family's ladder (see palette.ts). A lookup rather than a call per pixel
-    // — a near billboard is a thousand pixels wide.
-    const dim = dimTable(shade);
+    // — a near billboard is a thousand pixels wide. `inks` replaces that
+    // ladder outright, for scenery whose distance is a change of colour.
+    const dim = inks ?? dimTable(shade);
     const w = Math.max(1, Math.round(dw));
     const h = Math.max(1, Math.round(dh));
     const x0 = Math.round(bx - w / 2);
@@ -330,7 +335,73 @@ export class Screen {
               Math.min(spr.h, Math.max(sy + 1, Math.ceil((dy + 1) * stepY))),
             )
           : spr.data[sy * spr.w + sx];
-        if (colour !== T) this.px(px, py, tint ?? (dim ? dim[colour] : colour));
+        if (colour !== T) this.px(px, py, tint ?? (dim ? mapInk(dim, colour) : colour));
+      }
+    }
+  }
+
+  /**
+   * Billboard blit for the land under the low sun: a dark shape, and a clean
+   * line of light down the side the sun is on. The line is found here, on the
+   * screen's own pixels, rather than carried in the art. Painted into the art
+   * it is enlarged along with it, and a tree at arm's length wears a chain of
+   * gold squares; found here it is a pixel or two wide at every range.
+   */
+  blitLit(
+    spr: Sprite,
+    bx: number,
+    by: number,
+    dw: number,
+    dh: number,
+    side: "left" | "right",
+    rim: number,
+    map: Uint8Array,
+    depth: Float32Array | null,
+    z: number,
+  ): void {
+    const w = Math.max(1, Math.round(dw));
+    const h = Math.max(1, Math.round(dh));
+    const x0 = Math.round(bx - w / 2);
+    const y0 = Math.round(by - h);
+    const stepX = spr.w / w;
+    const stepY = spr.h / h;
+    const shrunk = stepX > 1.3 && stepY > 1.3;
+    const sample = (dx: number, dy: number): number => {
+      if (dx < 0 || dy < 0 || dx >= w || dy >= h) return T;
+      const sx = Math.floor(dx * stepX);
+      const sy = Math.floor(dy * stepY);
+      return shrunk
+        ? this.vote(
+            spr,
+            sx,
+            Math.min(spr.w, Math.max(sx + 1, Math.ceil((dx + 1) * stepX))),
+            sy,
+            Math.min(spr.h, Math.max(sy + 1, Math.ceil((dy + 1) * stepY))),
+          )
+        : spr.data[Math.min(spr.h - 1, sy) * spr.w + Math.min(spr.w - 1, sx)];
+    };
+    const sun = side === "left" ? -1 : 1;
+    const reach = h > 170 ? 2 : 1;
+    const dyEnd = Math.min(h, HUD_TOP - y0);
+    const dxEnd = Math.min(w, SCREEN_W - x0);
+    for (let dy = Math.max(0, -y0); dy < dyEnd; dy++) {
+      const py = y0 + dy;
+      for (let dx = Math.max(0, -x0); dx < dxEnd; dx++) {
+        const px = x0 + dx;
+        if (depth && depth[px] < z) continue;
+        if (this.groundZ && this.groundZ[py * SCREEN_W + px] < z - 24) continue;
+        const colour = sample(dx, dy);
+        if (colour === T) continue;
+        // A twig a pixel wide stays dark: all rim and no tree is a scribble.
+        const lit =
+          (sample(dx + sun * reach, dy) === T &&
+            sample(dx - sun, dy) !== T &&
+            sample(dx - sun * 2, dy) !== T) ||
+          (sample(dx, dy - 1) === T &&
+            sample(dx, dy + 1) !== T &&
+            sample(dx, dy + 2) !== T &&
+            sample(dx - sun, dy) !== T);
+        this.fb[py * SCREEN_W + px] = lit ? rim : mapInk(map, colour);
       }
     }
   }
@@ -429,9 +500,46 @@ export class Screen {
     }
   }
 
-  /** Write the framebuffer to the backing 256x192 canvas. */
-  present(): void {
-    const out = this.image.data;
+  /** What a glass window was drawn over, T where there is none. */
+  private under: Uint8Array | null = null;
+  private glazed = false;
+
+  /**
+   * A sixteen-bit window: a gradient you can half see through, in a raised
+   * frame with its corners off.
+   */
+  pane(x: number, y: number, w: number, h: number, glass = true): void {
+    this.under ??= new Uint8Array(SCREEN_W * SCREEN_H);
+    if (!this.glazed) this.under.fill(T);
+    this.glazed = true;
+    for (let dy = 0; dy < h; dy++) {
+      const tone = PANE0 + Math.min(PANE_N - 1, Math.floor((dy / h) * PANE_N));
+      for (let dx = 0; dx < w; dx++) {
+        const nx = Math.min(dx, w - 1 - dx);
+        const ny = Math.min(dy, h - 1 - dy);
+        if (nx + ny < 2) continue;
+        const at = (y + dy) * SCREEN_W + x + dx;
+        const edge = Math.min(nx, ny);
+        const rim = nx + ny === 2 ? 0 : edge;
+        if (rim >= 2) {
+          this.under[at] = glass ? this.fb[at] : T;
+          this.fb[at] = tone;
+        } else if (rim === 0) {
+          this.fb[at] = EDGE_DARK;
+        } else {
+          // Lit from the top left, like everything else on such a screen.
+          this.fb[at] = dy === 1 || dx === 1 ? EDGE_LIGHT : EDGE_MID;
+        }
+      }
+    }
+  }
+
+  /** The picture as it will be seen, four bytes a pixel. */
+  resolve(out: Uint8ClampedArray): void {
+    if (sixteenBit()) {
+      compose(this.fb, this.palette, this.glazed ? this.under : null, out);
+      return;
+    }
     for (let i = 0; i < this.fb.length; i++) {
       const [r, g, b] = this.palette[this.fb[i]];
       const o = i * 4;
@@ -440,6 +548,11 @@ export class Screen {
       out[o + 2] = b;
       out[o + 3] = 255;
     }
+  }
+
+  /** Write the framebuffer to the backing 256x192 canvas. */
+  present(): void {
+    this.resolve(this.image.data);
     this.ctx.putImageData(this.image, 0, 0);
   }
 }

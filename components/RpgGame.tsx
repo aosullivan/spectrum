@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Game, emptyInput, type InputState } from "@/lib/rpg/game";
-import { LOOK, setLook } from "@/lib/rpg/look";
+import { TUNES } from "@/lib/rpg/music";
+import { LOOK, setLook, sixteenBit, swapMachine } from "@/lib/rpg/look";
 import { SCREEN_H, SCREEN_W, Screen } from "@/lib/rpg/screen";
+import { SoundPlayer } from "@/lib/rpg/sound";
 
 const STEP = 1 / 60;
 
@@ -20,6 +22,8 @@ export function RpgGame() {
   const [crt, setCrt] = useState(true);
   const crtRef = useRef(true);
   const [zoom, setZoom] = useState(4);
+  // What is on the glass depends on which machine is plugged into it.
+  const [sixteen, setSixteen] = useState(sixteenBit);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -36,12 +40,15 @@ export function RpgGame() {
     const screen = new Screen(bufferCtx);
     const game = new Game();
     const input = emptyInput();
+    const sound = new SoundPlayer();
+    // Which tune is playing; one past the last is none of them.
+    let tune = 0;
 
     // Dev escape hatch: the browser pane throttles hidden tabs and swallows
     // scripted key events unreliably, so verification sessions teleport the
     // camera through this handle instead of driving the arrows.
     if (process.env.NODE_ENV === "development") {
-      (window as unknown as { __rpg?: unknown }).__rpg = { game };
+      (window as unknown as { __rpg?: unknown }).__rpg = { game, sound };
     }
 
     type HeldKey = {
@@ -53,19 +60,32 @@ export function RpgGame() {
       ArrowUp: "forward",
       KeyS: "back",
       ArrowDown: "back",
-      KeyA: "left",
+      KeyA: "slideLeft",
       ArrowLeft: "left",
-      KeyD: "right",
+      KeyD: "slideRight",
       ArrowRight: "right",
       ShiftLeft: "boost",
       ShiftRight: "boost",
     };
 
     const onKey = (down: boolean) => (e: KeyboardEvent) => {
+      // A browser stays silent until the player does something.
+      if (down) sound.wake();
+      if (down && !e.repeat && e.code === "KeyX") {
+        sound.toggle();
+        return;
+      }
+      // Round the tunes and off, for choosing between them.
+      if (down && !e.repeat && e.code === "KeyT" && sixteenBit()) {
+        tune = (tune + 1) % (TUNES.length + 1);
+        game.say(tune < TUNES.length ? `TUNE ${tune + 1}   ${TUNES[tune].name}` : "NO MUSIC");
+        return;
+      }
       // V drops back to the four-step ramps the Relief look shipped with,
-      // for comparing the shading against itself without a rebuild.
+      // for comparing the shading against itself without a rebuild. It belongs
+      // to the Spectrum version; the main game has no coarse look to drop to.
       if (down && e.code === "KeyV") {
-        setLook({ shades: !LOOK.shades });
+        if (!LOOK.sixteen) setLook({ shades: !LOOK.shades });
         return;
       }
       if (down && e.code === "KeyC") {
@@ -73,6 +93,12 @@ export function RpgGame() {
           crtRef.current = !v;
           return !v;
         });
+        return;
+      }
+      // The Spectrum version of the game, picture and sound, and back.
+      if (down && !e.repeat && e.code === "KeyB") {
+        swapMachine();
+        setSixteen(sixteenBit());
         return;
       }
       // The key the world is lit by. LOOK is read afresh every frame, so
@@ -84,13 +110,25 @@ export function RpgGame() {
       // Commands are edge-triggered: the game consumes them and key-repeat
       // must not turn one press into several actions.
       if (e.code === "Space") {
+        // A press looses a bolt; keeping it down gathers a stronger one.
         if (down && !e.repeat) input.fire = true;
+        input.charge = down;
         e.preventDefault();
         return;
       }
       if (e.code === "KeyE" || e.code === "Enter") {
         if (down && !e.repeat) input.interact = true;
         e.preventDefault();
+        return;
+      }
+      // The four scrolls, on the four keys the panel numbers them by.
+      if (/^(Digit|Numpad)[1-4]$/.test(e.code)) {
+        if (down && !e.repeat) input.cast = Number(e.code.slice(-1));
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "KeyQ") {
+        if (down && !e.repeat) input.lock = true;
         return;
       }
       // The area map. Escape closes it too, but only closes.
@@ -108,8 +146,23 @@ export function RpgGame() {
     const onKeyDown = onKey(true);
     const onKeyUp = onKey(false);
 
+    // A key let go in another window is never heard to come up.
+    const onBlur = () => Object.assign(input, emptyInput());
+
+    window.addEventListener("blur", onBlur);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    const onClick = () => sound.wake();
+    // Coming back to the tab wakes it again only if it had been woken before.
+    let heard = false;
+    const onVisibility = () => {
+      if (document.hidden) {
+        heard = sound.playing;
+        sound.rest();
+      } else if (heard) sound.wake();
+    };
+    window.addEventListener("pointerdown", onClick);
+    document.addEventListener("visibilitychange", onVisibility);
 
     const observer = new ResizeObserver((entries) => {
       const box = entries[0].contentRect;
@@ -130,6 +183,11 @@ export function RpgGame() {
         game.update(STEP, input);
         acc -= STEP;
       }
+      sound.setSampled(sixteenBit());
+      for (const cue of game.takeCues()) sound.play(cue);
+      sound.setAir(game.air());
+      sound.setTune(sixteenBit() && tune < TUNES.length ? tune : null, game.music());
+      sound.setGlide(game.glide());
       game.render(screen);
       screen.present();
       displayCtx.imageSmoothingEnabled = false;
@@ -137,7 +195,7 @@ export function RpgGame() {
       // Phosphor bleed: the frame again, nudged one device pixel right at
       // low alpha, so cell edges smear the way a shadow-mask smears them.
       // The scanline overlay is CSS; this is the half the overlay can't do.
-      if (crtRef.current) {
+      if (crtRef.current && !LOOK.sixteen) {
         displayCtx.globalAlpha = 0.3;
         displayCtx.drawImage(buffer, 1, 0, display.width, display.height);
         displayCtx.globalAlpha = 1;
@@ -150,14 +208,20 @@ export function RpgGame() {
       cancelAnimationFrame(initialResizeRaf);
       cancelAnimationFrame(raf);
       observer.disconnect();
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("pointerdown", onClick);
+      document.removeEventListener("visibilitychange", onVisibility);
+      sound.close();
     };
   }, []);
 
   return (
     <div className="flex h-dvh bg-black">
-      <div ref={hostRef} className="flex min-h-0 flex-1 items-center justify-center">
+      {/* min-w-0: without it the canvas props its own container open, and the
+          zoom measured from that container can grow but never shrink. */}
+      <div ref={hostRef} className="flex min-h-0 min-w-0 flex-1 items-center justify-center">
         <div className="relative" style={{ width: SCREEN_W * zoom, height: SCREEN_H * zoom }}>
           <canvas
             ref={canvasRef}
@@ -176,9 +240,9 @@ export function RpgGame() {
                 // against it. At 1x there is no room for lines — glass only.
                 background: `${
                   zoom >= 2
-                    ? `repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) ${zoom - 1}px, rgba(0,0,0,0.30) ${zoom}px), `
+                    ? `repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) ${zoom - 1}px, rgba(0,0,0,${sixteen ? 0.1 : 0.3}) ${zoom}px), `
                     : ""
-                }radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,0.35) 100%)`,
+                }radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(0,0,0,${sixteen ? 0.16 : 0.35}) 100%)`,
               }}
             />
           )}

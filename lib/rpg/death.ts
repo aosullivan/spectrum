@@ -3,6 +3,7 @@
 
 import { BC, BW, C, T } from "@/lib/rpg/palette";
 import type { Billboard } from "@/lib/rpg/projection";
+import { stillOf } from "@/lib/rpg/redrawn";
 import { hash, type Sprite } from "@/lib/rpg/screen";
 
 export type DeathStyle = "corporeal" | "spirit";
@@ -67,7 +68,7 @@ function fallen(source: Sprite, dissolveStage: number): Sprite {
   });
 }
 
-function spirit(source: Sprite, stage: number): Sprite {
+export function spirit(source: Sprite, stage: number): Sprite {
   return cached(source, `spirit-${stage}`, () => {
     const pad = 6;
     const w = source.w + pad * 2;
@@ -108,12 +109,13 @@ export function deathBillboard(
   style: DeathStyle,
 ): Billboard | null {
   const elapsed = now - startedAt;
+  const body = stillOf(actor.sprite);
   if (style === "spirit") {
     if (elapsed >= 1.2) return null;
     const stage = Math.min(5, Math.floor((elapsed / 1.2) * 6));
     return {
       ...actor,
-      sprite: spirit(actor.sprite, stage),
+      sprite: spirit(body, stage),
       height: actor.height * (1 - stage * 0.045),
       elevate: (actor.elevate ?? 0) + stage * 2.5,
       energy: undefined,
@@ -123,14 +125,14 @@ export function deathBillboard(
 
   if (elapsed >= 3.2) return null;
   if (elapsed < 0.14) {
-    return { ...actor, sprite: flash(actor.sprite), energy: undefined, highlight: undefined };
+    return { ...actor, sprite: flash(body), energy: undefined, highlight: undefined };
   }
   if (elapsed < 0.58) {
     const progress = (elapsed - 0.14) / 0.44;
     const stage = Math.min(3, 1 + Math.floor(progress * 3));
     return {
       ...actor,
-      sprite: leaning(actor.sprite, stage),
+      sprite: leaning(body, stage),
       height: actor.height * (1 - progress * 0.56),
       energy: undefined,
       highlight: undefined,
@@ -139,7 +141,7 @@ export function deathBillboard(
   const dissolveStage = elapsed < 2.55 ? 0 : Math.min(4, 1 + Math.floor((elapsed - 2.55) * 6));
   return {
     ...actor,
-    sprite: fallen(actor.sprite, dissolveStage),
+    sprite: fallen(body, dissolveStage),
     height: Math.max(4, actor.height * 0.3),
     energy: undefined,
     highlight: undefined,

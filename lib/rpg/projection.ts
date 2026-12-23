@@ -2,8 +2,24 @@
 // that is what makes gliding through the keep gate feel continuous rather
 // than like two different games stitched together.
 
-import { LOOK } from "@/lib/rpg/look";
-import { BC, BG, BR, BW, BY, C, K } from "@/lib/rpg/palette";
+import { LOOK, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { PARAPET, ROOF_HATCH } from "@/lib/rpg/tower";
+import {
+  LANDMARK_MAP,
+  ROOF_INKS,
+  rimInk,
+  rimLit,
+  silhouetteMap,
+  sunSide,
+  woodLight,
+  type SunSide,
+} from "@/lib/rpg/lowsun";
+import { gateSprite, type GateKind } from "@/lib/rpg/gates";
+import { redrawn } from "@/lib/rpg/redrawn";
+import { sculpt, type Stance } from "@/lib/rpg/sculpt";
+import { scenerySprite } from "@/lib/rpg/woods";
+import { sceneryMap } from "@/lib/rpg/scenery";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, T } from "@/lib/rpg/palette";
 import {
   HORIZON,
   HUD_TOP,
@@ -30,6 +46,12 @@ export interface CameraState {
    * toward it, which is exactly what looking out from a tower looks like.
    */
   elev?: number;
+  /**
+   * How far to the mage's left the eye stands, in world units. In a fight the
+   * view comes over the shoulder: straight behind, the mage covers exactly the
+   * thing being faced, and a warning that cannot be seen is no warning.
+   */
+  aside?: number;
 }
 
 /** Unit forward vector for a yaw. +y is north at yaw 0. */
@@ -45,7 +67,13 @@ export function eyeHeight(cam: CameraState): number {
 /** The eye sits behind the hero, so the hero is visible in frame. */
 export function eyeOf(cam: CameraState): { ex: number; ey: number } {
   const { fx, fy } = forward(cam.yaw);
-  return { ex: cam.x - fx * CAM_BACK, ey: cam.y - fy * CAM_BACK };
+  const aside = cam.aside ?? 0;
+  return { ex: cam.x - fx * CAM_BACK - fy * aside, ey: cam.y - fy * CAM_BACK + fx * aside };
+}
+
+/** The screen column the mage stands in. */
+export function mageColumn(cam: CameraState): number {
+  return Math.round(128 + ((cam.aside ?? 0) * FOCAL) / CAM_BACK);
 }
 
 /**
@@ -67,6 +95,24 @@ export function heightRow(h: number, z: number, eyeY = CAM_HEIGHT): number {
   return HORIZON + ((eyeY - h) * FOCAL) / z;
 }
 
+/** Every ink but the outline gone white, or gone hot. */
+const lightUp = (to: number) => {
+  const map = new Uint8Array(PALETTE_N).fill(to);
+  map[K] = K;
+  return map;
+};
+/** Held fast: what it was, by its light alone, in violet. */
+const frosted = (() => {
+  const map = new Uint8Array(PALETTE_N);
+  for (let i = 0; i < PALETTE_N; i++) {
+    const [r, g, b] = PALETTE_RGB[i];
+    const light = r * 0.3 + g * 0.55 + b * 0.15;
+    map[i] = i === K || light < 34 ? K : light < 84 ? B : light < 140 ? BB : light < 205 ? BM : BW;
+  }
+  return map;
+})();
+const FLASH = { hurt: lightUp(BW), glint: lightUp(BY), held: frosted };
+
 export interface Billboard {
   x: number;
   y: number;
@@ -75,6 +121,8 @@ export interface Billboard {
   height: number;
   /** Landmarks keep a minimum on-screen size and never dither. */
   landmark?: boolean;
+  /** Part of the land: daylight recolours it by distance (see scenery.ts). */
+  scenery?: boolean;
   /** Keep very large actors framed at interaction range. */
   maxScreenHeight?: number;
   /** Detail levels, best first, chosen by on-screen pixel height. */
@@ -93,6 +141,8 @@ export interface Billboard {
    * a ley-lit archway mirrored in the flags.
    */
   sheen?: number;
+  /** A way out: drawn as a real doorway onto where it leads (gates.ts). */
+  gate?: GateKind;
   /** Cycled at `fps` when present, for flame flicker and the like. */
   frames?: readonly Sprite[];
   fps?: number;
@@ -104,6 +154,12 @@ export interface Billboard {
   glow?: boolean;
   /** Within arm's reach — draw it haloed, so "now" is unmistakable. */
   highlight?: boolean;
+  /** An attack being drawn back or let go, for figures that can pose. */
+  stance?: Stance;
+  /** Lit up all over for a moment: just hurt, or about to strike. */
+  flash?: "hurt" | "glint" | "held";
+  /** Stopped at this moment: it does not breathe or sway. */
+  stopped?: number;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
   /**
@@ -146,15 +202,23 @@ export function collectBillboards(
     baseY: number;
     h: number;
     sprite: Sprite;
+    /** Modelled scenery, drawn by its own blit. */
+    wood: Sprite | null;
+    /** Already lit and coloured: no silhouette, no recolouring. */
+    modelled: boolean;
     landmark?: boolean;
+    scenery?: boolean;
+    sunSide: SunSide;
     framedAtHud?: boolean;
     glow?: boolean;
     highlight?: boolean;
     energy?: number;
+    flash?: "hurt" | "glint" | "held";
     mirror?: boolean;
     /** Screen pixels between the foot line and the surface it hovers over. */
     hoverPx?: number;
   }[] = [];
+  const doors: SpriteDraw[] = [];
 
   for (const it of items) {
     const dx = it.x - ex;
@@ -163,6 +227,13 @@ export function collectBillboards(
     // Anything this close is effectively enveloping the eye; drawing it just
     // smears one sprite over the whole screen.
     if (z < 20) continue;
+    // A doorway nearer than the mage is one she has just come through. The eye
+    // trails her, so it would otherwise fill the first sight of every room.
+    if (it.gate && z < CAM_BACK - 2) continue;
+    if (it.gate && lowSun()) {
+      doors.push(inWall(it, cam, eyeY, z, depth));
+      continue;
+    }
     const lat = dx * fy - dy * fx;
     const screenX = 128 + (lat * FOCAL) / z;
     if (screenX < -80 || screenX > SCREEN_W + 80) continue;
@@ -202,11 +273,18 @@ export function collectBillboards(
       continue;
     }
     let sprite = it.sprite;
-    if (it.frames && it.frames.length > 0) {
-      const step = Math.floor(t * (it.fps ?? 7)) % it.frames.length;
+    const side = sunSide(it.x, it.y, ex, ey);
+    // The redrawn cast is made to measure: this size, this side, this moment.
+    // Each is offset by its own height so a pack does not march in step.
+    const figure = redrawn(it.sprite, it.frames !== undefined);
+    const wood = it.scenery && lowSun() ? scenerySprite(it.sprite, h, side) : null;
+    if (figure) {
+      sprite = sculpt(figure, Math.min(h, 200), side, rimInk(), (it.stopped ?? t) + it.height * 1.37, it.stance);
+    } else if (it.frames && it.frames.length > 0) {
+      const step = Math.floor((it.stopped ?? t) * (it.fps ?? 7)) % it.frames.length;
       sprite = it.frames[step];
     }
-    if (it.lod) {
+    if (it.lod && !figure) {
       for (const level of it.lod) {
         if (h >= level.minH) {
           sprite = level.sprite;
@@ -231,17 +309,22 @@ export function collectBillboards(
       baseY,
       h,
       sprite,
+      wood,
+      modelled: figure !== undefined,
       landmark: it.landmark,
+      scenery: it.scenery,
+      sunSide: side,
       framedAtHud,
       glow: it.glow,
       highlight: it.highlight,
       energy: it.energy,
+      flash: it.flash,
       mirror: it.mirror,
       hoverPx: ((it.elevate ?? 0) * FOCAL) / zDraw,
     });
   }
 
-  return drawn.map((it) => {
+  const standing = drawn.map((it) => {
     const w = (it.h * it.sprite.w) / it.sprite.h;
     // Ordinary props continue below the HUD as the player passes them. A
     // deliberately height-capped actor stays fully framed once the cap is
@@ -266,7 +349,24 @@ export function collectBillboards(
     // perspective the black-paper rule allows — light taken away, never pale
     // haze laid on, which on unlit glass would bring the far field forward.
     const band = it.z > 1500 ? 3 : it.z > 900 ? 2 : it.z > 420 ? 1 : 0;
-    const dither = it.landmark
+    const low = lowSun();
+    const inks = it.flash
+      ? FLASH[it.flash]
+      : it.modelled
+      ? null
+      : sixteenBit() && (it.sprite === PARAPET || it.sprite === ROOF_HATCH)
+      ? ROOF_INKS
+      : low
+      ? it.scenery
+        ? silhouetteMap(it.z)
+        : it.landmark
+          ? LANDMARK_MAP
+          : null
+      : it.scenery && !it.landmark
+        ? sceneryMap(it.sprite, it.z)
+        : null;
+    const art = low && it.scenery && !it.wood && !it.modelled ? rimLit(it.sprite, it.sunSide) : it.sprite;
+    const dither = it.landmark || inks
       ? 0
       : LOOK.shades
         ? band > 2
@@ -310,8 +410,13 @@ export function collectBillboards(
         if (it.highlight) {
           drawHalo(s, it.sprite, it.screenX, footY, w, it.h, depth, it.z);
         }
+        if (it.wood) {
+          const light = woodLight(it.z);
+          s.blitLit(it.wood, it.screenX, footY, w, it.h, it.sunSide, light.rim, light.map, depth, it.z);
+          return;
+        }
         s.blitScaled(
-          it.sprite,
+          art,
           it.screenX,
           footY,
           w,
@@ -321,6 +426,7 @@ export function collectBillboards(
           depth,
           it.z,
           shade,
+          inks,
         );
         if (it.energy !== undefined) {
           drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
@@ -328,6 +434,51 @@ export function collectBillboards(
       },
     };
   });
+  return doors.length > 0 ? [...standing, ...doors] : standing;
+}
+
+/**
+ * A doorway, lying in the wall it is cut through. Everything else that is a
+ * picture turns to face you; a door that did so stood out from its wall like a
+ * card as soon as you were not square to it. Every way out in the game is in a
+ * wall that runs east and west, so the picture is fixed to that plane and
+ * each screen column finds its own place across it.
+ */
+function inWall(
+  it: Billboard,
+  cam: CameraState,
+  eyeY: number,
+  z: number,
+  depth: Float32Array | null,
+): SpriteDraw {
+  return {
+    z,
+    paint: (s) => {
+      if (!it.gate) return;
+      const { fx, fy } = forward(cam.yaw);
+      const { ex, ey } = eyeOf(cam);
+      const art = gateSprite(it.gate, (it.height * FOCAL) / z);
+      const width = (it.height * art.w) / art.h;
+      const foot = (it.elevate ?? 0) + (it.stands ?? 0);
+      for (let sx = 0; sx < SCREEN_W; sx++) {
+        const k = (sx - 128) / FOCAL;
+        const along = fy - fx * k;
+        const d = (it.y - ey) / along;
+        if (!(d > 4) || (depth && d > depth[sx] + 2)) continue;
+        const u = (ex + (fx + fy * k) * d - it.x) / width + 0.5;
+        if (u < 0 || u >= 1) continue;
+        const col = Math.floor(u * art.w);
+        const top = surfaceRow(foot + it.height, d, eyeY);
+        const high = (it.height * FOCAL) / d;
+        const y1 = Math.min(HUD_TOP - 1, Math.ceil(top + high) - 1);
+        for (let sy = Math.max(0, Math.ceil(top)); sy <= y1; sy++) {
+          const row = Math.floor(((sy - top) / high) * art.h);
+          const ink = art.data[Math.min(art.h - 1, row) * art.w + col];
+          if (ink !== T) s.fb[sy * SCREEN_W + sx] = ink;
+        }
+      }
+    },
+  };
 }
 
 function drawEnergyBar(

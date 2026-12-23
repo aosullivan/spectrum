@@ -3,18 +3,19 @@
 
 import {
   MOON,
-  RUNE_GATE,
-  RUNE_LEY,
-  RUNE_MOON,
-  RUNE_WARD,
   SPELL_DOT,
   glyph,
   textWidth,
 } from "@/lib/rpg/assets";
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
-import { bayer, rampColour, type Ramp } from "@/lib/rpg/dither";
-import { LOOK, daylight } from "@/lib/rpg/look";
+import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { spirit } from "@/lib/rpg/death";
+import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
+import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { DROP, ROBE0, ROBE_N, SKY, mixInk } from "@/lib/rpg/sixteen";
+import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
 import {
+  T,
   B,
   BC,
   BW,
@@ -24,6 +25,7 @@ import {
   K,
   R,
   RAMP_G0,
+  RAMP_G_N,
   RAMP_S0,
   RAMP_S_N,
   W,
@@ -43,20 +45,23 @@ import {
   collectBillboards,
   eyeHeight,
   eyeOf,
+  mageColumn,
   forward,
   heightRow,
   type Billboard,
   type CameraState,
 } from "@/lib/rpg/projection";
-import { drawPanel, type Blip, type DialPlan } from "@/lib/rpg/panel";
+import { drawBoard } from "@/lib/rpg/board";
+import { chrome, drawPanel, type Blip, type DialPlan } from "@/lib/rpg/panel";
 import {
   LIGHT_AZIMUTH,
   SHADOW_RANGE,
   setShadowCasters,
   shadowAt,
 } from "@/lib/rpg/shadow";
+import { collectBuilding, collectVillage } from "@/lib/rpg/facade";
 import { collectFaces, collectLeaf, type FaceDraw } from "@/lib/rpg/structures";
-import { HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
+import { type Sprite, HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
 import {
   CIRCLE_POS,
   DOORWAYS,
@@ -71,11 +76,13 @@ import {
   bareRampTop,
   deadness,
   featuresNear,
+  flatGround,
   groundColour,
+  streetLamp,
   groundLevel,
   groundRamp,
 } from "@/lib/rpg/world";
-import { VILLAGE_BOXES } from "@/lib/rpg/village";
+import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
 export type { Billboard as WorldEntity, CameraState };
 
@@ -410,15 +417,35 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
   const yaw = cam.yaw;
   const deep = dead > 0.5;
   const day = daylight();
+  const low = lowSun();
+  const moon = lowMoon();
   const scroll = Math.round(yaw * SKY_PX_PER_RAD);
-  const skyline = deep && !day ? W : G;
+  const skyline = low ? RAMP_G0 : deep && !day ? W : G;
   // The sky's ground tone goes down first, so the stars, the ranges and the
   // copse all stand in front of it. Under the ULAplus ramps it is a true
   // zenith-to-horizon gradient through the palette's sky rows; otherwise a
   // thin dither of blue into black low down — faint on purpose, since much
   // past a fifth coverage it stops being air and becomes a painted band
   // competing with the horizon.
-  if (LOOK.ramps) {
+  if (low) {
+    // Banded, not blended: seven flat colours with one checked row between
+    // each pair. A dither across the whole sky turns these hues to mud, and
+    // the bands are most of what makes it look like a sunset at all.
+    const top = SKY_RAMP_SHADED.length - 1;
+    for (let y = 0; y < HORIZON; y++) {
+      if (sixteenBit()) {
+        s.rect(0, y, SCREEN_W, 1, SKY);
+        continue;
+      }
+      const level = Math.pow(y / (HORIZON - 1), 1.05) * top;
+      const band = Math.floor(level);
+      const seam = level - band > 0.82;
+      for (let x = 0; x < SCREEN_W; x++) {
+        const step = seam && ((x + y) & 1) === 1 ? 1 : 0;
+        s.px(x, y, SKY_RAMP_SHADED[Math.min(top, band + step)]);
+      }
+    }
+  } else if (LOOK.ramps) {
     const ramp = LOOK.shades ? SKY_RAMP_SHADED : SKY_RAMP_ULAPLUS;
     // Night air thickens fast and then stays thick, so the gradient is
     // barely off its zenith until it is nearly down at the land. Daylight
@@ -477,7 +504,7 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
     );
   }
   // No stars at noon: on pale air the faintest magnitude is a dark blue speck.
-  for (let y = 2; !day && y < HORIZON - 3; y += rich ? 2 : 3) {
+  for (let y = 2; (!day || moon) && y < HORIZON - 3; y += rich ? 2 : 3) {
     for (let x = 0; x < SCREEN_W; x += stepX) {
       const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
       const h = hash(wx - (wx % stepX), y);
@@ -524,7 +551,18 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
   const d = wrapAngle(MOON_AZIMUTH - yaw);
   if (Math.abs(d) < 1.1) {
     const mx = Math.round(128 + d * SKY_PX_PER_RAD) - 10;
-    if (day) {
+    if (low && !moon) {
+      // Large, flat and down among the hills. No glare: the sky around it is
+      // already the colour of the glare, and the ranges drawn over its lower
+      // half are what say how low it is.
+      for (let hy = -SUN.r; hy <= SUN.r; hy++) {
+        for (let hx = -SUN.r; hx <= SUN.r; hx++) {
+          const r = Math.hypot(hx, hy);
+          if (r > SUN.r) continue;
+          s.px(mx + 11 + hx, SUN.row + hy, r < SUN.r * SUN.core ? BW : BY);
+        }
+      }
+    } else if (day && !moon) {
       // A burnt-out disc and the glare around it, thinning to nothing. Drawn
       // in bright white on a sky that is already pale: the sun reads by
       // being the one thing up there with no dither in it at all.
@@ -536,6 +574,15 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
             continue;
           }
           s.px(mx + 11 + hx, SUN_ROW + hy, BW);
+        }
+      }
+    } else if (sixteenBit()) {
+      // A round moon in its first quarter, its dark side just to be seen.
+      for (let hy = -11; hy <= 11; hy++) {
+        for (let hx = -11; hx <= 11; hx++) {
+          if (Math.hypot(hx, hy) > 11) continue;
+          const bite = Math.hypot(hx - 6, hy + 2) - 10.4;
+          s.px(mx + 11 + hx, 18 + hy, bite > 1 ? BW : bite > 0 ? W : bite > -1 ? mixInk(W, RAMP_S0) : RAMP_S0 + 2);
         }
       }
     } else {
@@ -564,7 +611,8 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
   // Pale haze over the same rows does the opposite — on black paper, adding
   // light to the far field makes it the brightest thing on screen and drags it
   // forward, which is how the moor's earlier attempt at horizon mist failed.
-  if (dead > 0.02) {
+  // Under the low sun the real thing is up there, and one is enough.
+  if (dead > 0.02 && !low) {
     const centre = 128 + wrapAngle(EMBER_AZIMUTH - yaw) * SKY_PX_PER_RAD;
     for (let x = 0; x < SCREEN_W; x++) {
       // Wide and low. Narrower than this it reads as a second moon; and with
@@ -603,7 +651,8 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
     const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
     const crest = HORIZON - 1 - Math.round(far[x]);
     if (day) {
-      for (let y = crest; y < HORIZON; y++) s.px(x, y, RAMP_S0);
+      for (let y = crest; y < HORIZON; y++) s.px(x, y, low ? FAR_RANGE : RAMP_S0);
+      if (low) continue;
       if (hash(wx, 91) < 560) {
         s.px(x, crest, W);
         if (hash(wx, 137) < 420) s.px(x, crest + 1, W);
@@ -630,7 +679,7 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
     const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
     const crest = HORIZON - 1 - Math.round(near[x]);
     for (let y = crest; y < HORIZON; y++) s.px(x, y, mass);
-    if (((wx >> 1) & 1) === 0 || hash(wx, 407) < 500) {
+    if (!low && (((wx >> 1) & 1) === 0 || hash(wx, 407) < 500)) {
       s.px(x, crest, deep && !day ? W : BW);
     }
   }
@@ -695,8 +744,7 @@ function drawGround(s: Screen, cam: CameraState, t: number): number[] {
   const ley: number[] = [];
   const sin = Math.sin(cam.yaw);
   const cos = Math.cos(cam.yaw);
-  const cx = cam.x - sin * CAM_BACK;
-  const cy = cam.y - cos * CAM_BACK;
+  const { ex: cx, ey: cy } = eyeOf(cam);
   const eyeY = eyeHeight(cam);
   for (let sy = HORIZON; sy < HUD_TOP; sy++) {
     const depth = sy - HORIZON || 0.5;
@@ -758,6 +806,9 @@ function inShadow(colour: number): number {
   const ramp = groundRamp();
   const i = ramp.indexOf(colour);
   if (i < 0) return colour === K ? K : dimmed(colour, 1);
+  // Flat ground uses every other rung, and one of those is too shallow a
+  // shadow and two too deep: take the same three fine rungs the blend does.
+  if (flatGround()) return Math.max(RAMP_G0, colour - 3);
   const drop = Math.max(1, Math.round((ramp.length - 1) * (daylight() ? 0.42 : 0.3)));
   return ramp[Math.max(0, i - drop)];
 }
@@ -770,8 +821,12 @@ function inShadow(colour: number): number {
 function shadowReaches(z: number, sx: number, sy: number): boolean {
   if (z >= SHADOW_RANGE) return false;
   const edge = SHADOW_RANGE * 0.72;
+  if (sixteenBit()) return z < SHADOW_RANGE * 0.86;
   return z < edge || bayer(sx, sy) > (z - edge) / (SHADOW_RANGE - edge);
 }
+
+/** Past this depth the ground under the low sun gives up a rung of light. */
+const LOW_SUN_FAR = 1000;
 
 /**
  * The relief ground: per-column voxel-space march over the heightfield.
@@ -784,14 +839,14 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   const ley: number[] = [];
   const sin = Math.sin(cam.yaw);
   const cos = Math.cos(cam.yaw);
-  const cx = cam.x - sin * CAM_BACK;
-  const cy = cam.y - cos * CAM_BACK;
+  const { ex: cx, ey: cy } = eyeOf(cam);
   const eyeAbs = eyeHeight(cam) + terrainHeight(cam.x, cam.y);
   // Ridges occlude what stands behind them: every painted ground pixel
   // records its depth, and blitScaled refuses to paint a farther sprite
   // over a nearer hillside.
   const gz = s.acquireGroundZ();
   const cast = LOOK.shadows;
+  const low = lowSun();
   /** Ridges may climb this far into the sky before a column stops. */
   const CAP = 14;
   for (let sx = 0; sx < SCREEN_W; sx++) {
@@ -813,7 +868,7 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
         // ramp rungs, so a finer ramp needs more of them to shift a hillside
         // by the same amount of light.
         const grade = (h - prevH) / Math.max(1, z - prevZ);
-        const step = LOOK.shades ? 2 : 1;
+        const step = LOOK.shades && !flatGround() ? 2 : 1;
         const shade = grade > 0.055 ? step : grade < -0.055 ? -step : 0;
         // Graded, the same light arrives over twice the run of slope: half
         // of it by the old threshold, all of it by double that, and the
@@ -858,8 +913,17 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
               deadness(swx) > 0.5 ? bareRampTop() : Infinity,
             );
           }
-          if (cast && shadowReaches(z, sx, y) && shadowAt(swx, swy)) {
+          if (
+            cast &&
+            shadowReaches(z, sx, y) &&
+            shadowAt(swx, swy) &&
+            !(low && streetLamp(swx, swy) > 0)
+          ) {
             colour = inShadow(colour);
+          }
+          if (low && z > LOW_SUN_FAR && colour > RAMP_G0 + 1 && colour < RAMP_G0 + RAMP_G_N) {
+            // The last light rakes what is near; the far moor sinks a rung.
+            colour--;
           }
           s.fb[idx] = colour;
           gz[idx] = z;
@@ -879,11 +943,73 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
 
 // --------------------------------------------------------------------- hero
 
-function drawHero(s: Screen, t: number): void {
+let robed: Sprite | null = null;
+
+/**
+ * The mage in five tones of cloth. The figure is line work, white with black
+ * folds; here a fold is cloth in shadow, a pixel takes something from its
+ * neighbours, and only the outline and the dark of the hood stay black.
+ */
+function robedHero(): Sprite {
+  if (robed) return robed;
+  const { w, h, data } = REFERENCE_HERO_BACK;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? T : data[y * w + x]);
+  const out = new Uint8Array(data);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const c = at(x, y);
+      if (c === T) continue;
+      let sum = 0;
+      let n = 0;
+      let dark = 0;
+      let open = false;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const o = at(x + dx, y + dy);
+          if (o === T) {
+            open = open || dx === 0 || dy === 0;
+            continue;
+          }
+          const k = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 1.4 : 0.7;
+          sum += (o === BW ? 1 : o === W ? 0.62 : 0.05) * k;
+          n += k;
+          if (o === K) dark++;
+        }
+      }
+      if (c === K && (open || dark >= 6)) continue;
+      // Light from the upper left, so the far side of him turns away from it.
+      const turn = 0.16 - (x / w) * 0.34 - (y / h) * 0.06;
+      const tone = Math.max(0, Math.min(0.999, sum / n + turn));
+      out[y * w + x] = ROBE0 + Math.floor(tone * ROBE_N);
+    }
+  }
+  robed = { w, h, data: out };
+  return robed;
+}
+
+/** Where the head of the staff is, with the mage standing still in column 0. */
+const STAFF_TIP = {
+  x: -((REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - 4) >> 1) + REFERENCE_HERO_BACK.w - 4 + Math.round(REFERENCE_HERO_STAFF.w * 0.55),
+  y: HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) + 6,
+};
+
+function drawHero(s: Screen, t: number, fight?: FightView): void {
+  const mid = fight?.column ?? 128;
+  if (fight && fight.fallen !== null) {
+    // Going out: he comes apart upward, as the spirits do.
+    const stage = Math.min(5, Math.floor(fight.fallen * 4.2));
+    if (fight.fallen > 1.45) return;
+    const gone = spirit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, stage);
+    s.blit(gone, mid - 4 - (gone.w >> 1), HUD_TOP - gone.h - 2, 1);
+    return;
+  }
+  // Struck a moment ago, and not to be struck again just yet.
+  if (fight?.blinking && Math.floor(t * 18) & 1) return;
+
   const bob = Math.round(Math.sin(t * 2.1) * 2);
   const overlap = 4;
   const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const x = 128 - (groupW >> 1);
+  const x = mid - (groupW >> 1);
   const y = HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
   // Ley-glow pools on the ground UNDER the mage, so it goes down first —
   // drawn after, it washed over the robe.
@@ -891,14 +1017,17 @@ function drawHero(s: Screen, t: number): void {
   for (let gy = glowY - 3; gy <= glowY + 1; gy++) {
     const dy = gy - glowY;
     const half = Math.max(3, Math.round(Math.sqrt(Math.max(0, 1 - (dy * dy) / 16)) * 13));
-    for (let gx = 128 - half; gx <= 128 + half; gx++) {
-      const edge = Math.abs(gx - 128) > half - 3;
-      if (!edge && ((gx + gy) & 1) !== 0) continue;
-      s.px(gx, gy, Math.abs(gx - 128) < 2 ? BC : C);
+    for (let gx = mid - half; gx <= mid + half; gx++) {
+      const edge = Math.abs(gx - mid) > half - 3;
+      if (!edge && !sixteenBit() && ((gx + gy) & 1) !== 0) continue;
+      s.px(gx, gy, Math.abs(gx - mid) < 2 ? BC : C);
     }
   }
-  s.blit(REFERENCE_HERO_BACK, x, y, 1);
+  s.blit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, x, y, 1);
   s.blit(REFERENCE_HERO_STAFF, x + REFERENCE_HERO_BACK.w - overlap, y, 1);
+  if (fight?.burning) drawBurning(s, mid, t);
+  if (fight) drawSpells(s, mid, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight, t);
+  if (fight) drawCharge(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.charge, t);
 }
 
 export interface LightningState {
@@ -907,6 +1036,8 @@ export interface LightningState {
   y: number;
   height: number;
   hit: boolean;
+  /** Gathered first: thicker, and it goes further. */
+  charged?: boolean;
   seed: number;
   until: number;
 }
@@ -949,6 +1080,8 @@ export function drawLightning(
   cam: CameraState,
   t: number,
   bolt: LightningState,
+  /** Ground elevation, outdoors: a hill lifts what stands on it. */
+  terrain: ((x: number, y: number) => number) | null = null,
 ): void {
   const { fx, fy } = forward(cam.yaw);
   const { ex, ey } = eyeOf(cam);
@@ -959,11 +1092,12 @@ export function drawLightning(
 
   const lat = dx * fy - dy * fx;
   const endX = 128 + (lat * FOCAL) / z;
-  const endY = heightRow(bolt.height, z, eyeHeight(cam));
+  const rise = terrain ? terrain(bolt.x, bolt.y) - terrain(cam.x, cam.y) : 0;
+  const endY = heightRow(bolt.height + rise, z, eyeHeight(cam));
   const bob = Math.round(Math.sin(t * 2.1) * 2);
   const overlap = 4;
   const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const heroX = 128 - (groupW >> 1);
+  const heroX = mageColumn(cam) - (groupW >> 1);
   const heroY =
     HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
   const startX =
@@ -979,6 +1113,11 @@ export function drawLightning(
     const jitterY = i === segments ? 0 : ((hash(bolt.seed * 71, i * 37) % 7) - 3) * taper;
     const x = startX + (endX - startX) * p + jitterX;
     const y = startY + (endY - startY) * p + jitterY;
+    if (bolt.charged) {
+      for (const o of [-3, 3]) lightningLine(s, lastX + o, lastY, x + o, y, C);
+      for (const o of [-2, 2]) lightningLine(s, lastX + o, lastY, x + o, y, BC);
+      for (const o of [-1, 1]) lightningLine(s, lastX, lastY + o, x, y + o, BW);
+    }
     lightningLine(s, lastX - 1, lastY, x - 1, y, C);
     lightningLine(s, lastX + 1, lastY, x + 1, y, BC);
     lightningLine(s, lastX, lastY, x, y, BW);
@@ -987,7 +1126,7 @@ export function drawLightning(
   }
 
   if (bolt.hit) {
-    const burst = 5 + (bolt.seed & 1);
+    const burst = (bolt.charged ? 14 : 6) + (bolt.seed & 1);
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
       lightningLine(
@@ -1012,6 +1151,7 @@ function drawText(
   scale: number,
   colour: number,
 ): void {
+  if (sixteenBit() && colour !== DROP) drawText(s, text, x + 1, y + 1, scale, DROP);
   let cx = x;
   for (const ch of text) {
     const g = glyph(ch, colour);
@@ -1024,18 +1164,25 @@ function drawText(
   }
 }
 
-const RUNES = [RUNE_LEY, RUNE_GATE, RUNE_MOON, RUNE_WARD];
 
 export interface HudState {
-  spellName: string;
-  selectedRune: number;
   /** 0..1. */
   lifeforce: number;
+  /** What it was a moment ago, catching up. */
+  trail: number;
+  /** 0..1, what she has to cast with. */
+  power: number;
   gems: [boolean, boolean, boolean];
   /** Where she is, named. Captions the area map. */
   place: string;
   /** What she is carrying. */
   carried: readonly string[];
+  /** How many of each scroll she has, in the order of their keys. */
+  scrolls: readonly number[];
+  /** The one just picked up, or -1. */
+  fresh: number;
+  /** How much is left, 0 to 1, of a spell that lasts. */
+  working: readonly number[];
   /** Where she stands and which way she looks, for the corner dial. */
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */
@@ -1045,38 +1192,35 @@ export interface HudState {
 }
 
 /** The control panel lives in its own module. */
-function drawHud(s: Screen, hud: HudState): void {
-  drawPanel(s, {
-    spellName: hud.spellName,
-    runes: RUNES,
-    selectedRune: hud.selectedRune,
-    lifeforce: hud.lifeforce,
-    gems: hud.gems,
-    carried: hud.carried,
-    cam: hud.cam,
-    blips: hud.blips,
-    plan: hud.plan,
-  });
+function drawHud(s: Screen, hud: HudState, t: number): void {
+  (sixteenBit() ? drawBoard : drawPanel)(s, { ...hud, t });
 }
 
 // ------------------------------------------------------------ text windows
 
 /** A framed window in the Dragontorc manner: black field, double border. */
 function drawWindow(s: Screen, x: number, y: number, w: number, h: number): void {
+  if (sixteenBit()) {
+    s.pane(x, y, w, h);
+    return;
+  }
+  const { line } = chrome();
   s.rect(x, y, w, h, K);
   s.rect(x, y, w, 1, BW);
   s.rect(x, y + h - 1, w, 1, BW);
   s.rect(x, y, 1, h, BW);
   s.rect(x + w - 1, y, 1, h, BW);
-  s.rect(x + 2, y + 2, w - 4, 1, B);
-  s.rect(x + 2, y + h - 3, w - 4, 1, B);
-  s.rect(x + 2, y + 2, 1, h - 4, B);
-  s.rect(x + w - 3, y + 2, 1, h - 4, B);
+  s.rect(x + 2, y + 2, w - 4, 1, line);
+  s.rect(x + 2, y + h - 3, w - 4, 1, line);
+  s.rect(x + 2, y + 2, 1, h - 4, line);
+  s.rect(x + w - 3, y + 2, 1, h - 4, line);
 }
 
 export interface OverlayState {
   /** One-line "walk up to it" hint, e.g. "E  SPEAK TO THE HERMIT". */
   prompt: string | null;
+  /** What a key does, while there is a fight to learn it in: up out of the way. */
+  hint?: string | null;
   /**
    * An open conversation or a wrapped notice, already broken to the window
    * width. An empty `name` renders as a plain message with no speaker.
@@ -1084,10 +1228,9 @@ export interface OverlayState {
   dialogue: { name: string; lines: readonly string[]; more: boolean } | null;
 }
 
-function drawPrompt(s: Screen, text: string): void {
+function drawPrompt(s: Screen, text: string, y = 132): void {
   const w = Math.min(244, textWidth(text, 1) + 22);
   const x = 128 - (w >> 1);
-  const y = 132;
   drawWindow(s, x, y, w, 18);
   s.blit(SPELL_DOT, x + 6, y + 7);
   drawText(s, text, x + 13, y + 6, 1, BY);
@@ -1105,7 +1248,7 @@ function drawDialogue(
   drawWindow(s, 6, y, 244, h);
   if (named) {
     drawText(s, d.name, 14, y + 6, 1, BC);
-    s.rect(14, y + 13, 228, 1, B);
+    s.rect(14, y + 13, 228, 1, chrome().line);
   }
   for (let i = 0; i < d.lines.length; i++) {
     drawText(s, d.lines[i], 14, y + top + i * 9, 1, named ? W : BY);
@@ -1128,11 +1271,13 @@ export function drawOverlay(
   hud: HudState,
   t: number,
   overlay: OverlayState | undefined,
+  fight?: FightView,
 ): void {
-  drawHero(s, t);
+  drawHero(s, t, fight);
   if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
-  drawHud(s, hud);
+  if (overlay?.hint) drawPrompt(s, overlay.hint, 5);
+  drawHud(s, hud, t);
 }
 
 /**
@@ -1164,6 +1309,15 @@ function drawPlatform(
       // Big flags, sparse joints — the same language as the floors below.
       const jx = ((wx % 48) + 48) % 48;
       const jy = ((wy % 48) + 48) % 48;
+      if (sixteenBit()) {
+        // Weathered leads: slabs a tone apart, in the evening's own stone.
+        const tone = (hash(Math.floor(wx / 48) + 40, Math.floor(wy / 48)) % 100) / 100;
+        const wear = fbm(hash, wx, wy, 17);
+        const joint = Math.min(jx, jy) < Math.max(1.2, dist / FOCAL);
+        const level = joint ? 0.2 : 0.36 + tone * 0.08 + wear * 0.14;
+        s.fb[sy * SCREEN_W + sx] = rampColour(WALL_RAMP, level, sx, sy);
+        continue;
+      }
       s.fb[sy * SCREEN_W + sx] = jx < 1.4 || jy < 1.4 ? W : K;
     }
   }
@@ -1184,6 +1338,8 @@ export function renderFrame(
   lightning?: LightningState,
   /** How far each door has swung, by doorway id. Absent means shut. */
   doors?: ReadonlyMap<string, number>,
+  /** Whatever fighting is going on. */
+  fight?: FightView,
 ): void {
   s.clear();
   if (LOOK.shadows) {
@@ -1223,9 +1379,15 @@ export function renderFrame(
   drawSkylineRing(s, cam);
   if (platform) drawPlatform(s, cam, platform);
   s.attributePass(0, HUD_TOP);
-  for (let i = 0; i < ley.length; i += 2) s.fb[ley[i]] = ley[i + 1];
+  // On the sixteen-bit screen the ley's outer light lies over the ground; only
+  // the heart of it is a colour by itself.
+  const faint = sixteenBit() ? mixInk(C, RAMP_G0 + 3) : C;
+  for (let i = 0; i < ley.length; i += 2) s.fb[ley[i]] = ley[i + 1] === C ? faint : ley[i + 1];
   const features = featuresNear(cam.x, cam.y, 900).filter(
     (f) => !(f.id && omit?.has(f.id)),
+  ).map((f) =>
+    // The inn has a window where its sign used to hang: up over it goes the sign.
+    f.sprite === INN_SIGN && lowSun() ? { ...f, x: f.x - 1, elevate: 41 } : f,
   );
   const keepDistance = Math.hypot(cam.x - KEEP_POS.x, cam.y - KEEP_GATE_Y);
   const villageDistance = Math.hypot(cam.x - VILLAGE_POS.x, cam.y - VILLAGE_POS.y);
@@ -1248,7 +1410,8 @@ export function renderFrame(
   // Door leaves are collected separately from the masonry they hang in: a
   // swung door is at an angle to both world axes, so it cannot be a box.
   const leaves: FaceDraw[] = [];
-  for (const door of DOORWAYS) {
+  const surfaced = lowSun();
+  for (const door of surfaced ? [] : DOORWAYS) {
     if (omit?.has("keep") && door.id === "keep-gate") continue;
     if (Math.hypot(cam.x - door.x, cam.y - door.y) > 900) continue;
     for (const leaf of door.leaves) {
@@ -1261,9 +1424,21 @@ export function renderFrame(
   // leads, its masonry is omitted — you cannot see a building from inside it.
   const jobs = [
     ...leaves,
-    ...(omit?.has("keep") || keepDistance > 800 ? [] : collectFaces(cam, KEEP_BOXES)),
-    ...(villageDistance > 850 ? [] : collectFaces(cam, VILLAGE_BOXES)),
-    ...(hermitageDistance > 700 ? [] : collectFaces(cam, HERMITAGE_BOXES)),
+    ...(omit?.has("keep") || keepDistance > 800
+      ? []
+      : surfaced
+        ? collectBuilding(cam, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors)
+        : collectFaces(cam, KEEP_BOXES)),
+    ...(villageDistance > 850
+      ? []
+      : surfaced
+        ? collectVillage(cam, HOUSES, DOORWAYS, WELL_BOX, doors)
+        : collectFaces(cam, VILLAGE_BOXES)),
+    ...(hermitageDistance > 700
+      ? []
+      : surfaced
+        ? collectBuilding(cam, HERMITAGE_BOXES)
+        : collectFaces(cam, HERMITAGE_BOXES)),
     ...collectBillboards(
       cam,
       [...distantKeep, ...features, ...entities],
@@ -1271,9 +1446,13 @@ export function renderFrame(
       null,
       LOOK.hills ? terrainHeight : null,
     ),
+    ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? terrainHeight : null) : []),
   ];
   jobs.sort((a, b) => b.z - a.z);
   for (const j of jobs) j.paint(s);
-  if (lightning && t < lightning.until) drawLightning(s, cam, t, lightning);
-  drawOverlay(s, hud, t, overlay);
+  if (lightning && t < lightning.until) {
+    drawLightning(s, cam, t, lightning, LOOK.hills && !platform ? terrainHeight : null);
+  }
+  if (fight) drawFightGlass(s, cam, fight, t);
+  drawOverlay(s, hud, t, overlay, fight);
 }

@@ -17,6 +17,8 @@
 // built once per tile and kept. Things that walk are tested per pixel
 // instead — there are only ever a handful of them near enough to matter.
 
+import { lowSun } from "@/lib/rpg/look";
+import { stillOf } from "@/lib/rpg/redrawn";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
@@ -155,7 +157,7 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
     if (Math.abs(f.x - mx) > reach || Math.abs(f.y - my) > reach) continue;
     // The nearest art a feature owns: a shadow is only ever seen close to.
     const sprite = f.lod?.[0]?.sprite ?? f.sprite;
-    if (stampSprite(mask, ox, oy, f.x, f.y, sprite, f.height)) any = true;
+    if (stampSprite(mask, ox, oy, f.x, f.y, stillOf(sprite), f.height)) any = true;
   }
 
   masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES]);
@@ -204,10 +206,19 @@ interface Laid {
 }
 
 let walkers: Laid[] = [];
+let cutUnderLowSun = false;
 
 /** This frame's moving casters. Call once before the ground pass. */
 export function setShadowCasters(list: readonly ShadowCaster[]): void {
-  walkers = list.map((c) => {
+  // The tiles hold silhouettes of whatever art was in force when they were
+  // cut, so a change of look starts them again.
+  if (lowSun() !== cutUnderLowSun) {
+    cutUnderLowSun = lowSun();
+    tiles.clear();
+    lastKey = -1;
+  }
+  walkers = list.map((raw) => {
+    const c = { ...raw, sprite: stillOf(raw.sprite) };
     const len = c.height * REACH;
     const width = (c.height * c.sprite.w) / c.sprite.h;
     return { x: c.x, y: c.y, sprite: c.sprite, len, width, r: len + width };

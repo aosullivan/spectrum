@@ -79,7 +79,17 @@ function roof(
  * with the leaf hung a little in front of that. Shut, the leaf covers the
  * panel exactly; open, the panel is the dark of the room beyond.
  */
-interface House {
+export interface House {
+  /** The doorway's id, and the site it lets onto. */
+  id: string;
+  /** Someone is in: a fire going, light in the windows, a lamp by the door. */
+  lived: boolean;
+  /**
+   * Windows by wall, along it from the south-west corner outward. They are the
+   * room's own (`fittings` in interior.ts): what is lit from the street is what
+   * you look out of from inside.
+   */
+  windows: { south: readonly number[]; west: readonly number[]; east: readonly number[] };
   x: number;
   y: number;
   w: number;
@@ -152,6 +162,9 @@ function houseLeaf(h: House): DoorLeaf {
 // low. A wide shallow house is a shed — and worse, it turns the whole
 // frontage toward you at once, so you are looking at nothing but wall.
 const INN: House = {
+  id: "inn",
+  lived: true,
+  windows: { south: [47, 113], west: [80], east: [80] },
   x: VILLAGE_POS.x,
   y: 1240,
   w: 160,
@@ -164,6 +177,9 @@ const INN: House = {
   chimney: 60,
 };
 const WEST: House = {
+  id: "west-cottage",
+  lived: false,
+  windows: { south: [47, 113], west: [80], east: [64] },
   x: 268,
   y: 1078,
   w: 160,
@@ -176,6 +192,9 @@ const WEST: House = {
   chimney: -58,
 };
 const EAST: House = {
+  id: "east-cottage",
+  lived: true,
+  windows: { south: [47, 113], west: [], east: [64] },
   x: 592,
   y: 1088,
   w: 160,
@@ -195,12 +214,17 @@ const EAST: House = {
  */
 export const WELL_POS = { x: 480, y: 1058 } as const;
 
+export const HOUSES: readonly House[] = [INN, WEST, EAST];
+/** The well's stone curb is low but still stops movement. */
+export const WELL_BOX: Box = {
+  x: WELL_POS.x, y: WELL_POS.y, w: 25, d: 25, base: 0, top: 9, detail: "wall",
+};
+
 export const VILLAGE_BOXES: readonly Box[] = [
   ...houseBoxes(INN),
   ...houseBoxes(WEST),
   ...houseBoxes(EAST),
-  // The well's stone curb is low but still stops movement.
-  { x: WELL_POS.x, y: WELL_POS.y, w: 25, d: 25, base: 0, top: 9, detail: "wall" },
+  WELL_BOX,
 ];
 
 /**

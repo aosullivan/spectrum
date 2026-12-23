@@ -1,9 +1,8 @@
 // The look flags. The renderer consults this mutable singleton so aesthetic
 // variants can be toggled per frame — from a grab script or a debug key —
-// without forking the drawing code. The defaults are the day key over Relief
-// with the peopled skyline ring (adopted 2026-08-15, last of four rounds that
-// day: Dusk, Relief, the graveyard-concept night key, then the sun coming up
-// over it) and cast shadows under either light (adopted 2026-12-21); every
+// without forking the drawing code. The default is the low sun (adopted
+// 2026-12-21) over everything the rounds before it settled: Relief, the
+// peopled skyline ring, cast shadows, and the clear day's flat ground. Every
 // earlier look survives as a preset for A/B, the moonlit night among them.
 //
 // Two dials from the first prototype round — undergrowth cover and the
@@ -97,6 +96,38 @@ export interface Look {
    * the relief stops drawing hard-edged bands along every fold.
    */
   softSlope: boolean;
+  /**
+   * Far trees and stones leave white behind: silver, then grey, then the
+   * ground's own dark, so a distant wood is a dark wood and not a pale strip
+   * along the horizon. See scenery.ts. Daylight only.
+   */
+  recede: boolean;
+  /**
+   * Bone trees and standing stones are silver-grey up close as well, which
+   * leaves the mage the one white figure on the moor. Daylight only.
+   */
+  silver: boolean;
+  /**
+   * The ground as flat areas with a narrow stippled seam between them and
+   * grass standing in clumps, rather than one long blend with grit all over
+   * it. Daylight only.
+   */
+  crispGround: boolean;
+  /**
+   * The day at its last hour: a banded purple-to-gold sky with the sun sitting
+   * in the hills, and everything standing on the ground near-black with one
+   * edge alight. Its own four region tables, so nothing here touches the older
+   * day. See lowsun.ts. Under the moonlit key the same drawing is lit by the
+   * moon instead: silver edges, indigo air, stars. Needs the finer ramps, and
+   * under any other key it does nothing.
+   */
+  lowSun: boolean;
+  /**
+   * The low sun's world as a sixteen-bit console would show it: blended tones
+   * in place of stipple, figures shaded in more of them, a sky with a colour
+   * for every line, light that spills, and glass windows. See sixteen.ts.
+   */
+  sixteen: boolean;
 }
 
 /** The look as first shipped: void-black moor and the 8x8 clash. */
@@ -113,6 +144,11 @@ const CLASSIC: Look = {
   masonry: false,
   clouds: false,
   softSlope: false,
+  recede: false,
+  silver: false,
+  crispGround: false,
+  lowSun: false,
+  sixteen: false,
 };
 
 /** Earth-floored ground, horizon glow, 8x1 weave. */
@@ -129,6 +165,11 @@ const DUSK: Look = {
   masonry: false,
   clouds: false,
   softSlope: false,
+  recede: false,
+  silver: false,
+  crispGround: false,
+  lowSun: false,
+  sixteen: false,
 };
 
 /** Dusk under ULAplus value ramps, standing on the rolling heightfield. */
@@ -179,15 +220,76 @@ const GROUNDED_DAY: Look = {
   softSlope: true,
 };
 
-export const LOOK: Look = { ...SHADOWED_DAY };
+/**
+ * The day cleared up, adopted 2026-12-21 from a round of three: the wood goes
+ * dark with distance and silver up close, and the ground flattens into
+ * shapes. All three dials are daylight's alone, so `N` still reaches exactly
+ * the night it always did.
+ */
+const CLEAR_DAY: Look = {
+  ...SHADOWED_DAY,
+  recede: true,
+  silver: true,
+  crispGround: true,
+};
+
+/**
+ * The low sun, adopted 2026-12-21 from a round of four full reskins (black
+ * paper, low sun, manuscript, morning mist). It stands on the clear day's flat
+ * ground and cast shadows and replaces its colours. `N` goes to its own night,
+ * adopted 2026-12-22: the same shapes under the moon. The night before that is
+ * the `night` preset.
+ */
+const LOW_SUN: Look = { ...CLEAR_DAY, lowSun: true };
+
+/** The game itself since 2026-12-22. `B` goes to the Spectrum version, LOW_SUN. */
+const SIXTEEN: Look = { ...LOW_SUN, sixteen: true, attribute: "off" };
+
+export const LOOK: Look = { ...SIXTEEN };
 
 export function setLook(look: Partial<Look>): void {
   Object.assign(LOOK, look);
 }
 
-/** Is the sun up? Asked wherever night and day want different drawing. */
+/** Is this the low sun's own night: its shapes, with the moon for a lamp? */
+export function lowMoon(): boolean {
+  return LOOK.lowSun && LOOK.key === "moonlit" && LOOK.ramps && LOOK.shades;
+}
+
+/**
+ * Is the world drawn by the daylight rules? Asked wherever the older night and
+ * day want different drawing. The low sun's night answers yes: it is the low
+ * sun's picture in other colours, down to the ground and the haze, and what
+ * is really the moon's (the disc, the stars, the rim) asks lowMoon().
+ */
 export function daylight(): boolean {
-  return LOOK.key === "day";
+  return LOOK.key === "day" || lowMoon();
+}
+
+/**
+ * Are the daylight dials (`recede`, `silver`, `crispGround`, `lowSun`) allowed to speak?
+ * They are authored against the day anchors and the finer ramps, so at night
+ * and on the older, coarser looks they stand aside.
+ */
+export function crispDay(): boolean {
+  return daylight() && LOOK.ramps && LOOK.shades;
+}
+
+/** Is the world in the low sun's shapes, by day or night? The gate that look asks. */
+export function lowSun(): boolean {
+  return LOOK.lowSun && crispDay();
+}
+
+/** Is the picture being made the sixteen-bit way? */
+export function sixteenBit(): boolean {
+  return LOOK.sixteen && lowSun();
+}
+
+/** Go between the sixteen-bit picture and the Spectrum one under it. */
+export function swapMachine(): void {
+  const sixteen = !LOOK.sixteen;
+  // The coarse shading (`V`) is the Spectrum's alone and must not come along.
+  setLook({ sixteen, shades: true, attribute: sixteen ? SIXTEEN.attribute : LOW_SUN.attribute });
 }
 
 /**
@@ -222,6 +324,12 @@ export const LOOK_PRESETS: Record<string, Look> = {
   ringedday: { ...RINGED_DAY },
   night: { ...SHADOWED_DAY, key: "moonlit" },
   day: { ...SHADOWED_DAY },
+  recede: { ...SHADOWED_DAY, recede: true },
+  silver: { ...SHADOWED_DAY, recede: true, silver: true },
+  clearday: { ...CLEAR_DAY },
+  lowsun: { ...LOW_SUN },
+  lowmoon: { ...LOW_SUN, key: "moonlit" },
+  sixteen: { ...SIXTEEN },
   masonry: { ...SHADOWED_DAY, masonry: true },
   clouds: { ...SHADOWED_DAY, clouds: true },
   softslope: { ...SHADOWED_DAY, softSlope: true },

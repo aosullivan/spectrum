@@ -7,7 +7,10 @@
 import { NPC_SEER, NPC_SHADE } from "@/lib/rpg/bestiary";
 import { HEARTH, HEARTH_ALT, WOODPILE } from "@/lib/rpg/hermitage";
 import { EXIT_ARCH, ITEM_KEY, ITEM_TORC, TORC_FRAMES } from "@/lib/rpg/items";
-import { LOOK } from "@/lib/rpg/look";
+import { drawHall, type Hanging } from "@/lib/rpg/hall";
+import { LOOK, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { mixInk } from "@/lib/rpg/sixteen";
+import { drawParlour, type Fittings } from "@/lib/rpg/parlour";
 import {
   B,
   BC,
@@ -17,6 +20,7 @@ import {
   DIM0,
   K,
   R,
+  RAMP_K0,
   TORCHLIT,
   W,
   Y,
@@ -111,6 +115,8 @@ export interface Interior {
    * colours at the door frame.
    */
   readonly palette?: PaletteTable;
+  /** Windows, shelves, a chimney and a rug, where the house is modelled. */
+  readonly fittings?: Fittings;
 }
 
 /** Floor height under a point in this interior. Flat rooms return 0. */
@@ -182,14 +188,14 @@ export const KEEP_INTERIOR: Interior = {
     {
       // The archway that used to be scenery: now the way up the tower. It
       // stands at the head of the dais stair, blazing over the carpet.
-      ...at(4, 7.0, EXIT_ARCH, 64, { stands: 49 }),
+      ...at(4, 7.0, EXIT_ARCH, 64, { stands: 49, gate: "up" }),
       id: "keep-stair",
       reach: 52,
       label: "CLIMB THE TOWER STAIR",
       interaction: { kind: "enter", site: "tower" },
     },
     {
-      ...at(4, 0.3, EXIT_ARCH, 82, { sheen: C }),
+      ...at(4, 0.55, EXIT_ARCH, 82, { sheen: C, gate: "stone" }),
       id: "keep-exit",
       reach: 60,
       label: "LEAVE THE KEEP",
@@ -284,7 +290,7 @@ export const TOWER_INTERIOR: Interior = {
       interaction: { kind: "roof" },
     },
     {
-      ...at(2, 0, EXIT_ARCH, 60, { sheen: C }),
+      ...at(2, 0.55, EXIT_ARCH, 60, { sheen: C, gate: "down" }),
       id: "tower-down",
       reach: 44,
       label: "GO BACK DOWN",
@@ -306,8 +312,8 @@ export const TOWER_INTERIOR: Interior = {
  * The inn's common room: five cells by six, the same 160x192 the timber
  * outside encloses, running away from the door with the fire at the far end.
  *
- * There is no ley vein in any of these floors and no masonry either — a
- * cottage is boards and plaster. What makes these rooms different from the
+ * There is no ley vein in any of these floors, and the only masonry is the
+ * chimney — a cottage is boards and plaster. What makes these rooms different from the
  * keep is that they are LOW. The eye sits at 26 and the ceiling at the eave,
  * so the beams are barely overhead, and that is the whole difference between
  * a hall and a room somebody lives in.
@@ -338,12 +344,12 @@ export const INN_INTERIOR: Interior = {
     at(1.2, 2.6, TRESTLE, 15, { solid: 10 }),
     at(3.15, 2, BARREL, 17, { solid: 7 }),
     at(3.15, 2.9, BARREL, 17, { solid: 7 }),
-    at(1.15, 3.2, WALL_TORCH, 20, {
+    at(0.66, 3.2, WALL_TORCH, 20, {
       elevate: 30,
       frames: TORCH_FRAMES,
       light: 38,
     }),
-    at(3.85, 3.2, WALL_TORCH, 20, {
+    at(3.34, 3.2, WALL_TORCH, 20, {
       elevate: 30,
       frames: TORCH_FRAMES,
       light: 38,
@@ -351,7 +357,7 @@ export const INN_INTERIOR: Interior = {
   ],
   actors: [
     {
-      ...at(2, 0.25, EXIT_ARCH, 44),
+      ...at(2, 0.55, EXIT_ARCH, 44, { gate: "timber" }),
       id: "inn-exit",
       reach: 46,
       label: "LEAVE THE INN",
@@ -362,6 +368,22 @@ export const INN_INTERIOR: Interior = {
   // which is why it stands a storey taller than its neighbours.
   wallHeight: 56,
   material: "timber",
+  fittings: {
+    hearthX: 80,
+    windows: [
+      { wall: "west", at: 80 },
+      { wall: "east", at: 80 },
+      { wall: "south", at: 47 },
+      { wall: "south", at: 113 },
+    ],
+    door: { half: 14, height: 46 },
+    shelves: [
+      { wall: "north", at: 41, half: 8 },
+      { wall: "north", at: 119, half: 8 },
+      { wall: "east", at: 144, half: 13 },
+    ],
+    rug: { x: 80, y: 116, halfX: 15, halfY: 20 },
+  },
 };
 
 /**
@@ -384,9 +406,9 @@ export const EAST_COTTAGE_INTERIOR: Interior = {
       solid: 8,
       light: 54,
     }),
-    at(1.25, 1.6, BED, 9, { solid: 9 }),
+    at(1.25, 1.6, BED, 15, { solid: 9 }),
     at(3.1, 2.6, BARREL, 15, { solid: 7 }),
-    at(1.15, 2.5, WALL_TORCH, 18, {
+    at(0.66, 1.95, WALL_TORCH, 18, {
       elevate: 26,
       frames: TORCH_FRAMES,
       light: 32,
@@ -394,7 +416,7 @@ export const EAST_COTTAGE_INTERIOR: Interior = {
   ],
   actors: [
     {
-      ...at(2, 0.25, EXIT_ARCH, 38),
+      ...at(2, 0.55, EXIT_ARCH, 38, { gate: "timber" }),
       id: "east-cottage-exit",
       reach: 44,
       label: "GO BACK OUTSIDE",
@@ -403,12 +425,26 @@ export const EAST_COTTAGE_INTERIOR: Interior = {
   ],
   wallHeight: 44,
   material: "timber",
+  fittings: {
+    hearthX: 80,
+    windows: [
+      { wall: "east", at: 64 },
+      { wall: "south", at: 47 },
+      { wall: "south", at: 113 },
+    ],
+    door: { half: 12, height: 38 },
+    shelves: [
+      { wall: "north", at: 119, half: 8 },
+      { wall: "west", at: 112, half: 11 },
+    ],
+    rug: { x: 84, y: 86, halfX: 14, halfY: 16 },
+  },
 };
 
 /**
  * The west cottage — the sister's, and she has gone to the grove. Same room,
- * no fire in it. Nothing here is lit, so the walls carry the whole picture in
- * line-work, and the difference between this and next door is the point: one
+ * no fire in it. Nothing here is lit but by the windows and the open door, so
+ * the room takes the hour's own colour, and the difference between this and next door is the point: one
  * of them has someone in it.
  */
 export const WEST_COTTAGE_INTERIOR: Interior = {
@@ -422,12 +458,12 @@ export const WEST_COTTAGE_INTERIOR: Interior = {
   ],
   props: [
     at(2, 3.2, HEARTH, 12, { solid: 8 }),
-    at(1.25, 1.6, BED, 9, { solid: 9 }),
+    at(1.25, 1.6, BED, 15, { solid: 9 }),
     at(3.05, 2.6, WOODPILE, 13, { solid: 7 }),
   ],
   actors: [
     {
-      ...at(2, 0.25, EXIT_ARCH, 38),
+      ...at(2, 0.55, EXIT_ARCH, 38, { gate: "timber" }),
       id: "west-cottage-exit",
       reach: 44,
       label: "GO BACK OUTSIDE",
@@ -436,6 +472,16 @@ export const WEST_COTTAGE_INTERIOR: Interior = {
   ],
   wallHeight: 44,
   material: "timber",
+  fittings: {
+    hearthX: 80,
+    windows: [
+      { wall: "east", at: 64 },
+      { wall: "west", at: 80 },
+      { wall: "south", at: 47 },
+      { wall: "south", at: 113 },
+    ],
+    door: { half: 12, height: 38 },
+  },
 };
 
 /**
@@ -505,7 +551,10 @@ export function entryOf(interior: Interior): CameraState {
   // Face up the plan — north, the bearing she was already travelling on when
   // she crossed the threshold — and stand far enough in that the eye, which
   // trails CAM_BACK behind, is already inside the doorway.
-  return { x, y: y + Math.min(CAM_BACK * 0.75, CELL * 0.75), yaw: 0 };
+  // A house is one small room, and from inside its doorway the jambs hide most
+  // of it: there she starts a pace further on, with the eye over the threshold.
+  const step = interior.material === "timber" ? CAM_BACK * 1.55 : CAM_BACK * 0.75;
+  return { x, y: y + step, yaw: 0 };
 }
 
 /** True when the player has stepped back onto the exit cell. */
@@ -523,6 +572,9 @@ export function resolveInteriorMove(
 ): { x: number; y: number } {
   const R = 8;
   const blocked = (x: number, y: number) => {
+    // The way out stands on the threshold of row 0 and is opened, not walked
+    // through: past it there is only the back of a picture.
+    if (y < CELL + 6) return true;
     for (const [ox, oy] of [
       [-R, -R],
       [R, -R],
@@ -1184,6 +1236,13 @@ function drawSanctumBeam(
       if (px < 0 || px >= SCREEN_W) continue;
       if (depth[px] < z - 4) continue;
       const core = Math.abs(ox) <= Math.max(0, Math.round(halfW * 0.34));
+      if (sixteenBit()) {
+        // A shaft of light you can see the wall through.
+        const at = y * SCREEN_W + px;
+        const lit = Math.abs(ox) / (halfW + 1) + p * 0.8;
+        if (lit < 0.95) s.fb[at] = lit < 0.35 ? BC : lit < 0.6 || s.fb[at] > 63 ? C : mixInk(C, s.fb[at]);
+        continue;
+      }
       const density = (core ? 940 : 420) * (1 - p * 0.6);
       if (hash(px * 5 + flick, y * 3) < density) {
         s.fb[y * SCREEN_W + px] = core ? (p < 0.4 ? BW : BC) : C;
@@ -1268,6 +1327,12 @@ function drawKeepStairs(
   // A red carpet runs up the middle of the flight to the font — the dais is
   // the keep's throne, and the carpet is what says so from the doorway.
   const carpetHalf = 13;
+  // Stone and cloth in their own tones where there are tones to be had.
+  const tones = sixteenBit();
+  const TREAD = tones ? RAMP_K0 + 3 : K;
+  const RISER = tones ? RAMP_K0 + 1 : K;
+  const NOSE = tones ? RAMP_K0 + 5 : W;
+  const RUNNER = tones ? mixInk(R, K) : R;
   for (let i = 0; i < count; i++) {
     const p = i / count;
     const q = (i + 1) / count;
@@ -1288,7 +1353,7 @@ function drawKeepStairs(
       projectPoint(cam, centreX - halfWidth, backY, high),
     ];
     if (tread.some((c) => c === null)) continue;
-    fillQuad(s, depth, tread as ProjectedPoint[], K);
+    fillQuad(s, depth, tread as ProjectedPoint[], TREAD);
     const carpetTread = [
       projectPoint(cam, centreX - carpetHalf, treadY, low),
       projectPoint(cam, centreX + carpetHalf, treadY, low),
@@ -1302,7 +1367,7 @@ function drawKeepStairs(
       drawDepthLine(s, depth, carpetTread[1], carpetTread[2], BY);
     }
     if (riser.every((c) => c !== null)) {
-      fillQuad(s, depth, riser as ProjectedPoint[], K);
+      fillQuad(s, depth, riser as ProjectedPoint[], RISER);
       const carpetRiser = [
         projectPoint(cam, centreX - carpetHalf, backY, low),
         projectPoint(cam, centreX + carpetHalf, backY, low),
@@ -1310,14 +1375,14 @@ function drawKeepStairs(
         projectPoint(cam, centreX - carpetHalf, backY, high),
       ];
       if (carpetRiser.every((c) => c !== null)) {
-        fillQuad(s, depth, carpetRiser as ProjectedPoint[], R);
+        fillQuad(s, depth, carpetRiser as ProjectedPoint[], RUNNER);
       }
-      drawDepthLine(s, depth, riser[3], riser[2], i % 2 === 0 ? BW : W);
+      drawDepthLine(s, depth, riser[3], riser[2], tones ? NOSE : i % 2 === 0 ? BW : W);
     }
     // Nosing, and the stringers running up the flanks of the flight.
-    drawDepthLine(s, depth, tread[0], tread[1], W);
-    drawDepthLine(s, depth, tread[0], tread[3], W);
-    drawDepthLine(s, depth, tread[1], tread[2], W);
+    drawDepthLine(s, depth, tread[0], tread[1], NOSE);
+    drawDepthLine(s, depth, tread[0], tread[3], NOSE);
+    drawDepthLine(s, depth, tread[1], tread[2], NOSE);
   }
 }
 
@@ -1354,6 +1419,22 @@ function fillQuad(
   }
 }
 
+const isBanner = (spr: Sprite) => spr === BANNER || spr === BANNER_RED;
+
+/** A banner as part of the wall it is nearest, not a picture before it. */
+function hung(p: Billboard): Hanging {
+  const north = p.x > 2 * CELL && p.x < 7 * CELL;
+  const west = p.x < 4 * CELL;
+  return {
+    wall: north ? "north" : west ? "west" : "east",
+    plane: north ? 6 * CELL : west ? CELL : 8 * CELL,
+    at: north ? p.x + (west ? -3 : 3) : p.y,
+    foot: p.elevate ?? 0,
+    height: p.height,
+    red: p.sprite === BANNER_RED,
+  };
+}
+
 // ------------------------------------------------------------------- frame
 
 export function renderInterior(
@@ -1366,6 +1447,42 @@ export function renderInterior(
 ): void {
   s.clear();
   const fires = firesOf(interior);
+  if (lowSun() && interior.material === "timber") {
+    const depth = drawParlour(
+      s,
+      interior,
+      cam,
+      castColumns(interior, cam),
+      fires,
+      (x, y) => !solid(interior, Math.floor(x / CELL), Math.floor(y / CELL)),
+      interior.wallHeight ?? WALL_H,
+      t,
+    );
+    // The first law holds in here too: two colours to a strip.
+    s.attributePass(0, HUD_TOP);
+    // The street door is part of the wall it is in, not a thing before it.
+    const standing = visibleActors.filter((a) => a.gate !== "timber");
+    drawBillboards(s, cam, [...interior.props, ...standing, ...entities], t, depth);
+    return;
+  }
+  if (sixteenBit()) {
+    const depth = drawHall(
+      s,
+      interior,
+      cam,
+      castColumns(interior, cam),
+      fires,
+      interior.props.filter((p) => isBanner(p.sprite)).map(hung),
+      (x, y) => !solid(interior, Math.floor(x / CELL), Math.floor(y / CELL)),
+      interior.wallHeight ?? WALL_H,
+      t,
+    );
+    drawKeepStairs(s, interior, cam, depth);
+    drawSanctumBeam(s, interior, cam, depth, t);
+    const props = interior.props.filter((p) => !isBanner(p.sprite));
+    drawBillboards(s, cam, [...props, ...visibleActors, ...entities], t, depth);
+    return;
+  }
   drawCeiling(s, interior, cam);
   // A few motes of dust hanging in the dark under the vault.
   for (let y = 4; y < HORIZON - 6; y += 5) {

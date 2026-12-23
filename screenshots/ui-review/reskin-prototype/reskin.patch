@@ -1,0 +1,295 @@
+diff -ru /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/projection.ts x2/lib/rpg/projection.ts
+--- /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/projection.ts	2026-12-21 14:47:09
++++ x2/lib/rpg/projection.ts	2026-12-21 14:51:45
+@@ -2,8 +2,9 @@
+ // that is what makes gliding through the keep gate feel continuous rather
+ // than like two different games stitched together.
+ 
++import { SK, skinArt } from "@/lib/rpg/skin";
+ import { LOOK } from "@/lib/rpg/look";
+-import { sceneryMap } from "@/lib/rpg/scenery";
++import { inLeaf, sceneryMap } from "@/lib/rpg/scenery";
+ import { BC, BG, BR, BW, BY, C, K } from "@/lib/rpg/palette";
+ import {
+   HORIZON,
+@@ -271,7 +272,9 @@
+     // perspective the black-paper rule allows — light taken away, never pale
+     // haze laid on, which on unlit glass would bring the far field forward.
+     const band = it.z > 1500 ? 3 : it.z > 900 ? 2 : it.z > 420 ? 1 : 0;
+-    const inks = it.scenery && !it.landmark ? sceneryMap(it.sprite, it.z) : null;
++    const land = it.scenery || it.landmark;
++    const inks = SK ? (it.landmark && !it.scenery ? SK.mark : land ? SK.scenery(it.z, inLeaf(it.sprite)) : null) : it.scenery && !it.landmark ? sceneryMap(it.sprite, it.z) : null;
++    const art = SK && land && !(it.landmark && !it.scenery) ? skinArt(it.sprite) : it.sprite;
+     const dither = it.landmark || inks
+       ? 0
+       : LOOK.shades
+@@ -317,7 +320,7 @@
+           drawHalo(s, it.sprite, it.screenX, footY, w, it.h, depth, it.z);
+         }
+         s.blitScaled(
+-          it.sprite,
++          art,
+           it.screenX,
+           footY,
+           w,
+diff -ru /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/regions.ts x2/lib/rpg/regions.ts
+--- /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/regions.ts	2026-12-21 14:15:09
++++ x2/lib/rpg/regions.ts	2026-12-21 14:50:56
+@@ -10,6 +10,7 @@
+ // world.ts imports colour indices from palette.ts, so the region mapping cannot
+ // live in either of them without a cycle.
+ 
++import { SK } from "@/lib/rpg/skin";
+ import { LOOK } from "@/lib/rpg/look";
+ import {
+   applyKey,
+@@ -79,18 +80,18 @@
+   // The key swaps ground- and sky-row values inside the base tables, so it
+   // has to land before any of them is read or blended from.
+   applyKey(LOOK.key === "off" ? "off" : LOOK.key === "day" ? "day" : "night");
+-  let out: PaletteTable = ULA_STANDARD;
++  let out: PaletteTable = (SK?.moor ?? ULA_STANDARD);
+   if (x < DEAD_WOOD_X + BAND_FADE) {
+     out = mix(
+-      EMBER_DUSK,
+-      ULA_STANDARD,
++      (SK?.west ?? EMBER_DUSK),
++      (SK?.moor ?? ULA_STANDARD),
+       ramp(x, DEAD_WOOD_X - BAND_FADE, DEAD_WOOD_X + BAND_FADE),
+       banded,
+     );
+   } else if (x > GREENWOOD_EDGE_X - BAND_FADE) {
+     out = mix(
+-      ULA_STANDARD,
+-      PAL_TELEVISION,
++      (SK?.moor ?? ULA_STANDARD),
++      (SK?.east ?? PAL_TELEVISION),
+       ramp(x, GREENWOOD_EDGE_X - BAND_FADE, GREENWOOD_EDGE_X + BAND_FADE),
+       banded,
+     );
+@@ -98,7 +99,7 @@
+   const grove = Math.hypot(x - GROVE_POS.x, y - GROVE_POS.y);
+   if (grove < GROVE_R + GROVE_FADE) {
+     out = mix(
+-      MOONLIT,
++      (SK?.grove ?? MOONLIT),
+       out,
+       ramp(grove, GROVE_R - GROVE_FADE, GROVE_R + GROVE_FADE),
+       blended,
+diff -ru /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/render.ts x2/lib/rpg/render.ts
+--- /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/render.ts	2026-12-21 14:47:09
++++ x2/lib/rpg/render.ts	2026-12-21 14:51:45
+@@ -1,6 +1,7 @@
+ // The Leyline renderer: azimuth-anchored sky, Mode-7 rotating ground plane,
+ // painter-sorted billboards, the hovering hero, and the windowed HUD.
+ 
++import { SK } from "@/lib/rpg/skin";
+ import {
+   MOON,
+   RUNE_GATE,
+@@ -199,7 +200,7 @@
+     if (yy < 2) continue;
+     if (hash(x, yy * 3 + 41) >= fade * 1024) continue;
+     let ink: number;
+-    if (day) ink = RAMP_G0;
++    if (SK) ink = SK.crest ?? SK.mass; else if (day) ink = RAMP_G0;
+     else if (yy === foot - top) ink = hash(x, 883) < 680 ? crest : dark ? K : W;
+     else if (dark) ink = K;
+     else ink = hash(x, yy * 7 + 3) < 540 ? W : K;
+@@ -410,9 +411,9 @@
+ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
+   const yaw = cam.yaw;
+   const deep = dead > 0.5;
+-  const day = daylight();
++  const day = SK?.night ? false : daylight();
+   const scroll = Math.round(yaw * SKY_PX_PER_RAD);
+-  const skyline = deep && !day ? W : G;
++  const skyline = SK ? SK.scrub : deep && !day ? W : G;
+   // The sky's ground tone goes down first, so the stars, the ranges and the
+   // copse all stand in front of it. Under the ULAplus ramps it is a true
+   // zenith-to-horizon gradient through the palette's sky rows; otherwise a
+@@ -426,10 +427,11 @@
+     // spends the same rungs far more evenly: the pale band above the horizon
+     // is a third of the sky, not a fringe, and it is most of what makes the
+     // picture read as light.
+-    const curve = day ? 0.85 : 1.7;
++    const curve = SK ? SK.curve : day ? 0.85 : 1.7;
+     for (let y = 0; y < HORIZON; y++) {
+       const level = Math.pow(y / (HORIZON - 1), curve);
+       for (let x = 0; x < SCREEN_W; x++) {
++        if (SK?.bands) { const l = level * (ramp.length - 1), i = Math.floor(l); s.px(x, y, ramp[Math.min(ramp.length - 1, l - i > 0.82 && ((x + y) & 1) ? i + 1 : i)]); continue; }
+         s.px(x, y, rampColour(ramp, level, x, y));
+       }
+     }
+@@ -529,7 +531,8 @@
+       // A burnt-out disc and the glare around it, thinning to nothing. Drawn
+       // in bright white on a sky that is already pale: the sun reads by
+       // being the one thing up there with no dither in it at all.
+-      for (let hy = -11; hy <= 11; hy++) {
++      if (SK) { const u = SK.sun; if (u) for (let hy = -u.r*2; hy <= u.r*2; hy++) for (let hx = -u.r*2; hx <= u.r*2; hx++) { const r = Math.hypot(hx, hy); if (r <= u.r) s.px(mx + 11 + hx, u.row + hy, r < u.r * 0.72 ? u.core : u.ink); else if (u.glare && hash(mx + hx, hy*5+3) < 500*(1-(r-u.r)/u.r)) s.px(mx+11+hx, u.row+hy, u.ink); } }
++      else for (let hy = -11; hy <= 11; hy++) {
+         for (let hx = -11; hx <= 11; hx++) {
+           const r = Math.sqrt(hx * hx + hy * hy);
+           if (r > 11) continue;
+@@ -565,7 +568,7 @@
+   // Pale haze over the same rows does the opposite — on black paper, adding
+   // light to the far field makes it the brightest thing on screen and drags it
+   // forward, which is how the moor's earlier attempt at horizon mist failed.
+-  if (dead > 0.02) {
++  if (dead > 0.02 && !SK) {
+     const centre = 128 + wrapAngle(EMBER_AZIMUTH - yaw) * SKY_PX_PER_RAD;
+     for (let x = 0; x < SCREEN_W; x++) {
+       // Wide and low. Narrower than this it reads as a second moon; and with
+@@ -604,7 +607,8 @@
+     const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
+     const crest = HORIZON - 1 - Math.round(far[x]);
+     if (day) {
+-      for (let y = crest; y < HORIZON; y++) s.px(x, y, RAMP_S0);
++      for (let y = crest; y < HORIZON; y++) s.px(x, y, SK ? SK.far : RAMP_S0);
++      if (SK) { if (SK.snow !== null) s.px(x, crest, SK.snow); continue; }
+       if (hash(wx, 91) < 560) {
+         s.px(x, crest, W);
+         if (hash(wx, 137) < 420) s.px(x, crest + 1, W);
+@@ -626,12 +630,13 @@
+   // takes the bottom of the ground ladder instead: the same shadowed earth
+   // the near moor's hollows are made of, which reads as a wooded ridge under
+   // the sun rather than as a hole cut in the sky.
+-  const mass = day ? RAMP_G0 : K;
++  const mass = SK ? SK.mass : day ? RAMP_G0 : K;
+   for (let x = 0; x < SCREEN_W; x++) {
+     const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
+     const crest = HORIZON - 1 - Math.round(near[x]);
+     for (let y = crest; y < HORIZON; y++) s.px(x, y, mass);
+-    if (((wx >> 1) & 1) === 0 || hash(wx, 407) < 500) {
++    if (SK) { if (SK.crest !== null) s.px(x, crest, SK.crest); }
++    else if (((wx >> 1) & 1) === 0 || hash(wx, 407) < 500) {
+       s.px(x, crest, deep && !day ? W : BW);
+     }
+   }
+@@ -653,7 +658,7 @@
+     const th = 8 + (t % (deep ? 15 : 11));
+     // White deadwood against a black sky; by day the polarity flips and the
+     // same trees are dark shapes standing on a bright one.
+-    const ink = day ? mass : deep || t % 4 !== 0 ? W : G;
++    const ink = SK ? (SK.crest ?? mass) : day ? mass : deep || t % 4 !== 0 ? W : G;
+     // Stand them on the ridge the eye reads as the near skyline.
+     const foot =
+       HORIZON - 1 - Math.round(near[Math.max(0, Math.min(SCREEN_W - 1, tx))] ?? 0);
+@@ -865,6 +870,7 @@
+           if (cast && shadowReaches(z, sx, y) && shadowAt(swx, swy)) {
+             colour = inShadow(colour);
+           }
++          if (SK?.ground) colour = SK.ground(colour, swx, swy, z, sx, y, h + (prevH - h) * f);
+           s.fb[idx] = colour;
+           gz[idx] = z;
+         }
+@@ -1134,9 +1140,11 @@
+   overlay: OverlayState | undefined,
+ ): void {
+   drawHero(s, t);
++  s.map = SK?.hud ?? null;
+   if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
+   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
+   drawHud(s, hud);
++  s.map = null;
+ }
+ 
+ /**
+@@ -1263,11 +1271,13 @@
+   // Masonry and sprites are interleaved by depth, so a tree in front of the
+   // keep occludes it and one behind does not. Standing on the keep's own
+   // leads, its masonry is omitted — you cannot see a building from inside it.
++  const faceJobs = new Set<unknown>();
++  const F = (a: FaceDraw[]) => { for (const j of a) faceJobs.add(j); return a; };
+   const jobs = [
+-    ...leaves,
+-    ...(omit?.has("keep") || keepDistance > 800 ? [] : collectFaces(cam, KEEP_BOXES)),
+-    ...(villageDistance > 850 ? [] : collectFaces(cam, VILLAGE_BOXES)),
+-    ...(hermitageDistance > 700 ? [] : collectFaces(cam, HERMITAGE_BOXES)),
++    ...F(leaves),
++    ...(omit?.has("keep") || keepDistance > 800 ? [] : F(collectFaces(cam, KEEP_BOXES))),
++    ...(villageDistance > 850 ? [] : F(collectFaces(cam, VILLAGE_BOXES))),
++    ...(hermitageDistance > 700 ? [] : F(collectFaces(cam, HERMITAGE_BOXES))),
+     ...collectBillboards(
+       cam,
+       [...distantKeep, ...features, ...entities],
+@@ -1277,7 +1287,7 @@
+     ),
+   ];
+   jobs.sort((a, b) => b.z - a.z);
+-  for (const j of jobs) j.paint(s);
++  for (const j of jobs) { if (SK && faceJobs.has(j)) s.map = SK.face(j.z); j.paint(s); s.map = null; }
+   if (lightning && t < lightning.until) drawLightning(s, cam, t, lightning);
+   drawOverlay(s, hud, t, overlay);
+ }
+diff -ru /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/scenery.ts x2/lib/rpg/scenery.ts
+--- /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/scenery.ts	2026-12-21 14:47:48
++++ x2/lib/rpg/scenery.ts	2026-12-21 14:50:56
+@@ -109,7 +109,7 @@
+ const leafCache = new WeakMap<Sprite, boolean>();
+ 
+ /** In leaf, as opposed to bone with a little lichen on it. */
+-function inLeaf(spr: Sprite): boolean {
++export function inLeaf(spr: Sprite): boolean {
+   const hit = leafCache.get(spr);
+   if (hit !== undefined) return hit;
+   let green = 0;
+diff -ru /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/screen.ts x2/lib/rpg/screen.ts
+--- /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/screen.ts	2026-12-21 14:47:09
++++ x2/lib/rpg/screen.ts	2026-12-21 14:50:56
+@@ -166,6 +166,7 @@
+    * changing it repaints everything already drawn and nothing has to be redrawn.
+    */
+   palette: PaletteTable = PALETTE_RGB;
++  map: Uint8Array | null = null;
+   /**
+    * Topmost ground row per column — where land meets sky. The flat renderer
+    * leaves it at HORIZON (clear() resets it); the relief march records each
+@@ -201,7 +202,7 @@
+ 
+   px(x: number, y: number, colour: number): void {
+     if (x >= 0 && x < SCREEN_W && y >= 0 && y < SCREEN_H) {
+-      this.fb[y * SCREEN_W + x] = colour;
++      this.fb[y * SCREEN_W + x] = this.map ? this.map[colour] : colour;
+     }
+   }
+ 
+@@ -211,7 +212,7 @@
+     const x1 = Math.min(SCREEN_W, (x + w) | 0);
+     const y1 = Math.min(SCREEN_H, (y + h) | 0);
+     for (let yy = y0; yy < y1; yy++) {
+-      this.fb.fill(colour, yy * SCREEN_W + x0, yy * SCREEN_W + x1);
++      this.fb.fill(this.map ? this.map[colour] : colour, yy * SCREEN_W + x0, yy * SCREEN_W + x1);
+     }
+   }
+ 
+Only in x2/lib/rpg: skin.ts
+diff -ru /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/structures.ts x2/lib/rpg/structures.ts
+--- /Users/adrianosullivan/projects/spectrum/.claude/worktrees/spectrum-rpg-ui-review-4c3e15/lib/rpg/structures.ts	2026-12-21 14:15:10
++++ x2/lib/rpg/structures.ts	2026-12-21 14:50:56
+@@ -10,6 +10,7 @@
+ // what sells it: circle the keep and its walls change brightness because
+ // their orientation to the light is a property of the world, not of you.
+ 
++import { SK } from "@/lib/rpg/skin";
+ import { rampColour, type Ramp } from "@/lib/rpg/dither";
+ import { LOOK, daylight } from "@/lib/rpg/look";
+ import { BC, BW, BY, K, RAMP_K0, W } from "@/lib/rpg/palette";
+@@ -199,12 +200,15 @@
+     const xb = Math.min(SCREEN_W - 1, Math.floor(hi));
+     for (let x = xa; x <= xb; x++) {
+       const edge = x === xa || x === xb || y === y0 || y === y1;
+-      if (LOOK.shades) {
++      if (SK?.poly) {
++        const c = SK.poly(edge, level, x, y);
++        s.fb[y * SCREEN_W + x] = s.map ? s.map[c] : c;
++      } else if (LOOK.shades) {
+         // The rim is two rungs above the face rather than always bright
+         // white: on a lit wall that is still very nearly BW, but on a wall
+         // turned away it stops drawing a wireframe around a dark shape.
+         const at = edge ? Math.min(1, level + 0.29) : level;
+-        s.fb[y * SCREEN_W + x] = rampColour(ramp, at, x, y);
++        const c = rampColour(ramp, at, x, y); s.fb[y * SCREEN_W + x] = s.map ? s.map[c] : c;
+       } else if (edge) {
+         s.fb[y * SCREEN_W + x] = BW;
+       } else if (BAYER[(y & 3) * 4 + (x & 3)] < level * 16) {

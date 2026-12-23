@@ -1,0 +1,109 @@
+diff -ru lib/rpg/lowsun.ts /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/lowsun.ts
+--- lib/rpg/lowsun.ts	2026-12-21 17:54:47
++++ /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/lowsun.ts	2026-12-21 17:54:47
+@@ -77,7 +77,7 @@
+       const right = open(x + 1, y);
+       const sunward = side === "left" ? left : right;
+       const lit = (sunward || open(x, y - 1)) && !(left && right);
+-      data[at] = lit ? BY : K;
++      data[at] = lit ? W : K;
+     }
+   }
+   const out: Sprite = { ...spr, data };
+@@ -93,10 +93,10 @@
+  * trees close into a strip of brown noise that hides whatever walks in front.
+  */
+ const SCENERY_BANDS: ReadonlyArray<{ beyond: number; map: Uint8Array }> = [
+-  { beyond: 700, map: inkMap({ [BY]: RAMP_G0 + 1, [K]: RAMP_G0 + 1 }) },
+-  { beyond: 430, map: inkMap({ [BY]: RAMP_G0 + 2, [K]: RAMP_G0 }) },
+-  { beyond: 320, map: inkMap({ [BY]: RAMP_G0 + 3, [K]: RAMP_G0 }) },
+-  { beyond: 250, map: inkMap({ [BY]: RAMP_G0 + 4, [K]: RAMP_G0 }) },
++  { beyond: 700, map: inkMap({ [W]: RAMP_G0 + 1, [K]: RAMP_G0 + 1 }) },
++  { beyond: 430, map: inkMap({ [W]: RAMP_G0 + 2, [K]: RAMP_G0 }) },
++  { beyond: 320, map: inkMap({ [W]: RAMP_G0 + 3, [K]: RAMP_G0 }) },
++  { beyond: 250, map: inkMap({ [W]: RAMP_G0 + 4, [K]: RAMP_G0 }) },
+ ];
+ 
+ export function silhouetteMap(z: number): Uint8Array | null {
+diff -ru lib/rpg/palette.ts /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/palette.ts
+--- lib/rpg/palette.ts	2026-12-21 17:52:57
++++ /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/palette.ts	2026-12-21 17:54:47
+@@ -258,29 +258,29 @@
+ // under both is a dark plum rather than nothing.
+ 
+ const LOW_SUN_INKS = [
+-  "140a18", "40307c", "c83428", "b03880", "5c7c34", "28a8b0", "f09a30", "d8b8a4",
+-  "1c0f1c", "6c58d0", "ff5c38", "ff68a8", "b0d050", "78f4f0", "ffd460", "fff4e0",
++  "080914", "283a80", "b83040", "9840a0", "2e7460", "2898b4", "d8a850", "a4b0cc",
++  "0e1020", "5070d8", "f05848", "e070d0", "68c8a0", "70f0ff", "ffd880", "eef4ff",
+ ];
+-const LOW_SUN_STONE = ["1c0f1c", "482430", "b86844", "ffd890"];
++const LOW_SUN_STONE = ["10121f", "222a44", "5c6a94", "c0d0f0"];
+ 
+ const lowSunTable = (...weather: string[]) =>
+   table(...LOW_SUN_INKS, ...weather, ...LOW_SUN_STONE);
+ 
+ /** The moor: orange turf going to rust, under purple and red. */
+ export const LOW_SUN_MOOR = lowSunTable(
+-  "1e101e", "44202c", "7c3a2c", "c4682c", "241444", "742458", "d44c34", "ffc458",
++  "10121f", "1c2136", "2c3550", "46547a", "070818", "10143a", "2a2458", "6c3c5c",
+ );
+ /** The dead wood, where the sun is going down: the reddest air there is. */
+ export const LOW_SUN_WEST = lowSunTable(
+-  "1c0c18", "4c1c22", "8c3420", "d86820", "2c1040", "8c2048", "e84c28", "ffc850",
++  "14101c", "241c30", "3a2c46", "5a4868", "0a0818", "1a1238", "3c2050", "8c3c4c",
+ );
+ /** The greenwood: olive ground, and the colour cooling out of the sky. */
+ export const LOW_SUN_EAST = lowSunTable(
+-  "161420", "30282c", "5c4830", "a0783c", "20183c", "602c5c", "c05440", "fcc068",
++  "0d141c", "182630", "263c46", "3c5a60", "060a16", "0e1834", "20284e", "503c5c",
+ );
+ /** The grove, in its own dusk already: slate turf under a violet sky. */
+ export const LOW_SUN_GROVE = lowSunTable(
+-  "141a28", "24343c", "3c5450", "80946c", "1c1c44", "503468", "a8586c", "f8c088",
++  "0c161e", "142a34", "20444c", "38686c", "060c18", "0c1c36", "1c3052", "3c4868",
+ );
+ 
+ // --------------------------------------------------------------------- keys
+diff -ru lib/rpg/panel.ts /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/panel.ts
+--- lib/rpg/panel.ts	2026-12-21 17:53:31
++++ /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/panel.ts	2026-12-21 17:54:47
+@@ -26,7 +26,7 @@
+  */
+ export function chrome(): { line: number; edge: number; lit: number } {
+   return lowSun()
+-    ? { line: R, edge: Y, lit: BY }
++    ? { line: B, edge: C, lit: BC }
+     : { line: B, edge: C, lit: BC };
+ }
+ 
+diff -ru lib/rpg/render.ts /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/render.ts
+--- lib/rpg/render.ts	2026-12-21 17:53:31
++++ /private/tmp/claude-501/s/880727895188/scratchpad/t_n/lib/rpg/render.ts	2026-12-21 17:54:47
+@@ -495,7 +495,7 @@
+     );
+   }
+   // No stars at noon: on pale air the faintest magnitude is a dark blue speck.
+-  for (let y = 2; !day && y < HORIZON - 3; y += rich ? 2 : 3) {
++  for (let y = 2; y < HORIZON - 3; y += rich ? 2 : 3) {
+     for (let x = 0; x < SCREEN_W; x += stepX) {
+       const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
+       const h = hash(wx - (wx % stepX), y);
+@@ -542,7 +542,7 @@
+   const d = wrapAngle(MOON_AZIMUTH - yaw);
+   if (Math.abs(d) < 1.1) {
+     const mx = Math.round(128 + d * SKY_PX_PER_RAD) - 10;
+-    if (low) {
++    if (false) {
+       // Large, flat and down among the hills. No glare: the sky around it is
+       // already the colour of the glare, and the ranges drawn over its lower
+       // half are what say how low it is.
+@@ -553,7 +553,7 @@
+           s.px(mx + 11 + hx, SUN.row + hy, r < SUN.r * SUN.core ? BW : BY);
+         }
+       }
+-    } else if (day) {
++    } else if (!low && day) {
+       // A burnt-out disc and the glare around it, thinning to nothing. Drawn
+       // in bright white on a sky that is already pale: the sun reads by
+       // being the one thing up there with no dither in it at all.

@@ -1,22 +1,17 @@
-// Who is out on the moor. Everything here roams a fixed orbit around its
-// home ground - deterministic, so the world is the same every session - and
-// the friendly ones carry something to say.
+// The peaceful half of who is out on the moor; the other half is in combat.ts.
+// Everything here roams a fixed orbit around its home ground - deterministic,
+// so the world is the same every session - and carries something to say.
 
 import {
   ELF_ARCHER,
-  GHOUL,
   NPC_HERMIT,
-  SPIDER,
   WATER_SPIRIT,
   WATER_SPIRIT_FRAMES,
 } from "@/lib/rpg/bestiary";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import type { Actor } from "@/lib/rpg/interact";
 import {
-  REFERENCE_BRUTE,
   REFERENCE_DRAGON,
-  REFERENCE_GOBLIN,
-  REFERENCE_SKELETON,
 } from "@/lib/rpg/reference-art.generated";
 import { GROVE_POS, HENGE_POS, HERMITAGE_POS } from "@/lib/rpg/world";
 import {
@@ -29,13 +24,14 @@ export interface Denizen extends Actor {
   /** Home ground; the creature orbits this point. */
   originX: number;
   originY: number;
+  /** Standing where it is, with something better to do; and how long it has. */
+  held?: boolean;
+  late?: number;
   /** Orbit radii and rate - two axes so the path is an ellipse, not a circle. */
   roamX: number;
   roamY: number;
   rate: number;
   phase: number;
-  /** Hostiles have no interaction and will one day fight back. */
-  hostile: boolean;
 }
 
 function denizen(d: Omit<Denizen, "x" | "y">): Denizen {
@@ -59,9 +55,8 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 90,
     rate: 0.11,
     phase: 0,
-    hostile: false,
     sprite: REFERENCE_DRAGON,
-    height: 118,
+    height: 72,
     reach: 96,
     label: "GREET THE WYRM",
     interaction: {
@@ -84,7 +79,6 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 18,
     rate: 0.22,
     phase: 0.6,
-    hostile: false,
     sprite: ELF_ARCHER,
     height: 24,
     reach: 40,
@@ -107,7 +101,6 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 22,
     rate: 0.19,
     phase: 2.1,
-    hostile: false,
     sprite: ELF_ARCHER,
     height: 23,
     reach: 38,
@@ -132,7 +125,6 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 14,
     rate: 0.15,
     phase: 1.4,
-    hostile: false,
     sprite: NPC_HERMIT,
     height: 27,
     reach: 42,
@@ -156,7 +148,6 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 13,
     rate: 0.17,
     phase: 0.4,
-    hostile: false,
     sprite: VILLAGE_INNKEEPER,
     height: 25,
     reach: 42,
@@ -178,7 +169,6 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 24,
     rate: 0.14,
     phase: 2.2,
-    hostile: false,
     sprite: VILLAGE_WANDERER,
     height: 24,
     reach: 40,
@@ -204,7 +194,6 @@ const DENIZENS: readonly Denizen[] = [
     roamY: 4,
     rate: 0.5,
     phase: 0,
-    hostile: false,
     sprite: WATER_SPIRIT,
     frames: WATER_SPIRIT_FRAMES,
     fps: 4,
@@ -243,7 +232,6 @@ const DENIZENS: readonly Denizen[] = [
       roamY: 40,
       rate: 0.24,
       phase: w.p,
-      hostile: false,
       sprite: SPIRIT_WISP,
       height: 20,
       elevate: 16,
@@ -263,50 +251,10 @@ const DENIZENS: readonly Denizen[] = [
       roamY: w.ry,
       rate: w.rate,
       phase: w.p,
-      hostile: false,
       sprite: SPIRIT_WISP,
       mirror: true,
       height: 13,
       elevate: w.e,
-      reach: 0,
-      label: "",
-    }),
-  ),
-
-  // And the things that crawl.
-  //
-  // The reference art is drawn several times the size these things are ever
-  // shown at, and the skeleton is the one that cannot survive the trip down:
-  // it is bone-wide white line over black, so shrinking it to twenty pixels
-  // leaves a handful of loose dots where a creature should be. Below that it
-  // hands over to the bestiary's own small skeleton, which was drawn at the
-  // size it is displayed. The other two are solid enough to shrink.
-  ...([
-    { id: "gob-1", x: 210, y: 620, s: REFERENCE_GOBLIN, h: 19, p: 0.0 },
-    { id: "gob-2", x: 262, y: 668, s: REFERENCE_GOBLIN, h: 18, p: 1.3 },
-    { id: "gob-3", x: -180, y: 830, s: REFERENCE_GOBLIN, h: 19, p: 2.6 },
-    { id: "orc-1", x: -110, y: 1030, s: REFERENCE_BRUTE, h: 26, p: 0.4 },
-    { id: "orc-2", x: 120, y: 1120, s: REFERENCE_BRUTE, h: 27, p: 3.1 },
-    { id: "ghoul-1", x: 40, y: 760, s: GHOUL, h: 23, p: 1.9, near: REFERENCE_SKELETON },
-    { id: "ghoul-2", x: -240, y: 1180, s: GHOUL, h: 22, p: 0.8, near: REFERENCE_SKELETON },
-    // Spiders hunt the dead wood between the stones and the hermitage —
-    // clear of both clearings, so neither place is walked into fighting.
-    { id: "spider-1", x: -590, y: 620, s: SPIDER, h: 14, p: 2.2 },
-    { id: "spider-2", x: -330, y: 760, s: SPIDER, h: 15, p: 0.3 },
-    { id: "spider-3", x: 300, y: 940, s: SPIDER, h: 14, p: 1.1 },
-  ] as const).map((m) =>
-    denizen({
-      id: m.id,
-      originX: m.x,
-      originY: m.y,
-      roamX: 40,
-      roamY: 30,
-      rate: 0.3,
-      phase: m.p,
-      hostile: true,
-      sprite: m.s,
-      lod: "near" in m ? [{ minH: 34, sprite: m.near }] : undefined,
-      height: m.h,
       reach: 0,
       label: "",
     }),
@@ -325,10 +273,15 @@ export function makeDenizens(): Denizen[] {
   return DENIZENS.map((d) => ({ ...d }));
 }
 
-/** Walk every denizen along its orbit. Pure function of time. */
-export function roam(denizens: readonly Denizen[], t: number): void {
+/** Walk every denizen along its orbit, by the clock, less any time it was held. */
+export function roam(denizens: readonly Denizen[], t: number, dt: number): void {
   for (const d of denizens) {
-    d.x = d.originX + Math.sin(t * d.rate + d.phase) * d.roamX;
-    d.y = d.originY + Math.cos(t * d.rate * 0.8 + d.phase) * d.roamY;
+    if (d.held) {
+      d.late = (d.late ?? 0) + dt;
+      continue;
+    }
+    const own = (t - (d.late ?? 0)) * d.rate;
+    d.x = d.originX + Math.sin(own + d.phase) * d.roamX;
+    d.y = d.originY + Math.cos(own * 0.8 + d.phase) * d.roamY;
   }
 }

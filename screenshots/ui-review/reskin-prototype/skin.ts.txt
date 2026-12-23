@@ -1,0 +1,180 @@
+import { bayer } from "@/lib/rpg/dither";
+import type { Sprite } from "@/lib/rpg/screen";
+import { hash } from "@/lib/rpg/screen";
+type Rgb = [number, number, number];
+const env = (globalThis as any).process?.env ?? {};
+export const SKIN: string = env.SKIN ?? "";
+const N = 63, T = 255;
+const K=0,B=1,R=2,M=3,G=4,C=5,Y=6,W=7,BB=9,BR=10,BM=11,BG=12,BC=13,BY=14,BW=15;
+const G0=16,S0=27,K0=34,F0=41,L0=48,D0=55;
+const hx = (h: string): Rgb => [0,2,4].map((i) => parseInt(h.slice(i, i+2), 16)) as Rgb;
+const mx = (a: Rgb, b: Rgb, t: number): Rgb => a.map((v, i) => Math.round(v + (b[i]-v)*t)) as Rgb;
+const il = (a: Rgb[]) => { const o=[a[0]]; for (let i=1;i<a.length;i++) o.push(mx(a[i-1],a[i],.5),a[i]); return o; };
+const fam = (k: Rgb, m: Rgb, t: Rgb) => il([mx(k,m,.13), mx(k,m,.42), m, t]);
+function table(ula: string, soil: string, sky: string, stone?: string): Rgb[] {
+  const u = ula.split(" ").map(hx), s = soil.split(" ").map(hx), k = sky.split(" ").map(hx);
+  const o = [...u, ...il(s), mx(s[3],u[G],.28), mx(s[3],u[G],.6), u[G], u[BG], ...il(k),
+    ...(stone ? stone.split(" ").map(hx) : fam(u[K],u[W],u[BW])), ...fam(u[K],u[G],u[BG]), ...fam(u[K],u[C],u[BC]), ...u.slice(0,8).map((c)=>mx(u[K],c,.38))];
+  if (o.length !== N) throw new Error("n " + o.length); return o as Rgb[];
+}
+const im = (m: Record<number, number>) => { const t = new Uint8Array(N); for (let i=0;i<N;i++) t[i]=m[i]??i; return t; };
+/** lit / body / shade, ley kept */
+const tn = (lit: number, body: number, shade: number, keep: Record<number,number> = {}) => im({[BW]:lit,[W]:body,[Y]:body,[BG]:body,[BR]:body,[BM]:body,[BY]:body,[K]:shade,[B]:shade,[BB]:shade,[R]:shade,[M]:shade,[G]:shade,...keep});
+
+export interface Skin {
+  moor: Rgb[]; west: Rgb[]; east: Rgb[]; grove: Rgb[];
+  night?: boolean; curve: number; bands?: boolean;
+  far: number; snow: number | null; mass: number; crest: number | null; scrub: number;
+  sun: { ink: number; core: number; r: number; row: number; glare: boolean } | null;
+  ground?: (c: number, wx: number, wy: number, z: number, sx: number, sy: number, h: number) => number;
+  /** derived art: hollow = outline only, rim = black with one lit edge */
+  art?: "hollow" | "rim";
+  scenery: (z: number, leaf: boolean) => Uint8Array | null;
+  /** the far keep, which must always read (law two) */
+  mark: Uint8Array | null;
+  face: (z: number) => Uint8Array | null;
+  poly?: (edge: boolean, level: number, x: number, y: number) => number;
+  hud: Uint8Array | null; win?: Uint8Array | null;
+  leyRing?: number;
+}
+const by = (z: number, bands: [number, Uint8Array][], near: Uint8Array | null) => { for (const [d, m] of bands) if (z > d) return m; return near; };
+
+// ---------------------------------------------------------------- 1 black paper
+const inkU = "000000 1c2cd0 d82020 d020c8 00c040 00c8d0 d0c020 d0d0d0 000000 4060ff ff4030 ff50f0 30ff60 40ffff ffff40 ffffff";
+const ink: Skin = {
+  moor: table(inkU, "000000 06280f 0c5a20 18a040", "000000 000000 02040c 060c24"),
+  west: table(inkU, "000000 2c1604 6a3c0a c07818", "000000 000000 0a0304 220a08"),
+  east: table(inkU, "000000 06280f 0c5a20 18a040", "000000 000000 02040c 060c24"),
+  grove: table(inkU, "000000 04282c 0c5c60 20a8a0", "000000 000000 02080c 06202c"),
+  night: true, curve: 1.7, far: K, snow: null, mass: K, crest: K0+3, scrub: G, sun: null,
+  ground: (c, wx, wy, z, sx, sy, h) => {
+    // hill contours, and grass only where the mat would have been lit
+    const i = c - G0;
+    const f = z / 110;
+    const step = 7;
+    const q = (h + 200) / step; const d = Math.abs(q - Math.round(q)) * step;
+    const rung = z < 170 ? 6 : z < 420 ? 5 : z < 900 ? 4 : 3;
+    if (Math.abs(h) > 1.2 && d < Math.max(0.28, f * 0.16) && z < 1500) return G0 + rung;
+    if (i < 0 || i > 6) return c;
+    // tufts: short upright strokes on a world lattice
+    const ix = Math.floor(wx / 3), iy = Math.floor(wy / 9);
+    const t = hash(ix, iy);
+    const lush = i / 6;
+    if (z < 520 && t < 40 + lush * 210 && hash(sx, sy >> 1) < 620) return G0 + Math.max(2, rung - (t % 3));
+    return K;
+  },
+  art: "hollow",
+  scenery: (z, leaf) => leaf
+    ? by(z, [[420, im({ [BG]: F0+3, [G]: F0+2, [W]: K0+2, [BW]: K0+3 })], [240, im({ [BG]: G, [G]: F0+3 })]], null)
+    : by(z, [[560, tn(K0+1, K0, K)], [380, tn(K0+2, K0+1, K)], [240, im({ [BW]: K0+3, [W]: K0+3, [B]: K0+2 })]], null),
+  mark: im({ [BW]: BW, [W]: BW }),
+  face: (z) => z > 700 ? im({ [BW]: K0+3, [W]: K0+2 }) : null,
+  poly: (edge, level, x, y) => edge ? (level > 0.45 ? BW : level > 0 ? K0+3 : K0+2) : bayer(x, y) < level * 0.16 ? K0+2 : K,
+  hud: null,
+};
+
+// ------------------------------------------------------------------- 2 low sun
+const dskU = "140a18 40307c c83428 b03880 5c7c34 28a8b0 f09a30 d8b8a4 1c0f1c 6c58d0 ff5c38 ff68a8 b0d050 78f4f0 ffd460 fff4e0";
+const dskS = "1c0f1c 2c1722 482430 743c38 b86844 e89850 ffd890";
+const dusk: Skin = {
+  moor: table(dskU, "1e101e 44202c 7c3a2c c4682c", "241444 742458 d44c34 ffc458", dskS),
+  west: table(dskU, "1c0c18 4c1c22 8c3420 d86820", "2c1040 8c2048 e84c28 ffc850", dskS),
+  east: table(dskU, "161420 30282c 5c4830 a0783c", "20183c 602c5c c05440 fcc068", dskS),
+  grove: table(dskU, "141a28 24343c 3c5450 80946c", "1c1c44 503468 a8586c f8c088", dskS),
+  curve: 1.05, bands: true, far: S0+2, snow: null, mass: G0, crest: null, scrub: G0,
+  sun: { ink: BY, core: BW, r: 13, row: 40, glare: false },
+  ground: (c, wx, wy, z, sx, sy) => {
+    // the last light rakes the crests; everything else sinks
+    const i = c - G0; if (i < 0 || i > 6) return c;
+    return z > 1000 ? G0 + Math.max(1, i - 1) : c;
+  },
+  art: "rim",
+  scenery: (z, leaf) => by(z, [
+    [700, im({ [BY]: G0+3, [K]: G0+2 })], [430, im({ [BY]: G0+4, [K]: G0+1 })], [250, im({ [BY]: G0+5, [K]: G0 })]], null),
+  mark: im({ [K]: G0, [W]: Y, [BW]: BY }),
+  face: (z) => z > 650 ? im({ [K0]: G0+2,[K0+1]: G0+2,[K0+2]: G0+3,[K0+3]: G0+4,[K0+4]: G0+5,[K0+5]: G0+5,[W]: G0+4,[BW]: G0+5,[K]: G0+1 }) : im({ [W]: K0+3, [BW]: K0+5 }),
+  poly: (edge, level, x, y) => { const l = level <= 0 ? 0 : level + (edge ? 0.2 : 0); const q = Math.max(0, Math.min(5.99, l * 5.2)); const i = Math.floor(q); return level <= 0 && !edge ? K : K0 + (bayer(x, y) < q - i ? i + 1 : i); },
+  hud: im({ [B]: R, [C]: Y, [BC]: BY, [BB]: BR }),
+};
+
+// ----------------------------------------------------------------- 3 manuscript
+const mssU = "281a12 2c4a94 b02c1c 8c2c60 3c7844 14788c c48c1c e4d4ac 5c4630 4068c4 d83c24 b84480 58a04c 0c98b8 e8b428 fffcf0";
+const mssS = "5c4630 8c7450 b49c70 d0bc8c e0d0a4 ece0ba f6eed2";
+const mss: Skin = {
+  moor: table(mssU, "5c4630 a89060 d4c294 ecdfb8", "c4b488 d6c89e e8dcb8 f4ecd0", mssS),
+  west: table(mssU, "5c3c28 ac8054 d8b888 f0d8ac", "ccac80 dcc298 ecd8b0 f6e8c8", mssS),
+  east: table(mssU, "4c4c30 94985c c4c48c e4e4b4", "bcb888 d0cc9c e4e0b8 f2efd0", mssS),
+  grove: table(mssU, "3c5048 80a08c b4ccb0 dce8cc", "a8bca0 c0d0b4 d8e2c8 eef2dc", mssS),
+  curve: 0.85, bands: true, far: S0+2, snow: G0, mass: S0, crest: K, scrub: G0,
+  sun: { ink: BY, core: Y, r: 10, row: 18, glare: false },
+  ground: (c, wx, wy, z, sx, sy) => {
+    // engraved: flat vellum, and shade said by the spacing of the pen lines
+    const i = c - G0; if (i < 0 || i > 6) return c;
+    const lines = z < 900;
+    const p = (sx + sy * 2) , q = (sx - sy * 2);
+    const m = (v: number, n: number) => ((v % n) + n) % n;
+    if (i >= 6) return G0+6;
+    if (i >= 4) return lines && hash(Math.floor(wx/5), Math.floor(wy/11)) < 60 && m(sx,2)===0 ? G0+1 : G0+5;
+    if (i >= 3) return lines && m(p, 9) === 0 ? G0+1 : G0+5;
+    if (i >= 2) return lines && m(p, 6) === 0 ? G0+1 : G0+4;
+    if (i >= 1) return lines && m(p, 4) === 0 ? G0 : G0+3;
+    return lines && (m(p, 4) === 0 || m(q, 5) === 0) ? G0 : G0+2;
+  },
+  scenery: (z, leaf) => leaf
+    ? by(z, [[420, im({ [G]: G0+2, [BG]: G0+3, [K]: G0+1, [W]: G0+3, [BW]: G0+4 })], [240, im({ [K]: G0, [BG]: G })]], im({ [BG]: BG }))
+    : by(z, [[700, tn(G0+4, G0+3, G0+2)], [430, tn(G0+3, G0+2, G0+1)], [250, tn(G0+2, G0+1, G0, { [BR]: R, [BY]: Y })]],
+        im({ [BW]: G0+4, [W]: G0+1, [B]: K, [BB]: K, [G]: G, [BG]: G })),
+  mark: im({ [K]: G0+2, [W]: K, [BW]: K, [BY]: R, [Y]: R }),
+  face: (z) => z > 650 ? im({ [K]: G0+2, [W]: G0+2, [BW]: G0+2 }) : im({ [W]: K, [BW]: K, [K]: K0+1 }),
+  poly: (edge, level, x, y) => level <= 0 ? (edge ? BW : BW) : edge ? BW : level > 0.45 ? K0+6 : level > 0.3 ? K0+5 : (x + y) % 4 === 0 ? K0+2 : K0+4,
+  hud: im({ [K]: G0+6, [B]: K0, [BB]: K0, [W]: K, [BW]: K, [Y]: R, [BY]: R, [C]: B, [BC]: B, [G]: G, [BG]: G, [M]: M, [BM]: M }),
+};
+
+// ----------------------------------------------------------------------- 4 mist
+const mstU = "0c1618 2c4870 a03c34 8c4a78 44744c 3c9ca4 b89c50 aebcb4 1c2a24 5078b0 e8604c d880b8 88bc78 90f4f4 f4e090 f8fcf6";
+const mstS = "18262a 26383a 3a5050 566e6a 7c948c a4b8b0 d0dcd4";
+const mist: Skin = {
+  moor: table(mstU, "18261f 2a3f30 456047 6f8a5c", "587880 7c9a9c a6beb8 d2ded4", mstS),
+  west: table(mstU, "261f1a 42342a 685441 94805c", "6c7078 90908e b8b4a8 dedace", "241f1c 383029 524840 706458 948674 b8aa94 dcd2c0"),
+  east: table(mstU, "14281e 244432 3c684a 649464", "4c7878 709c94 9cc0b0 cce0d0", mstS),
+  grove: table(mstU, "12262a 204044 38645f 68988a", "487484 6c9aa4 98c0c0 cce4e0", mstS),
+  curve: 0.7, far: S0+4, snow: null, mass: S0+3, crest: null, scrub: S0+2,
+  sun: { ink: S0+6, core: BW, r: 8, row: 20, glare: true },
+  ground: (c, wx, wy, z, sx, sy) => {
+    // depth is spent in fog: the ground climbs into the sky's own rungs
+    const i = c - G0; if (i < 0 || i > 6) return c;
+    const f = Math.max(0, Math.min(1, (z - 150) / 900)) ** 0.75;
+    if (f <= 0) return c;
+    const ladder = [G0+i, G0+Math.round((i+4)/2), S0+1, S0+2, S0+3, S0+4];
+    const q = f * (ladder.length - 1.001); const k = Math.floor(q);
+    return bayer(sx, sy) < q - k ? ladder[k+1] : ladder[k];
+  },
+  scenery: (z, leaf) => by(z, [
+    [780, tn(S0+4, S0+4, S0+3)], [560, tn(S0+3, S0+3, S0+2)], [380, tn(S0+2, S0+2, S0+1)], [240, tn(S0+1, S0, K0+3)], [140, leaf ? tn(K0+4, K0+3, K0+1, { [G]: F0+3, [BG]: G }) : tn(K0+4, K0+2, K0+1)]],
+    leaf ? im({}) : im({ [BW]: K0+4, [W]: K0+2, [B]: K0, [BB]: K0, [K]: K0 })),
+  mark: im({ [K]: K0+3, [W]: S0+1, [BW]: S0+1 }),
+  face: (z) => {
+    const f = z > 1000 ? 4 : z > 740 ? 3 : z > 520 ? 2 : z > 340 ? 1 : 0;
+    if (!f) return im({ [W]: K0+4, [BW]: K0+5 });
+    const b = S0 + f - 1; return im({ [K]: f === 1 ? K0+2 : b - 1, [K0]: b, [K0+1]: b, [K0+2]: b+1, [K0+3]: b+1, [K0+4]: b+1, [K0+5]: b+2, [K0+6]: b+2, [W]: b+1, [BW]: b+2 });
+  },
+  hud: im({ [B]: K0+2, [BB]: K0+3, [C]: K0+3 }),
+};
+
+export const SK: Skin | null = ({ ink, dusk, mss, mist } as Record<string, Skin>)[SKIN] ?? null;
+
+const cache = new WeakMap<Sprite, Sprite>();
+export function skinArt(s: Sprite): Sprite {
+  if (!SK?.art) return s;
+  const hit = cache.get(s); if (hit) return hit;
+  const data = new Uint8Array(s.data);
+  const at = (x: number, y: number) => x<0||y<0||x>=s.w||y>=s.h ? T : s.data[y*s.w+x];
+  for (let y=0;y<s.h;y++) for (let x=0;x<s.w;x++) {
+    const c = at(x,y); if (c===T) continue;
+    const l=at(x-1,y)===T, r=at(x+1,y)===T, u=at(x,y-1)===T, d=at(x,y+1)===T;
+    if (c===C||c===BC) continue;
+    if (SK.art === "hollow") data[y*s.w+x] = l||r||u||d ? (c===K||c===B ? W : c) : K;
+    else data[y*s.w+x] = l||u ? (l&&r ? K : BY) : K;
+  }
+  const out = { ...s, data }; cache.set(s, out); return out;
+}

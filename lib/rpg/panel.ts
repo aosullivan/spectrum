@@ -12,9 +12,28 @@
 // means the same thing on both.
 
 import { glyph } from "@/lib/rpg/assets";
-import { B, BC, BG, BM, BR, BW, BY, C, G, K, M, W, Y } from "@/lib/rpg/palette";
-import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
-import { DEAD_WOOD_X, GREENWOOD_X } from "@/lib/rpg/world";
+import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
+import { DOORWAYS, GREENWOOD_X, KEEP_BOXES, featuresNear } from "@/lib/rpg/world";
+import { HERMITAGE_BOXES } from "@/lib/rpg/hermitage";
+import { VILLAGE_BOXES } from "@/lib/rpg/village";
+
+/**
+ * The panel's own colours: the frames round things, not the things. Under the
+ * low sun the metalwork turns from blue and cyan to rust and gold with the
+ * rest of the world. Marks, runes, the ley thread and the lifeforce keep their
+ * inks at every hour, because those are read as a code: a friend is cyan and a
+ * find is yellow, and a frame may change colour where a meaning may not.
+ */
+export function chrome(): { line: number; edge: number; lit: number } {
+  if (sixteenBit()) return { line: EDGE_MID, edge: EDGE_DARK, lit: EDGE_LIGHT };
+  return lowSun() && !lowMoon()
+    ? { line: R, edge: Y, lit: BY }
+    : { line: B, edge: C, lit: BC };
+}
 
 /** What a mark on either instrument stands for. */
 export type MarkKind = "foe" | "friend" | "item" | "way";
@@ -52,11 +71,20 @@ export interface DialPlan {
 }
 
 export interface PanelState {
-  spellName: string;
-  runes: readonly Sprite[];
-  selectedRune: number;
+  /** How many of each scroll she has, in the order of their keys. */
+  scrolls: readonly number[];
+  /** The one just picked up, or -1. */
+  fresh: number;
+  /** How much is left, 0 to 1, of a spell that lasts. */
+  working: readonly number[];
+  /** Seconds, for whatever blinks. */
+  t: number;
+  /** What her life was a moment ago, catching up with what it is. */
+  trail: number;
   /** 0..1. */
   lifeforce: number;
+  /** 0..1. */
+  power: number;
   gems: readonly boolean[];
   carried: readonly string[];
   /** Where she stands and which way she looks. The dial is heading-up. */
@@ -75,6 +103,7 @@ export function drawText(
   scale: number,
   colour: number,
 ): void {
+  if (sixteenBit() && colour !== DROP) drawText(s, str, x + 1, y + 1, scale, DROP);
   let cx = x;
   for (const ch of str) {
     const g = glyph(ch, colour);
@@ -87,15 +116,19 @@ export function drawText(
   }
 }
 
-/** Black panel with a cool Spectrum border and bright corner pins. */
+/** Black panel with a thin coloured border and bright corner pins. */
 export function drawWindow(
   s: Screen,
   x: number,
   y: number,
   w: number,
   h: number,
-  ink = B,
+  ink = chrome().line,
 ): void {
+  if (sixteenBit()) {
+    s.pane(x, y, w, h, false);
+    return;
+  }
   s.rect(x, y, w, h, K);
   s.rect(x, y, w, 1, ink);
   s.rect(x, y + h - 1, w, 1, ink);
@@ -124,7 +157,7 @@ export function headingOf(yaw: number): string {
  * tested on sums of px and py, so from an odd corner a two-step scan gives an
  * odd sum at every sample and the dither silently draws nothing at all.
  */
-const DIAL = { x: 218, y: 156, size: 32 };
+export const DIAL = { x: 218, y: 156, size: 32 };
 
 /**
  * Half the horizontal field of view. The renderer's focal length is 110 and
@@ -148,7 +181,7 @@ const CROSS = [
  * charging at you. Screen up is her forward (sin yaw, cos yaw) and screen
  * right is that turned a quarter clockwise, (cos yaw, -sin yaw).
  */
-function drawDial(s: Screen, p: PanelState): void {
+export function drawDial(s: Screen, p: PanelState): void {
   const { x, y, size } = DIAL;
   const half = size / 2;
   const cx = x + (size >> 1);
@@ -158,7 +191,7 @@ function drawDial(s: Screen, p: PanelState): void {
   const cos = Math.cos(p.cam.yaw);
   const perUnit = half / range;
 
-  s.rect(x, y, size, size, K);
+  s.rect(x, y, size, size, sixteenBit() ? DROP : K);
 
   /** World point to dial pixel. */
   const toDial = (wx: number, wy: number) => {
@@ -175,6 +208,9 @@ function drawDial(s: Screen, p: PanelState): void {
   if (p.plan) drawRoom(s, p.plan, p, cx, cy, sin, cos, range);
   else drawGround(s, p, cx, cy, sin, cos, range);
 
+  // In her own magenta: in the frame's ink these were red by day, which on
+  // this dial is what an enemy is.
+  const line = M;
   // The edge of what she can see, ticked at the rim only. Drawn full length
   // it ruled an X across the dial and read as two more things in the world.
   for (let side = -1; side <= 1; side += 2) {
@@ -183,7 +219,7 @@ function drawDial(s: Screen, p: PanelState): void {
     for (let i = half - 3; i <= half + 5; i++) {
       const px = cx + Math.round(wx * i);
       const py = cy + Math.round(wy * i);
-      if (inside(px, py)) s.px(px, py, B);
+      if (inside(px, py)) s.px(px, py, line);
     }
   }
 
@@ -222,11 +258,16 @@ function drawDial(s: Screen, p: PanelState): void {
   s.px(cx, cy, BW);
 }
 
+/** Footprints of everything you can walk round, and where their doors are. */
+const BUILT = [...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES].filter(
+  (b) => b.base === 0 && b.w > 20 && b.d > 20 && b.detail !== "opening",
+);
+
 /**
- * The moor, in the three bands the terrain has: dead wood west, open ground
- * down the middle carrying the leyline, living greenwood east. The two woods
- * take the chart's own recipe at the chart's own densities, so a glance at
- * the dial and a glance at the map agree about which side the trees are on.
+ * The ground about her as it actually is: every tree where it stands and every
+ * building in plan, with its door lit. It used to be a green weave fixed to
+ * the dial, the same one wherever she was in the wood, so nothing on it moved
+ * as she walked and the village was not on it at all.
  */
 function drawGround(
   s: Screen,
@@ -239,27 +280,36 @@ function drawGround(
 ): void {
   const { x, y, size } = DIAL;
   const half = size / 2;
-  // On the two-pixel grid the chart uses. Sampled every pixel instead, these
-  // moduli stop being a scatter and resolve into diagonal stripes.
-  for (let py = y; py < y + size; py += 2) {
-    for (let px = x; px < x + size; px += 2) {
-      // Invert the heading-up rotation to ask what is under this pixel.
-      const side = ((px - cx) / half) * range;
-      const along = ((cy - py) / half) * range;
-      const wx = p.cam.x + side * cos + along * sin;
-      const wy = p.cam.y - side * sin + along * cos;
-      // One term of fray, not the chart's two: eighteen world units to the
-      // pixel here, so a treeline's wander is worth a pixel or two at most.
-      const edge = Math.sin(wy * 0.011) * 46;
-      if (wx < DEAD_WOOD_X + edge) {
-        // Dying, so: dim, sparse, and never bright.
-        if ((px * 3 + py) % 12 === 0) s.px(px, py, G);
-      } else if (wx > GREENWOOD_X + edge) {
-        // Living, so: the same scatter at full strength, lit with growth.
-        if ((px * 3 + py) % 6 === 0) s.px(px, py, G);
-        else if ((px * 5 + py) % 14 === 0) s.px(px, py, BG);
+  const plot = (wx: number, wy: number, ink: number) => {
+    const rx = wx - p.cam.x;
+    const ry = wy - p.cam.y;
+    const px = cx + Math.round(((rx * cos - ry * sin) * half) / range);
+    const py = cy - Math.round(((rx * sin + ry * cos) * half) / range);
+    if (px >= x && px < x + size && py >= y && py < y + size) s.px(px, py, ink);
+  };
+  for (const f of featuresNear(p.cam.x, p.cam.y, range * 1.42)) {
+    if (!f.scenery || f.height < 30) continue;
+    // The dead wood is dim all over; only living trees catch the light.
+    plot(f.x, f.y, f.x > GREENWOOD_X && f.height > 62 ? BG : G);
+  }
+  const reach = range * 1.42;
+  const near = BUILT.filter(
+    (b) =>
+      Math.abs(b.x - p.cam.x) < reach + b.w / 2 && Math.abs(b.y - p.cam.y) < reach + b.d / 2,
+  );
+  if (near.length > 0) {
+    for (let py = y; py < y + size; py++) {
+      for (let px = x; px < x + size; px++) {
+        const side = ((px - cx) / half) * range;
+        const along = ((cy - py) / half) * range;
+        const wx = p.cam.x + side * cos + along * sin;
+        const wy = p.cam.y - side * sin + along * cos;
+        if (near.some((b) => Math.abs(wx - b.x) < b.w / 2 && Math.abs(wy - b.y) < b.d / 2)) {
+          s.px(px, py, W);
+        }
       }
     }
+    for (const d of DOORWAYS) plot(d.x, d.y - 6, BY);
   }
 
   // The leyline, the road she travels, running north along world x = 0. Half
@@ -303,12 +353,22 @@ function drawRoom(
       const gy = Math.floor(wy / plan.cell);
       if (gy < 0 || gy >= plan.rows.length || gx < 0) continue;
       const ch = plan.rows[gy].charAt(gx);
-      if (ch === "" || ch === "#") continue;
+      if (ch === "" || ch === "#") {
+        // The face of a wall, where it looks onto floor.
+        const step = range / half;
+        const floor = (ox: number, oy: number) => {
+          const c = plan.rows[Math.floor((wy + oy) / plan.cell)]?.charAt(Math.floor((wx + ox) / plan.cell));
+          return c !== undefined && c !== "" && c !== "#";
+        };
+        if (floor(step, 0) || floor(-step, 0) || floor(0, step) || floor(0, -step)) s.px(px, py, W);
+        continue;
+      }
       // The way out solid, everything else a half-tone. As slabs the floor
       // swallowed the marks standing on it and the ley vein read as a river.
       if (ch === "X") s.px(px, py, BY);
+      else if (sixteenBit()) s.px(px, py, gx === plan.leyCellX ? C : EDGE_DARK);
       else if (((px + py) & 1) === 0) {
-        s.px(px, py, gx === plan.leyCellX ? C : B);
+        s.px(px, py, gx === plan.leyCellX ? C : BB);
       }
     }
   }
@@ -316,7 +376,7 @@ function drawRoom(
 
 // --------------------------------------------------------------- trinkets
 
-function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): void {
+export function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): void {
   for (let i = 0; i < lit.length; i++) {
     const gx = x + i * 6;
     s.px(gx + 2, y, M);
@@ -336,7 +396,7 @@ function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): voi
 }
 
 /** Tiny inventory marks sit under the gems without changing the HUD grid. */
-function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]): void {
+export function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]): void {
   let cx = x;
   for (const item of carried.slice(0, 2)) {
     if (item === "TORC") {
@@ -358,38 +418,39 @@ function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]
 }
 
 /**
- * The reference composition, with the right-hand corner given back to the
- * dial: spell name on the left, four runes across the middle, then the
- * lifeforce rail with the gems and what she carries stacked at its end.
+ * The Spectrum's panel: a slot for each scroll along the top, with the key that
+ * casts it, its name and a light for each one she has, and the lifeforce rail
+ * under them. The sixteen-bit game has its own (board.ts).
  */
 export function drawPanel(s: Screen, p: PanelState): void {
+  const { line, edge, lit } = chrome();
   s.rect(0, HUD_TOP, SCREEN_W, 40, K);
-  s.rect(0, HUD_TOP, SCREEN_W, 1, BC);
-  s.rect(0, 191, SCREEN_W, 1, BC);
-  s.rect(0, HUD_TOP, 1, 40, C);
-  s.rect(SCREEN_W - 1, HUD_TOP, 1, 40, C);
-  s.rect(0, HUD_TOP + 1, SCREEN_W, 1, B);
-  s.rect(0, 190, SCREEN_W, 1, B);
+  s.rect(0, HUD_TOP, SCREEN_W, 1, lit);
+  s.rect(0, 191, SCREEN_W, 1, lit);
+  s.rect(0, HUD_TOP, 1, 40, edge);
+  s.rect(SCREEN_W - 1, HUD_TOP, 1, 40, edge);
+  s.rect(0, HUD_TOP + 1, SCREEN_W, 1, line);
+  s.rect(0, 190, SCREEN_W, 1, line);
 
   for (const x of [0, SCREEN_W - 2]) {
     s.rect(x, HUD_TOP, 2, 2, BW);
     s.rect(x, 190, 2, 2, BW);
   }
 
-  drawWindow(s, 3, 154, 133, 20, B);
-  s.px(7, 162, BC);
-  s.px(6, 163, C);
-  s.px(8, 163, C);
-  s.px(7, 164, BC);
-  drawText(s, p.spellName, 12, 159, 2, BY);
-
-  for (let i = 0; i < p.runes.length && i < 4; i++) {
-    const bx = 139 + i * 18;
-    const selected = i === p.selectedRune;
-    drawWindow(s, bx, 154, 17, 20, selected ? BC : B);
-    s.blit(p.runes[i], bx + 5, 159);
-    if (selected) s.rect(bx + 5, 171, 7, 1, BW);
-  }
+  SPELLS.forEach(({ name }, i) => {
+    const { ink } = spellInks(i);
+    const x = 3 + i * 53;
+    const n = p.scrolls[i];
+    const fresh = p.fresh === i && (Math.floor(p.t * 10) & 1) === 0;
+    drawWindow(s, x, 154, 52, 20, fresh ? BW : p.working[i] > 0 ? ink : n > 0 ? lit : line);
+    drawText(s, String(i + 1), x + 4, 157, 2, n > 0 ? BW : line);
+    drawText(s, name, x + 17, 157, 1, n > 0 ? ink : line);
+    for (let k = 0; k < MOST; k++) {
+      s.rect(x + 17 + k * 9, 165, 7, 5, k < n ? ink : line);
+      if (k >= n) s.rect(x + 18 + k * 9, 166, 5, 3, K);
+    }
+    if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
+  });
 
   drawText(s, "LIFEFORCE", 4, 179, 1, W);
   s.rect(52, 177, 134, 12, K);
@@ -397,29 +458,32 @@ export function drawPanel(s: Screen, p: PanelState): void {
   s.rect(52, 188, 134, 1, W);
   s.rect(52, 177, 1, 12, W);
   s.rect(185, 177, 1, 12, W);
-  s.rect(54, 179, 130, 1, B);
+  s.rect(54, 179, 130, 1, line);
+  // What there is to cast with: a bright line along the foot of the rail.
+  s.rect(54, 187, 130, 2, K);
+  s.rect(54, 187, Math.round(130 * p.power), 2, BC);
 
   const segments = 13;
   const filled = Math.max(0, Math.min(segments, p.lifeforce * segments));
   for (let i = 0; i < segments; i++) {
     const sx = 54 + i * 10;
     if (i + 1 <= filled) {
-      s.rect(sx, 181, 8, 6, G);
+      s.rect(sx, 181, 8, 5, G);
       s.rect(sx, 181, 8, 1, BG);
     } else if (i < filled) {
-      for (let py = 0; py < 6; py++) {
+      for (let py = 0; py < 5; py++) {
         for (let px = 0; px < 8; px++) {
           if (((px + py) & 1) === 0) s.px(sx + px, 181 + py, G);
         }
       }
     } else {
-      s.rect(sx, 181, 8, 1, B);
+      s.rect(sx, 181, 8, 1, line);
     }
   }
 
   drawGems(s, 191, 177, p.gems);
   drawCarried(s, 191, 183, p.carried);
 
-  drawWindow(s, 216, 154, 36, 36, B);
+  drawWindow(s, 216, 154, 36, 36, line);
   drawDial(s, p);
 }
