@@ -6,7 +6,10 @@ import type { Billboard } from "@/lib/rpg/projection";
 import { stillOf } from "@/lib/rpg/redrawn";
 import { hash, type Sprite } from "@/lib/rpg/screen";
 
-export type DeathStyle = "corporeal" | "spirit";
+export type DeathStyle = "corporeal" | "spirit" | "snuffed";
+
+/** How long one that is put out takes to go. */
+const GOES_OUT = 1.5;
 
 const cache = new WeakMap<Sprite, Map<string, Sprite>>();
 
@@ -109,6 +112,12 @@ export function deathBillboard(
   style: DeathStyle,
 ): Billboard | null {
   const elapsed = now - startedAt;
+  if (style === "snuffed") {
+    if (elapsed >= GOES_OUT) return null;
+    // Up like the smoke of a wick, thinner as it goes: the light in it is last.
+    const gone = elapsed / GOES_OUT;
+    return { ...actor, there: 0.88 * (1 - gone) ** 1.5, elevate: (actor.elevate ?? 0) + gone * 22, energy: undefined, highlight: undefined };
+  }
   const body = stillOf(actor.sprite);
   if (style === "spirit") {
     if (elapsed >= 1.2) return null;

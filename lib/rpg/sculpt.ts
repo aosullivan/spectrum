@@ -17,6 +17,7 @@ import { bayer } from "@/lib/rpg/dither";
 import { sixteenBit } from "@/lib/rpg/look";
 import { K, T } from "@/lib/rpg/palette";
 import { between } from "@/lib/rpg/sixteen";
+import type { Ghost } from "@/lib/rpg/mist";
 import type { Sprite } from "@/lib/rpg/screen";
 
 /** Inks from shadow to light, and how gradually one gives way to the next. */
@@ -331,7 +332,7 @@ export class Clay {
         if ((lit && thick) || (top && thick && !open(x, y + 1) && !open(x, y + 2))) out[at] = o.rim;
       }
     }
-    return { w, h, data: out };
+    return { w, h, data: out, bright: glow };
   }
 }
 
@@ -345,6 +346,8 @@ export interface Figure {
   frames: number;
   fps: number;
   outline?: boolean;
+  /** Not all there, and drawn as that is: see mist.ts. */
+  ghost?: Ghost;
   /** `p` runs 0..1 through the cycle; `stance` is a pose held instead of it. */
   build: (c: Clay, p: number, stance?: Stance) => void;
 }
