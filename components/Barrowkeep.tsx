@@ -6,6 +6,7 @@ import { Loader2, RotateCcw } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { EmulatorHandle } from "@/components/Emulator";
+import { fromText, isOver, readSave, toText, withSave } from "@/lib/barrowkeepSave";
 
 const Emulator = dynamic(
   () => import("@/components/Emulator").then((m) => m.Emulator),
@@ -15,6 +16,23 @@ const Emulator = dynamic(
 type Status = "booting" | "running" | "error";
 
 const SNAPSHOT = "/barrowkeep.sna";
+const SAVE_KEY = "barrowkeep.save";
+
+// Storage can be turned off in the browser. The game plays the same without it.
+function storedSave(): string | null {
+  try {
+    return localStorage.getItem(SAVE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function store(save: string | null) {
+  try {
+    if (save === null) localStorage.removeItem(SAVE_KEY);
+    else localStorage.setItem(SAVE_KEY, save);
+  } catch {}
+}
 
 /**
  * The game's front door.
@@ -24,16 +42,29 @@ const SNAPSHOT = "/barrowkeep.sna";
  * served. In development a rebuild button recompiles games/barrowkeep.c and
  * swaps the running image, which is the only reason /api/compile is touched
  * here at all.
+ *
+ * Progress is kept in the browser: the game shows its save in every frame, out
+ * of sight, and the last one seen is put into the snapshot on the next visit.
  */
 export function Barrowkeep({ canRebuild }: { canRebuild: boolean }) {
   const [status, setStatus] = useState<Status>("booting");
   const [message, setMessage] = useState("Loading the keep…");
   const emulatorRef = useRef<EmulatorHandle | null>(null);
   const busyRef = useRef(false);
+  const keptRef = useRef<string | null>(null);
+
+  const keep = useCallback((frame: Uint8Array) => {
+    const save = readSave(frame);
+    if (!save) return;
+    const text = toText(save);
+    if (text === keptRef.current) return;
+    keptRef.current = text;
+    store(isOver(save) ? null : text);
+  }, []);
 
   const load = useCallback(async (bytes: Uint8Array, note: string) => {
     if (!emulatorRef.current) return;
-    await emulatorRef.current.load(bytes, "barrowkeep.sna");
+    await emulatorRef.current.load(withSave(bytes, fromText(storedSave())), "barrowkeep.sna");
     emulatorRef.current.focus();
     setStatus("running");
     setMessage(note);
@@ -130,7 +161,7 @@ export function Barrowkeep({ canRebuild }: { canRebuild: boolean }) {
       </header>
 
       <div className="min-h-0 flex-1">
-        <Emulator ref={emulatorRef} machine={128} onReady={() => void boot()} />
+        <Emulator ref={emulatorRef} machine={128} onReady={() => void boot()} onFrame={keep} />
       </div>
 
       <footer className="flex items-center gap-4 border-t border-zinc-900 px-5 py-3 text-xs">
@@ -142,10 +173,23 @@ export function Barrowkeep({ canRebuild }: { canRebuild: boolean }) {
         </span>
         <span className="flex items-center gap-2 text-zinc-400">
           <kbd className="rounded border border-zinc-800 px-1.5 py-0.5 font-mono text-[10px]">
+            Space
+          </kbd>
+          sword
+        </span>
+        <span className="flex items-center gap-2 text-zinc-400">
+          <kbd className="rounded border border-zinc-800 px-1.5 py-0.5 font-mono text-[10px]">
             0
           </kbd>
-          sword, talk, pray, read — follow the arrows under the picture
+          talk, pray, read, use
         </span>
+        <span className="flex items-center gap-2 text-zinc-400">
+          <kbd className="rounded border border-zinc-800 px-1.5 py-0.5 font-mono text-[10px]">
+            P
+          </kbd>
+          pause
+        </span>
+        <span className="hidden text-zinc-500 lg:inline">follow the arrows under the picture · progress is kept in this browser</span>
         <span
           className={cn(
             "ml-auto truncate font-mono text-[11px]",

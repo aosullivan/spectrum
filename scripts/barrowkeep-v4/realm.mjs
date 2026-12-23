@@ -11,7 +11,7 @@ import * as A from "./art.mjs";
 import * as HK from "./highkeep.mjs";
 import { ISLANDS, FACES, FACE_CELLS, throne } from "./landmarks.mjs";
 import { at, depthOf } from "./rooms.mjs";
-import { THORNS, GRILLE, blaze } from "./figures.mjs";
+import { THORNS, GRILLE, STRONGROOM, OAK, ROCKS, blaze } from "./figures.mjs";
 import { PRIZES, BARRIERS } from "./story.mjs";
 import { panel } from "./panel.mjs";
 import { STONE } from "./torchlight.mjs";
@@ -24,11 +24,11 @@ import { STONE } from "./torchlight.mjs";
 const GROUNDS = {
   rooms: ["wtower longwall smithy barbican kennels eastwall etower postern", "orchard masons curtain tiltyard wellyard gallows breach brambles", "hollowoak bailey crossways greenlane wallow wolfrun mere stones", "deepwood barrow thorngate oldroad chapelruin darkhollow felled witchstone"],
   across: ["ubuublu-", "uubu-lbu", "lub-ubl-", "b-lb-u-u"],
-  down: [[3, null, 8, 7, 11, null, 4, 7], [5, null, 7, null, 4, 10, null, 6], [null, 6, null, 9, null, 5, 11, 3], Array(8).fill(null)],
+  down: [[3, null, 8, 7, 11, null, 4, 7], [5, null, 7, null, 4, 10, null, 6], [null, 6, null, 9, null, 5, null, 3], Array(8).fill(null)],
 };
 const CASTLE = {
   rooms: ["chapel library solar highseat armoury gallery nursery bedchamber", "buttery kitchens passage hall feasting trophy guardroom cloister", "cellar larder dungeon undercroft crypt ossuary cistern treasury", "kings rootcellar oubliette bonepit sump lowtombs blackwater forgotten"],
-  across: ["bu--bulu", "lbuublu-", "ulbu-bul", "b-ulub-u"],
+  across: ["bu--bulu", "lbuublu-", "ulbu-bul", "--ulub-u"],
   down: [[9, null, 1, 13, 5, null, 13, null], [2, null, null, "gate", 11, null, 6, null], [null, 6, null, 11, 2, null, null, 6], Array(8).fill(null)],
 };
 
@@ -42,7 +42,7 @@ const CASTLE = {
 const W = "wall", G = "grounds", C = "castle", U = "below";
 const ROOM = {
   wtower:    [W, "THE WEST TOWER", { walls: [[3, 9]], face: { drum: [2, 11], shields: [17], banner: [25] } }],
-  longwall:  [W, "THE LONG WALL", { bars: [[10, "u"]], walls: [[0, 5], [8, 6]], face: { buttress: [2, 10, 20, 28], banner: [5, 23], arms: [13] } }],
+  longwall:  [W, "THE LONG WALL", { flame: null, bars: [[10, "u"]], walls: [[0, 5], [8, 6]], face: { buttress: [2, 10, 20, 28], banner: [5, 23], arms: [13] } }],
   smithy:    [W, "THE SMITHY", { walls: [[3, 2, "smith"], [8, 8]], face: { buttress: [1, 12, 28], forge: [5], shields: [18] } }],
   barbican:  [W, "THE BARBICAN", {}],
   kennels:   [W, "THE KENNELS", { bars: [[10, "u"]], walls: [[0, 6], [9, 4]], face: { kennels: [3, 15], buttress: [12, 29], banner: [24] } }],
@@ -102,7 +102,7 @@ const ROOM = {
   sump:      [U, "THE SUMP", { bars: [[10, "u"]], walls: [[0, 6], [9, 4]], arches: ["grate", "chains", "grate"], pools: [[120, 128, 50, 13]] }],
   rootcellar: [U, "THE ROOT CELLAR", { bars: [[4, "l"]], walls: [[2, 5], [9, 4]], arches: ["casks", null, "grate"] }],
   oubliette: [U, "THE OUBLIETTE", { bars: [[7, "u"]], walls: [[3, 10]], arches: ["cage", "chains", "cage"] }],
-  bonepit:   [U, "THE BONE PIT", { bars: [[10, "l"]], walls: [[0, 5], [8, 5]], arches: ["skulls", "chains", null], stacked: 1 }],
+  bonepit:   [U, "THE BONE PIT", { flame: null, bars: [[10, "l"]], walls: [[0, 5], [8, 5]], arches: ["skulls", "chains", null], stacked: 1 }],
   kings:     [U, "THE KINGS BARROW", { walls: [[3, 2, "idol"], [11, 2, "idol"]], arches: ["spiral", "tomb", "spiral"] }],
   lowtombs:  [U, "THE LOW TOMBS", { bars: [[5, "u"], [10, "l"]], walls: [[3, 4], [9, 4]], arches: ["tomb", "tomb", "tomb"] }],
   blackwater: [U, "THE BLACK WATER", { walls: [[0, 3], [6, 3], [12, 4]], arches: ["grate", "tomb", "grate"], pools: [[72, 128, 50, 13], [184, 64, 50, 13]] }],
@@ -158,35 +158,48 @@ const fire = (s, d) => { if (d.flame) s.sprite(...d.flame, A.FLAME, YEL | BR); }
 const barrier = (s, name, open) => {
   const b = BARRIERS[name]; if (!b) return;
   if (b.what === "fire") blaze(s, b.box[0] * 2, b.box[1] * 2, b.box[2] * 2, b.box[3] * 2);
+  else if (b.what === "oak") { if (!open) { s.clearCells(b.box[0] * 2, b.box[1] * 2, 4, 2); s.stamp(b.box[0] * 16, b.box[1] * 16, OAK, [GRN | BR, YEL]); } }
+  else if (b.what === "strongroom" || b.what === "rocks") { if (!open) { const y = b.lane === "u" ? 6 : 14, door = b.what === "strongroom"; s.clearCells(b.tile * 2, y, 2, 4); s.stamp(b.tile * 16, y * 8, door ? STRONGROOM : ROCKS, door ? [CYA | BR, CYA | BR, YEL | BR, CYA | BR] : [WHT, CYA, WHT, CYA]); } }
+  else if (b.what === "ogre") return;                 // he is there himself, and it is he who is solid
   else if (!open) { const y = b.lane === "u" ? 6 : 14; s.clearCells(b.tile * 2, y, 2, 4); s.stamp(b.tile * 16, y * 8, b.what === "thorns" ? THORNS : GRILLE, b.what === "thorns" ? GRN | BR : MAG); }
 };
 const islands = (s, d, plain) => { for (const [x, n, what] of d.walls) { if (what) for (let i = 0; i < n; i += 2) ISLANDS[what](s, (x + i) * 2, 10); else plain(x * 2, n * 2); } };
 
+/** What a face is set in: its bare stone, coloured as the wall is. Fires, cloth and dark places keep their own. */
+const DARK = ["kennels", "breach", "bed"];
+const dress = (s, cx, w, stone, what) => {
+  for (let y = 0; y < 5; y++) for (let x = cx; x < cx + w; x++) if (s.skin[y * 32 + x] < 0) {
+    let ink = 0; for (let k = 0; k < 64 && !ink; k++) ink = s.get(x * 8 + (k & 7), y * 8 + (k >> 3));
+    if (ink === WHT || ink === CYA) s.paint(x, y, 1, 1, stone); else if (ink === YEL) s.paint(x, y, 1, 1, HK.BARK); else if (ink === MAG) s.paint(x, y, 1, 1, [MAG | BR, BLU]);
+    else if (!ink && !DARK.includes(what)) s.paint(x, y, 1, 1, stone); else if (ink === (RED | BR) && what === "shields") s.paint(x, y, 1, 1, HK.CLOTH);
+  }
+};
 const DRAW = {
   [W](s, m, d, name) {
     HK.merlons(s, 0, 0, 32, WHT);
     for (let cy = 1; cy < 5; cy++) for (let cx = 0; cx < 32; cx++) HK.ashlar(s, cx, cy, WHT);
-    HK.plinth(s, 0, 5, 32, WHT);
-    if (d.door !== null) HK.door(s, d.door);
+    HK.plinth(s, 0, 5, 32, WHT); s.paint(0, 0, 32, 1, HK.LIT_STONE); s.paint(0, 1, 32, 5, HK.RED_BRICK);
+    if (d.door !== null) HK.door(s, d.door, WHT, WHT, HK.RED_BRICK);
     const used = d.door !== null ? [[d.door, 6, "door"]] : [];
     const PUT = {
-      buttress: [2, (cx) => { s.clearCells(cx, 1, 2, 5); s.stamp(cx * 8, 8, HK.BUTTRESS, CYA); }],
-      banner: [4, (cx) => { s.clearCells(cx, 1, 4, 3); s.stamp(cx * 8, 8, HK.BANNER, RED | BR); }],
+      buttress: [2, (cx) => { s.clearCells(cx, 1, 2, 5); s.stamp(cx * 8, 8, HK.BUTTRESS, CYA); s.paint(cx, 1, 2, 5, HK.BLUE_TILE); }],
+      banner: [4, (cx) => { s.clearCells(cx, 1, 4, 3); s.stamp(cx * 8, 8, HK.BANNER, RED | BR); s.paint(cx, 1, 4, 3, HK.CLOTH); }],
       drum: [4, (cx) => HK.drum(s, cx)],
     };
     for (const [what, where] of Object.entries(d.face)) for (const cx of where) {
-      const [w, put] = PUT[what] ?? [FACE_CELLS[what] ?? 6, (x) => FACES[what](s, x)], hit = used.find(([x, n]) => cx < x + n && x < cx + w);
+      const [w, put] = PUT[what] ?? [FACE_CELLS[what] ?? 6, (x) => { FACES[what](s, x); dress(s, x, FACE_CELLS[what] ?? 6, HK.RED_BRICK, what); }], hit = used.find(([x, n]) => cx < x + n && x < cx + w);
       if (hit || cx + w > 32) throw new Error(`${name}: ${what} at ${cx} runs into ${hit?.[2] ?? "the edge"}${hit ? ` at ${hit[0]}` : ""}`); used.push([cx, w, what]); put(cx);
     }
     islands(s, d, (x, n) => {
-      HK.merlons(s, x, 10, n, WHT); for (let cx = x; cx < x + n; cx++) for (const cy of [11, 12]) HK.ashlar(s, cx, cy, WHT); HK.plinth(s, x, 13, n, WHT);
-      for (const cx of n > 7 ? [x + 2, x + n - 3] : [x + 2]) s.stamp(cx * 8, 88, HK.LOOP, YEL | BR, { opaque: true }); if (n > 5) HK.ivy(s, x + (n >> 1) - 1 + (n > 7 ? 1 : 0), 11, 2);
+      HK.merlons(s, x, 10, n, WHT); for (let cx = x; cx < x + n; cx++) for (const cy of [11, 12]) HK.ashlar(s, cx, cy, WHT); HK.plinth(s, x, 13, n, WHT); s.paint(x, 10, n, 1, HK.LIT_STONE); s.paint(x, 11, n, 3, HK.RED_BRICK);
+      for (const cx of n > 7 ? [x + 2, x + n - 3] : [x + 2]) { s.stamp(cx * 8, 88, HK.LOOP, YEL | BR, { opaque: true }); s.unpaint(cx, 11, 1, 1); } if (n > 5) { const cx = x + (n >> 1) - 1 + (n > 7 ? 1 : 0); HK.ivy(s, cx, 11, 2); s.paint(cx, 11, 2, 2, HK.IVY); }
     });
-    HK.plan(s, m); s.lanes(m); fire(s, d); grass(s, m, name);
+    HK.plan(s, m, WHT, 6, HK.RED_BRICK, HK.LIT_STONE); s.lanes(m); fire(s, d); grass(s, m, name);
   },
   [G](s, m, d, name) {
-    A.thicket(s, (x, y) => at(m, x, y) === "T" && !d.walls.some(([a, n, what]) => what && x >= a && x < a + n && (y === 5 || y === 6)), depthOf(m), GRN);
-    const boles = (x, cy, n, seed) => { s.clearCells(x * 2, cy, n * 2, 2); for (let i = 0; i < n; i += 2) s.stamp((x + i) * 16, cy * 8, HK.TRUNK, YEL); for (let i = 1; i < n; i += 2) if (d.eyes ? i % 4 === 1 || n < 4 : (i + seed) % 6 === 1) s.stamp((x + i) * 16, cy * 8, HK.EYES, RED | BR); };
+    const wood = (x, y) => at(m, x, y) === "T" && !d.walls.some(([a, n, what]) => what && x >= a && x < a + n && (y === 5 || y === 6));
+    A.thicket(s, wood, depthOf(m), GRN); HK.leaves(s, wood);
+    const boles = (x, cy, n, seed) => { s.clearCells(x * 2, cy, n * 2, 2); for (let i = 0; i < n; i += 2) { s.stamp((x + i) * 16, cy * 8, HK.TRUNK, YEL); s.paint((x + i) * 2, cy, 2, 2, HK.BARK); } for (let i = 1; i < n; i += 2) if (d.eyes ? i % 4 === 1 || n < 4 : (i + seed) % 6 === 1) s.stamp((x + i) * 16, cy * 8, HK.EYES, RED | BR); };
     if (d.up !== null) { boles(0, 4, d.up, 0); boles(d.up + 2, 4, 14 - d.up, 2); } else boles(0, 4, 16, 0);
     islands(s, d, (x, n) => boles(x >> 1, 12, n >> 1, x >> 1));
     s.lanes(m); if (d.stone) s.sprite(d.stone * 2, 16, STONE, [CYA, CYA, WHT, WHT]);
@@ -194,48 +207,48 @@ const DRAW = {
   },
   [C](s, m, d) {
     HK.withEmpty2(s);
-    s.rect(0, 0, 256, 3, WHT); for (let x = 0; x < 256; x += 8) s.rect(x + 1, 4, 5, 3, WHT);
+    s.rect(0, 0, 256, 3, WHT); for (let x = 0; x < 256; x += 8) s.rect(x + 1, 4, 5, 3, WHT); s.paint(0, 0, 32, 1, HK.LIT_STONE); s.paint(0, 1, 32, 5, HK.BLUE_STONE);
     const lit = [];
     for (let b = 0; b < 4; b++) {
       const c = b * 8, what = d.bays[b]; HK.pier(s, c, 1, 4); if (d.throne && (b === 1 || b === 2)) continue;
-      if (what in FACES) { FACES[what](s, BAY(b)); continue; }
+      if (what in FACES) { FACES[what](s, BAY(b)); dress(s, BAY(b), 6, HK.BLUE_STONE, what); continue; }
       HK.arch(s, BAY(b), 1, WHT, 4);
       if (what === "window") { HK.window(s, BAY(b), 1); lit.push(BAY(b)); }
     }
     HK.plinth(s, 0, 5, 32, WHT);
-    if (d.door !== null) HK.door(s, d.door);
+    if (d.door !== null) HK.door(s, d.door, WHT, WHT, HK.BLUE_STONE);
     d.bays.forEach((what, b) => {
-      if (what === "banner") { HK.brickIn(s, BAY(b)); s.clearCells(BAY(b) + 1, 3, 4, 2); s.stamp((BAY(b) + 1) * 8, 24, [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 21, 22].map((i) => HK.BANNER[i]), RED | BR); }
-      if (what === "niches") { HK.brickIn(s, BAY(b)); s.clearCells(BAY(b) + 1, 3, 4, 2); for (const k of [1, 3]) s.stamp((BAY(b) + k) * 8, 24, HK.NICHE, MAG); }
+      if (what === "banner") { HK.brickIn(s, BAY(b)); s.clearCells(BAY(b) + 1, 3, 4, 2); s.stamp((BAY(b) + 1) * 8, 24, [1, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 21, 22].map((i) => HK.BANNER[i]), RED | BR); s.paint(BAY(b) + 1, 3, 4, 2, HK.CLOTH); }
+      if (what === "niches") { HK.brickIn(s, BAY(b)); s.clearCells(BAY(b) + 1, 3, 4, 2); for (const k of [1, 3]) s.stamp((BAY(b) + k) * 8, 24, HK.NICHE, MAG); s.paint(BAY(b) + 1, 3, 4, 2, HK.RED_BRICK); }
     });
-    if (d.throne) { s.clearCells(8, 1, 16, 4); HK.pier(s, 9, 1, 4); HK.pier(s, 21, 1, 4); HK.plinth(s, 0, 5, 32, WHT); throne(s, 12); }
+    if (d.throne) { s.clearCells(8, 1, 16, 4); HK.pier(s, 9, 1, 4); HK.pier(s, 21, 1, 4); for (const cx of [8, 20]) { s.paint(cx, 1, 4, 4, HK.BLUE_STONE); s.paint(cx + 1, 1, 2, 1, HK.BLUE_TILE); } HK.plinth(s, 0, 5, 32, WHT); throne(s, 12); }
     islands(s, d, (x, n) => {
       HK.merlons(s, x, 10, n, WHT);
       for (let i = 0; i < n; i += 4) { s.stamp((x + i) * 8, 88, HK.NICHE, MAG); if (i + 2 < n) HK.brick(s, (x + i + 2) * 8, 88, 16, 16, MAG); }
-      HK.plinth(s, x, 13, n, MAG);
+      HK.plinth(s, x, 13, n, MAG); s.paint(x, 10, n, 1, HK.LIT_STONE); s.paint(x, 11, n, 3, HK.RED_BRICK);
     });
-    HK.plan(s, m); s.lanes(m); fire(s, d);
+    HK.plan(s, m, WHT, 6, HK.BLUE_STONE, HK.LIT_STONE); s.lanes(m); fire(s, d);
     for (const cx of lit) HK.moonfall(s, m, cx, 6, 4);
     if (d.throne) for (let y = 48; y < 144; y++) for (let x = 112; x < 144; x++) if (m[y >> 4][x >> 4] === ".") { const u = Math.abs(x - 127.5); if (u > 14 || (u > 11 && u < 13) || (u < 9 && Math.abs(u - (y % 16 < 8 ? y % 8 : 8 - (y % 8))) < 0.9)) s.set(x, y, RED); }
     HK.lozenge(s, m);
   },
   [U](s, m, d) {
     for (let cx = 0; cx < 32; cx++) if (cx % 3 !== 1) s.stamp(cx * 8, 0, HK.DRIP, BLU); else s.h(cx * 8, 0, 8, BLU), s.h(cx * 8, 1, 8, BLU);
-    HK.brick(s, 0, 8, 256, 32, BLU); HK.plinth(s, 0, 5, 32, BLU);
+    HK.brick(s, 0, 8, 256, 32, BLU); HK.plinth(s, 0, 5, 32, BLU); s.paint(0, 0, 32, 6, HK.OLD_BRICK);
     ARCH.forEach((c, i) => {
       const what = d.door === c ? "stair" : d.arches[i]; if (!what) throw new Error("an arch with nothing in it");
-      if (what in FACES) { FACES[what](s, c); return; }
-      s.clearCells(c, 1, 6, 5); HK.arch(s, c, 1, CYA);
+      if (what in FACES) { FACES[what](s, c); dress(s, c, 6, HK.BLUE_TILE, what); return; }
+      s.clearCells(c, 1, 6, 5); HK.arch(s, c, 1, CYA); HK.hollow(s, c, HK.BLUE_TILE);
       if (what === "stair") s.stamp((c + 1) * 8, 24, HK.STAIR, WHT); if (what === "tomb") s.stamp((c + 1) * 8, 28, HK.TOMB, WHT);
       if (what === "grate") for (let y = 24; y < 46; y++) for (let x = (c + 1) * 8; x < (c + 5) * 8; x++) if (x % 8 < 2 || y % 11 < 2) s.set(x, y, MAG);
     });
     for (const cx of [0, 10, 28]) if (cx) s.sprite(cx - (cx === 10 ? 1 : 0), 2, HK.CANDLES, YEL | BR);
     islands(s, d, (x, n) => {
-      HK.merlons(s, x, 10, n, CYA); HK.brick(s, x * 8, 88, n * 8, 16, BLU); HK.plinth(s, x, 13, n, BLU);
+      HK.merlons(s, x, 10, n, CYA); HK.brick(s, x * 8, 88, n * 8, 16, BLU); HK.plinth(s, x, 13, n, BLU); s.paint(x, 10, n, 1, HK.BLUE_TILE); s.paint(x, 11, n, 3, HK.OLD_BRICK);
       if (d.stacked) { const t = { clearCells() {}, stamp: (a, b, rows, ink) => { const cx = a / 8, cy = b / 8 + 10; if (cx < x + n && cy < 13) { s.clearCells(cx, cy, 1, 1); s.stamp(a, cy * 8, rows, ink); } } }; for (let cx = x; cx < x + n; cx += 6) FACES.skulls(t, cx); }
-      else for (let cx = x + 1 + ((n - 2) % 6 >> 1); cx + 4 <= x + n; cx += 6) { s.clearCells(cx, 11, 4, 2); s.stamp(cx * 8, 88, HK.LOCULUS, CYA); }
+      else for (let cx = x + 1 + ((n - 2) % 6 >> 1); cx + 4 <= x + n; cx += 6) { s.clearCells(cx, 11, 4, 2); s.stamp(cx * 8, 88, HK.LOCULUS, CYA); s.paint(cx, 11, 4, 2, HK.BLUE_TILE); }
     });
-    HK.plan(s, m, CYA); s.lanes(m); fire(s, d);
+    HK.plan(s, m, CYA, 6, HK.BLUE_TILE); s.lanes(m); fire(s, d);
     for (const p of d.pools ?? []) pool(s, m, p);
     for (const cx of [9, 28]) if ([0, 1].every((k) => s.cellEmpty(cx + k, 6) && s.cellEmpty(cx + k, 7))) for (let i = 0; i < 4; i++) s.h(cx * 8 + 3 + i, 50 + i * 4, 10 - i * 2, YEL);
   },

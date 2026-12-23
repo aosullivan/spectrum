@@ -7,6 +7,9 @@ import { at, depthOf } from "./rooms.mjs";
 import { panel } from "./panel.mjs";
 import { STONE } from "./torchlight.mjs";
 
+/** The colours of solid things: ink, then the paper it is on. Those in shade are not bright. */
+export const LIT_STONE = [BR, WHT], RED_BRICK = [YEL, RED], BLUE_STONE = [WHT, BLU], BLUE_TILE = [CYA | BR, BLU], OLD_BRICK = [BLU, CYA], CLOTH = [MAG | BR, YEL], GLASS_LIT = [YEL | BR, BLU], LEAF = [0, GRN], LEAF_LIT = [BR, GRN], BARK = [YEL, RED], WATER = [CYA | BR, BLU], IVY = [GRN, RED];
+
 export const maps = {
   hall: [
     "WWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWW", "WWWWWWWWWWWWWWWW",
@@ -90,7 +93,7 @@ const PIER_BASE = A.parse(`
 function pier(s, cx, cy, rows) {
   s.stamp(cx * 8, cy * 8, PIER_CAP, CYA);
   for (let r = 1; r < rows - 1; r++) for (let y = 0; y < 8; y++) { const Y = (cy + r) * 8 + y; s.h(cx * 8 + 3, Y, 4, WHT); s.h(cx * 8 + 8, Y, 2, WHT); s.set(cx * 8 + 11, Y, WHT); if (y & 1) s.set(cx * 8 + 12, Y, WHT); }
-  s.stamp(cx * 8, (cy + rows - 1) * 8, PIER_BASE, WHT);
+  s.stamp(cx * 8, (cy + rows - 1) * 8, PIER_BASE, WHT); s.paint(cx, cy, 2, 1, BLUE_TILE);
 }
 /** Six cells wide, voussoirs only: what hangs inside keeps to its own cells. */
 function arch(s, cx, cy, c, rows = 5) {
@@ -120,6 +123,7 @@ function window(s, cx, cy) {           // cx = left cell of the arch
     const X = (cx + 1) * 8 + x, Y = (cy + 2) * 8 + y;
     if (y < 16 && (mull ? false : lancet && !pane)) s.set(X, Y, CYA | BR);
   }
+  s.paint(cx + 2, cy + 1, 2, 1, GLASS_LIT); s.paint(cx + 1, cy + 2, 4, 2, GLASS_LIT);
 }
 /** The window again, thrown long across the flags. */
 function moonfall(s, m, cx, cy, rows) {
@@ -198,7 +202,7 @@ const motif = (s) => { for (let cx = 0; cx < 32; cx++) { s.rect(cx * 8, 160, 8, 
 const withEmpty2 = (s) => { s.cellEmpty2 = (cx, cy) => { for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const c = s.get(cx * 8 + i, cy * 8 + j); if (c && c !== (BLU | BR)) return false; } return true; }; return s; };
 
 /** Walls seen only from above: a paved walk, kerbed and crenellated at its edge. */
-function plan(s, m, c = WHT, from = 6) {
+function plan(s, m, c = WHT, from = 6, face = null, top = face) {
   const sol = (cx, cy) => at(m, cx >> 1, cy >> 1) !== ".", w = (cx, cy) => at(m, cx >> 1, cy >> 1) === "W";
   for (let cy = from; cy < PLAY; cy++) for (let cx = 0; cx < CW; cx++) if (w(cx, cy) && s.cellEmpty(cx, cy)) {
     let d = 0; while (cy + d + 1 < PLAY && sol(cx, cy + d + 1)) d++;
@@ -208,6 +212,7 @@ function plan(s, m, c = WHT, from = 6) {
     else { if (cy & 1) s.h(X, Y + 7, cx & 1 ? 6 : 8, c); if ((cx & 1) && !(cy & 1)) s.v(X + 3, Y + 1, 5, c); if (!(cx & 1) && (cy & 1)) { s.set(X + 6, Y + 3, c); s.set(X + 5, Y + 4, c); } }
     if (e) { s.rect(X + 3, Y, 5, 8, 0); if (cy & 1) s.rect(X + 3, Y, 4, 7, c); s.v(X + 7, Y, 8, c); if (cy & 1) s.v(X + 5, Y + 1, 5, 0); }
     if (l) { s.rect(X, Y, 5, 8, 0); if (cy & 1) s.rect(X + 1, Y, 4, 7, c); s.v(X, Y, 8, c); if (cy & 1) s.v(X + 2, Y + 1, 5, 0); }
+    if (face) s.paint(cx, cy, 1, 1, n && cy < 12 ? top : face);
   }
 }
 /** Open doorway: the way out through a tall wall is a stair climbing into the dark. */
@@ -236,7 +241,9 @@ const STAIR = A.parse(`
 .#............................#.
 ################################
 ................................`);
-const door = (s, cx, c = WHT, ring = WHT) => { s.clearCells(cx, 1, 6, 5); arch(s, cx, 1, ring); s.stamp((cx + 1) * 8, 24, STAIR, c); };
+const door = (s, cx, c = WHT, ring = WHT, stone = null) => { s.clearCells(cx, 1, 6, 5); arch(s, cx, 1, ring); if (stone) hollow(s, cx, stone); s.stamp((cx + 1) * 8, 24, STAIR, c); };
+/** An arch of this stone, dark inside. */
+const hollow = (s, cx, stone) => { s.paint(cx, 1, 6, 5, stone); s.unpaint(cx + 1, 2, 4, 4); s.paint(cx + 1, 2, 4, 1, [stone[0], 0]); };
 
 export function hall(s) {
   withEmpty2(s); const m = maps.hall;
@@ -299,6 +306,8 @@ export const LOOP = A.parse(`
 ...##...`);
 /** Feet collide, heads do not, so the last cell row of any face stays plain. */
 const plinth = (s, x0, y, n, c) => { s.h(x0 * 8, y * 8, n * 8, c); s.h(x0 * 8, y * 8 + 2, n * 8, c); for (let x = x0 * 8; x < (x0 + n) * 8; x++) if (x % 16 !== 15) { s.set(x, y * 8 + 4, c); if (x % 16 === 0) s.v(x, y * 8 + 4, 4, c); } };
+/** Woodland is solid, and lit along its upper edge. */
+const leaves = (s, inside) => { for (let cy = 0; cy < PLAY; cy++) for (let cx = 0; cx < CW; cx++) if (inside(cx >> 1, cy >> 1)) s.paint(cx, cy, 1, 1, cy < 2 || !inside(cx >> 1, (cy >> 1) - 1) && !(cy & 1) ? LEAF_LIT : LEAF); };
 const tuft = (s, l) => { for (const [x, y] of l) if (s.cellEmpty(x, y)) s.stamp(x * 8, y * 8 + 2, A.TUFT, GRN); };
 
 export function bailey(s) {                      // the grounds: no masonry at all
@@ -397,7 +406,7 @@ maps.barbicanOpen = maps.barbican;
 export function barbican(s) {                    // the gate between the halves of the world
   const m = maps.barbican;
   for (let cy = 1; cy < 7; cy++) for (const cx of [0, 1, 30, 31]) ashlar(s, cx, cy, WHT);
-  for (const x0 of [0, 30]) { merlons(s, x0, 0, 2, WHT); plinth(s, x0, 7, 2, WHT); }
+  for (const x0 of [0, 30]) { merlons(s, x0, 0, 2, WHT); plinth(s, x0, 7, 2, WHT); s.paint(x0, 0, 2, 1, LIT_STONE); s.paint(x0, 1, 2, 7, RED_BRICK); }
   drum(s, 2, 8, 8); drum(s, 22, 8, 8);
   // two orders of arch, then bars wherever the arch left a cell alone
   const mx = 127.5, my = 59.5;
@@ -407,13 +416,13 @@ export function barbican(s) {                    // the gate between the halves 
     if ((r < 44 && r > 37.5 && !joint) || (r < 36 && r > 33.4)) s.set(x, y, WHT);
   }
   const free = []; for (let cy = 2; cy < 8; cy++) for (let cx = 11; cx < 21; cx++) { if (Math.hypot(cx * 8 + 4 - mx, Math.min(0, cy * 8 + 4 - my)) < 32 && s.cellEmpty(cx, cy)) free.push([cx, cy]); }
-  s.gate = free;
+  s.gate = free; const way = new Set(free.map(String)); for (let cy = 2; cy < 8; cy++) for (let cx = 10; cx < 22; cx++) if (!way.has(`${cx},${cy}`)) s.paint(cx, cy, 1, 1, Math.hypot(cx * 8 + 4 - mx, Math.min(0, cy * 8 + 4 - my)) < 36 ? [YEL, 0] : RED_BRICK);       // dark up to the inner order
   if (!s.open) for (const [cx, cy] of free) for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { if (cy === 7 && j > 3) { if ((i === 3 || i === 4) && j < 7) s.set(cx * 8 + i, cy * 8 + j, YEL); continue; } if (i === 3 || i === 4 || j === 3 || j === 4) if (!(i === 5 || j === 2)) s.set(cx * 8 + i, cy * 8 + j, YEL); }
   // the lock: two sockets for the two outdoor pieces. One is home, so it is still shut.
   s.clearCells(13, 0, 6, 2);
   A.CROWN.forEach((r, y) => [...r.slice(0, 16)].forEach((c, x) => { const home = !s.bare && x < 8, on = (a, b) => a < 16 && A.CROWN[b]?.[a] === "#"; if (c === "#" && (home || !(on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)))) s.set(120 + x, y, home ? YEL | BR : BLU | BR); }));
-  for (const cx of [4, 24]) { s.clearCells(cx, 3, 4, 3); s.stamp(cx * 8, 24, BANNER, RED | BR); }
-  A.thicket(s, (x, y) => at(m, x, y) === "T", depthOf(m), GRN);
+  for (const cx of [4, 24]) { s.clearCells(cx, 3, 4, 3); s.stamp(cx * 8, 24, BANNER, RED | BR); s.paint(cx, 3, 4, 3, CLOTH); }
+  A.thicket(s, (x, y) => at(m, x, y) === "T", depthOf(m), GRN); leaves(s, (x, y) => at(m, x, y) === "T");
   // moat: quay lip, then three rows of authored ripple
   const RIPPLE = A.parse(`
 ................
@@ -425,6 +434,7 @@ export function barbican(s) {                    // the gate between the halves 
 ....###...##...#
 .......###......`);
   for (let cx = 0; cx < 32; cx++) if (at(m, cx >> 1, 6) === "~") { s.h(cx * 8, 97, 8, WHT); s.h(cx * 8, 98, 8, WHT); s.h(cx * 8 + (cx & 1), 100, 7, WHT); s.h(cx * 8 + (cx & 1), 101, 7, WHT); for (let cy = 13; cy < 16; cy++) for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (RIPPLE[y][((cx & 1) * 8 + x + cy * 6) & 15] === "#") s.set(cx * 8 + x, cy * 8 + y, BLU | BR); }
+  for (let cx = 0; cx < 32; cx++) if (at(m, cx >> 1, 6) === "~") { s.paint(cx, 12, 1, 1, BLUE_STONE); s.paint(cx, 13, 1, 3, WATER); }
   s.lanes(m);
   // causeway boards, and the worn way up to the gate
   for (let y = 96; y < 128; y += 8) { s.h(97, y, 62, YEL); for (const x of [99, 126, 154]) s.set(x, y + 3, YEL); s.rect(96, y, 2, 6, YEL); s.rect(158, y, 2, 6, YEL); }
@@ -517,7 +527,8 @@ function drum(s, cx, w = 4, h = 6) {             // courses bow, so it bulges ou
     if (v < 1.1 || (f < 0.7 && v < 6) || (u < -0.55 && v < 5 && f > 1.3)) s.set(cx * 8 + x, y, CYA);
   }
   s.stamp((cx + (w >> 1) - 1) * 8 + (w > 4 ? 0 : 0), w > 4 ? 8 : 24, LOOP, YEL | BR, { opaque: true });
+  s.paint(cx, 1, w, h - 1, BLUE_TILE); s.paint(cx + (w >> 1) - 1, w > 4 ? 1 : 3, 1, 1, GLASS_LIT);
 }
 
 /** The parts the big map is built from: realm.mjs. */
-export { arch, door, window, moonfall, pier, brick, brickIn, lozenge, motif, withEmpty2, plan, plinth, tuft, ivy, drum, BANNER, BUTTRESS, NICHE, CANDLES, TRUNK, EYES, DRIP, TOMB, LOCULUS, STAIR };
+export { arch, door, window, moonfall, pier, brick, brickIn, lozenge, motif, withEmpty2, plan, plinth, tuft, ivy, drum, BANNER, BUTTRESS, NICHE, CANDLES, TRUNK, EYES, DRIP, TOMB, LOCULUS, STAIR, hollow, leaves };

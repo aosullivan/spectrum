@@ -27,9 +27,10 @@ the owner as an explicit choice. Reference art: [docs/maze/](maze/) (generated b
 GEAS (`docs/geas-design.md`, branch `claude/spectrum-game-concept-2d0ecb`) stays
 locked and untouched. BARROWKEEP is the second real-Spectrum game, and its
 flick-screen world, sprite renderer and music engine are written as a reusable
-core GEAS can inherit. Only data goes in the 128's spare banks; all code, the
-stack and the interrupt sit in the memory a 48K machine has, so the core can
-still be shared even though this game no longer fits one.
+core GEAS can inherit. That core, the stack and the interrupt sit in the memory a
+48K machine has, so it can still be shared even though this game no longer fits
+one. What is this game's own (creatures, quests, title, ending, saving) was moved
+to a spare bank on 2026-12-22, when the program was 70 bytes from full.
 
 ## Machine and sound
 
@@ -81,9 +82,14 @@ still be shared even though this game no longer fits one.
   crows outside; hounds, guards and something colder inside. Plus **one
   unrepellable stalker** roaming the whole map, which can only be fled, and
   which the score reacts to.
-- **Controls: cursor keys and `0`.** Deliberately minimal — no QAOP, no
-  Kempston, no redefine screen. Beside anyone or anything that answers, the
-  bottom line says so and `0` talks, reads or prays instead of swinging.
+- **Controls: cursor keys, Space, `0` and `P`** (owner, 2026-12-22; it was
+  cursors and `0` alone). Space swings the sword. `0` talks, reads, prays and
+  uses, and Space will also use a thing (cut the oak) or send a speech on. `P`
+  stops the world and the music until it is pressed again. Still no QAOP, no
+  Kempston, no redefine screen.
+- **Explained once.** The first sorcerer he meets comes with how to beat him
+  (swing as the spell arrives, and it flies back), and the first flame of each
+  kind with what it does. Each is said once a game (`told_mage`, `told_flame`).
 
 ## Story, magic and puzzles
 
@@ -102,6 +108,23 @@ plays the story through on paper and refuses a world that cannot be finished.
 - **Sorcerers.** Fire, frost, mirror, hollow; one lair each, and any of them may
   turn up in the castle. Bat a bolt back with the sword to be rid of one. A bolt
   uses the stalker's place in the drawing, so they are never about together.
+- **Gold** (owner, 2026-12-22). Piles of five in 24 rooms, ten from a sorcerer in
+  his lair, two from a guard the first time he is hit. The count is beside the
+  crown. Ten hires Wren or buys the cook's hot dinner.
+- **Things to use.** The axe cuts the fallen oak in the Wolf Run, the pick clears
+  the rockfall in the Forgotten Way. Each is spent on its one job. `SPENT` in
+  story.mjs says what uses a thing up.
+- **Friends.** Wren the lockpick (ten gold) opens the strongroom under the Long
+  Wall, where the silver is. Sir Bran (for the asking) fells the ogre on the
+  king's stair, and shoves creatures aside on the way. One at a time, walking
+  where the hero has just walked. The stalker keeps away from two. A friend is
+  not drawn in a great one's room, and is back in the next.
+- **Great ones.** Four times the size of a man and past killing: a giant on the
+  East Wall, a rider in the Dark Passage, a worm at the Postern and another in
+  the Bone Pit. Each keeps strict time, so there is always a gap. A touch costs
+  a heart and puts him back at the door, whatever flame or grace he has; only a
+  ward or blindness lets him by. The checker refuses a room where one can be
+  walked round, or stands over a way in. The ogre only blocks.
 - **Gods.** Favour is earned by deeds, five stars at most, and spent at shrines:
   the Dagda heals, the Morrigan drives off the stalker, Lugh clears the room and
   shields. Brigid wants the library's candle.
@@ -118,7 +141,7 @@ plays the story through on paper and refuses a world that cannot be finished.
 - **The Barrow King** holds the High Seat once the crown is whole. He paces,
   gathers, charges until a wall stops him, and can be hurt only while he reels.
   Half beaten, he throws fire. He keeps his wounds if his man leaves or dies.
-- **Sound.** 54 effects in one table,
+- **Sound.** 58 effects in one table,
   [sounds.mjs](../scripts/barrowkeep-v4/sounds.mjs), all on channel C with noise
   where wanted, so none costs the music a note.
 
@@ -155,12 +178,21 @@ are kept only as a record of what not to do.
   Never in a lane — a repel-only combat model needs clear sightlines to be fair.
 - **Outdoor landmarks are 2×2 tiles.** Single-tile objects do not read as
   landmarks at play size, and landmarks are the only map this game has.
-- **Art law** (measured, see memory `spectrum-art-polarity`): PAPER black
-  everywhere, all colour is coloured INK, BRIGHT reserved for sprites and
-  light sources. Non-bright WHITE ink is the Spectrum's grey and carries the
-  stone.
-- Floors stay near-black so objects read as objects; ground tufts arrive in
-  clumps, never as even scatter.
+- **Solid colour** (owner, 2026-12-22, from three samples; coloured figures
+  alone, and brighter ink on black, were declined). Walls, woods and masonry fill
+  their cells with two colours, as the later Spectrum games did. This replaces
+  the first law, which was coloured ink on black paper everywhere. The outer
+  walls are yellow on red with cyan-on-blue buttresses, the castle white on blue
+  with red inner walls, the cellars blue on cyan, the woods black on green over
+  red trunks. Battlements are black on bright white.
+- **Floors stay black**, with nothing painted on them, so figures and objects
+  read as objects. Doorways, tombs, fires and whatever stands on a floor stay on
+  black too. Ground tufts arrive in clumps, never as even scatter.
+- **Every figure has two or three colours**, by body part: the hero has a gold
+  helmet, blue shield, white mail and blade, and red boots. A sorcerer's hat is
+  the colour of the spell he throws. A power the hero has gained, or a blinded or
+  reeling enemy, still shows as one colour over the body, because that is how the
+  player tells.
 - Hero 16×24, enemies 16×16, head drawn larger than feet, solid filled masses
   with black carved out for detail.
 - Status panel: heart row, four crown slots, lives and score in banded colour,
@@ -231,20 +263,60 @@ snapshot booting and AY registers making a sound from C.
   does, and drops the backlog so sound does not trail the picture.
 - **Memory map.** Program `0x8000` to `0xBDBD` (vector), table `0xBE00`, stack
   down from `0xC000`; the clean room and tables from `0x6000`; the stage, shift
-  tables and sprites in bank 0 at `0xC000`. Banks 1, 3, 4 and 6 hold a region
-  each, 7 what they share: sprites, speech, rules, room facts and sounds, copied
-  out as needed (`far_copy`). `page(0)` before touching the stage. The build
-  refuses a program that reaches the vector.
+  tables and sprites in bank 0 at `0xC000`. Bank 1 holds the grounds and the
+  castle, 3 the wall, 4 the below and the speech, 6 the second half of the
+  program, 7 what every region shares: sprites, rules, room facts, names and
+  sounds, copied out as needed (`far_copy`). The build refuses a program that
+  reaches the vector, or a bank past 16K, and prints what each has free.
+- **Code in a bank.** Everything between `begin_far_code` and `end_far_code` in
+  the C file is in bank 6 and is entered through `afar()`. It may call the main
+  part freely, but cannot see bank 0, so whatever touches the stage or sprites
+  must be in the main part, `page(0)` first and end with `page(home)`. Bank 6
+  because the odd ones are slowed by the screen. After a table or a string the
+  compiler quietly goes back to the main part: put tables above the line, and
+  `still_far_code` after a function with strings. The build names any that slip.
+- **Saving.** The game keeps 80 bytes at `0x7DB0` (`keep()`), at every door and
+  with every gain. The emulator cannot be asked for memory, so they are also
+  drawn black on black in the bottom corners of the screen, where the page reads
+  them from each frame ([barrowkeepSave.ts](../lib/barrowkeepSave.ts)) into
+  `localStorage`, and writes them into the snapshot on the next visit. Flags are
+  saved by number: add new ones at the end of `FLAGS`. Reordering flags, or
+  adding, removing or reordering rooms, makes old saves unreadable, and the game
+  then offers only a new game. New state that must last needs a byte in `saved`.
 - The four per-cell loops are Z80 assembly. In C the room ran at 20 steps a
   second against a target of 25.
 
 - Single self-contained C file is a hard pipeline constraint.
 - `-SO3` is fixed and miscompiles struct-array walks and post-call pointer
   re-reads — copy to locals (memory: `spectrum-sdcc-so3-miscompiles`).
+- **Colour.** `paint()` in [screen.mjs](../scripts/barrowkeep-v4/screen.mjs)
+  gives cells both their colours after they are drawn; the pairs are named at the
+  top of [highkeep.mjs](../scripts/barrowkeep-v4/highkeep.mjs), and `dress` in
+  realm.mjs colours whatever is set into a wall. Figures' colours are `TINTS` in
+  [figures.mjs](../scripts/barrowkeep-v4/figures.mjs), a cell taking that of the
+  body part over its middle. The exporter lays them out for every position,
+  because working them out in play made the king's fight miss one step in ten.
+  A figure in front of painted stone keeps the stone's paper, and turns white
+  where the two colours would match.
+- **Redraw.** Putting back the floor a figure is about to blank again was wasted
+  work, so `still_in` marks it to be left alone. Four fights with the king now
+  miss under 1% of their steps between them, against 2.6% before the colours went in.
+- **Four figures** can be about at once: hero, creature or great one, friend, and
+  stalker or bolt. A great one is as much to draw as the rest together, so while
+  one stands still with nobody near it is left as it is (`apart_from`), and so is
+  a friend who only waits. The rider never stands still: about 2% of steps in
+  his room run a fiftieth of a second late, against under 1% elsewhere.
+- **Old saves** lack the `NEWER` flag. `new_game()` opens the oak and the rocks
+  for them, gives ten gold, and settles the strongroom and ogre by how far they
+  had got, so nobody is shut in. The `older` test finishes nine of them on paper. A save
+  at a door that has since been walled up goes on from the first room, with
+  everything kept.
 - **Room storage.** A room is a plain 16x10 map of 16x16 tiles, 160 bytes. A
-  region may use 256 tiles and 1024 cells; 64 rooms fill less than half of each
-  bank. What is scarce is program space, not room space: 70 bytes are
-  left, so new content should be data, and new code must first free some.
+  region may use 256 tiles and 1024 cells. Free on 2026-12-22: 4.4K of main
+  program, 3.9K of bank 6 for more code, 0.3K shared (sprites go there: it is
+  full), and beside the rooms 7.7K in bank 3, 1.3K in bank 1 and almost nothing
+  in bank 4. Speech is in banks 4 and 3.
+  The bank for each region is `REGIONS` in export.mjs.
 - [world.mjs](../scripts/barrowkeep-v4/world.mjs) models what is solid and where
   exits lead. The exporter will not write a world with a one-way exit, an
   unreachable room or piece, or a way round the gate.
@@ -278,7 +350,15 @@ snapshot booting and AY registers making a sound from C.
 
 ## Stated assumptions (correct these if wrong)
 
-- A learned successful run is ~25–40 minutes. No in-game save, no continues.
+- A learned successful run is ~25–40 minutes. Progress is saved (owner,
+  2026-12-22, reversing "no in-game save, no continues"): he goes on from the
+  door he last came through. With no lives left he goes on from the first room
+  with three lives and no score, but all he has won. Being crowned ends the save.
 - Screen transitions are instant flicks, no wipe or scroll.
 - `0` is the swing key; Space is not read.
 - The stalker's aggression is constant, not scaled by pieces held.
+- He walks 100 pixels a second, a room in under two and a half (owner asked for
+  him to be quicker, 2026-12-22; it was half that). `HERO_PACES` in the C file
+  sets it, in pixel pairs a step; a swift flame adds one more. The
+  stalker was sped up with him and still has two thirds of his pace; the
+  creatures were not.

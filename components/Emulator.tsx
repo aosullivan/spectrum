@@ -180,6 +180,30 @@ function wakeAudio(onState: (state: AudioContextState) => void): () => void {
   };
 }
 
+/**
+ * JSSpeccy keeps the finished frames to itself, so catch its worker as it is made
+ * and look at each one on the way past. Listening from the constructor puts us
+ * ahead of JSSpeccy's own handler, which sends the buffer straight back to be
+ * drawn on: after that it is empty, so `onFrame` must take what it wants at once.
+ */
+function watchFrames(onFrame: (frame: Uint8Array) => void): () => void {
+  const Native = window.Worker;
+  class Caught extends Native {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options);
+      uninstall();
+      this.addEventListener("message", (e: MessageEvent) => {
+        if (e.data?.message === "frameCompleted") onFrame(new Uint8Array(e.data.frameBuffer));
+      });
+    }
+  }
+  const uninstall = () => {
+    if (window.Worker === Caught) window.Worker = Native;
+  };
+  window.Worker = Caught;
+  return uninstall;
+}
+
 // The Spectrum screen is 320x240; JSSpeccy wraps it in a menu bar and a status
 // bar and hard-codes the resulting pixel size inline from an integer zoom, so
 // CSS alone cannot make it fit. Pick the largest zoom that still fits instead.
@@ -202,10 +226,13 @@ type Props = {
   // 48 unless the game needs the 128's AY chip. A 128K snapshot will not boot
   // on a 48, so this has to match what the caller is about to load.
   machine?: 48 | 128 | 5;
+  // Every finished frame, in JSSpeccy's own layout. Read at mount: whether to
+  // listen at all is settled then, though the callback itself may change.
+  onFrame?: (frame: Uint8Array) => void;
 };
 
 export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
-  { onReady, machine = 48 },
+  { onReady, machine = 48, onFrame },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -215,6 +242,8 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
   const zoomRef = useRef<number>(0);
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
+  const onFrameRef = useRef(onFrame);
+  onFrameRef.current = onFrame;
   // Read inside the mount effect and by reset(); kept in a ref so changing it
   // never re-runs the effect and tears down a live emulator.
   const machineRef = useRef(machine);
@@ -248,6 +277,7 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
   useEffect(() => {
     let cancelled = false;
     let stopWaking = () => {};
+    let stopWatching = () => {};
     loadJSSpeccy()
       .then(() => {
         if (cancelled || !hostRef.current || !containerRef.current || !window.JSSpeccy)
@@ -255,6 +285,10 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
         stopWaking = wakeAudio((state) => {
           if (containerRef.current) containerRef.current.dataset.audio = state;
         });
+        if (onFrameRef.current)
+          stopWatching = watchFrames((frame) => {
+            if (!cancelled) onFrameRef.current?.(frame);
+          });
         const instance = window.JSSpeccy(hostRef.current, {
           zoom: fittingZoom(containerRef.current),
           machine: machineRef.current,
@@ -278,6 +312,7 @@ export const Emulator = forwardRef<EmulatorHandle, Props>(function Emulator(
     return () => {
       cancelled = true;
       stopWaking();
+      stopWatching();
       // Otherwise the machine, and now its music, plays on after the page is left.
       instanceRef.current?.exit();
       instanceRef.current = null;

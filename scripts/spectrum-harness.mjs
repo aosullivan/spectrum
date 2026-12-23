@@ -29,9 +29,9 @@ export async function boot(snaPath, { samplesPerFrame = 882 } = {}) {
   const loadPage = (page, bytes) => mem.set(bytes, machineMemory + page * PAGE_BYTES);
   for (const [file, page] of ROM_PAGES) loadPage(page, readFileSync(path.join(JSSPECCY, "roms", file)));
 
-  const sna = readFileSync(snaPath);
+  const sna = typeof snaPath === "string" ? readFileSync(snaPath) : Buffer.from(snaPath);
   const is128 = sna.length > SNA_HEADER + 49152 + 1;
-  if (!is128) throw new Error(`${path.basename(snaPath)} is a 48K snapshot; this harness boots 128K`);
+  if (!is128) throw new Error(`${typeof snaPath === "string" ? path.basename(snaPath) : "this"} is a 48K snapshot; this harness boots 128K`);
 
   core.setMachineType(128);
 
@@ -82,6 +82,8 @@ export async function boot(snaPath, { samplesPerFrame = 882 } = {}) {
     /** A byte of any of the 128's banks, by its address when paged in. */
     bank: (page, addr) => mem[machineMemory + page * PAGE_BYTES + (addr & 0x3fff)],
     pc: () => core.getPC(),
+    /** The finished picture, byte for byte what JSSpeccy hands the page. */
+    frame: () => mem.slice(core.FRAME_BUFFER.value, machineMemory),
     // runFrame() stops early and returns a status; the frame is only finished
     // once resumeFrame() reports 0. Calling runFrame() alone executes a sliver
     // of a frame, which silently looks like a hung program.

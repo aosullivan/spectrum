@@ -4,6 +4,9 @@
 // have been asked for one ink only, or finish() reports a clash. The v3
 // generator painted ink per cell after the fact, so it recoloured clashes
 // silently and could not show whether a design was really drawable.
+//
+// Solid colour is laid over that with paint(): the cells of a wall or a tree are
+// given both their colours, ink and paper, and what was drawn there keeps its shape.
 import { deflateSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
 
@@ -13,13 +16,17 @@ export const BLU = 1, RED = 2, MAG = 3, GRN = 4, CYA = 5, YEL = 6, WHT = 7, BR =
 export const LIT = 16;
 
 export class Screen {
-  constructor() { this.p = new Uint8Array(W * H); this.light = new Uint8Array(CW * CH).fill(BLU); }
+  constructor() { this.p = new Uint8Array(W * H); this.light = new Uint8Array(CW * CH).fill(BLU); this.skin = new Int16Array(CW * CH).fill(-1); }
+  /** Both colours of these cells. Ink 0 on a colour is black drawing on a solid; BRIGHT, on the ink, is for the pair. */
+  paint(cx, cy, w, h, [ink, paper]) { for (let y = Math.max(0, cy); y < Math.min(CH, cy + h); y++) for (let x = Math.max(0, cx); x < Math.min(CW, cx + w); x++) this.skin[y * CW + x] = ink | (paper << 4); }
+  /** Back to ink on black, each cell in what it was drawn with. */
+  unpaint(cx, cy, w, h) { for (let y = cy; y < cy + h; y++) for (let x = cx; x < cx + w; x++) this.skin[y * CW + x] = -1; }
   set(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < W && y < H) this.p[y * W + x] = c; }
   get(x, y) { return x >= 0 && y >= 0 && x < W && y < H ? this.p[y * W + x] : 0; }
   rect(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c); }
   h(x, y, w, c) { this.rect(x, y, w, 1, c); }
   v(x, y, h, c) { this.rect(x, y, 1, h, c); }
-  clearCells(cx, cy, w, h) { this.rect(cx * 8, cy * 8, w * 8, h * 8, 0); }
+  clearCells(cx, cy, w, h) { this.rect(cx * 8, cy * 8, w * 8, h * 8, 0); this.unpaint(cx, cy, w, h); }
   cellEmpty(cx, cy) { for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if (this.get(cx * 8 + i, cy * 8 + j)) return false; return true; }
   /** '#' sets, '.' clears when opaque, ' ' never touches. ink: number or one per cell row. */
   stamp(x, y, rows, ink, { opaque = false, flip = false } = {}) {
@@ -59,7 +66,8 @@ export class Screen {
       }
       if (seen.size > 1) clashes.push(`${cx},${cy}:${[...seen.keys()].join("/")}`);
       let n = 0; for (const v of seen.values()) n += v;
-      attr[cy * CW + cx] = [...seen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+      const skin = this.skin[cy * CW + cx]; if (skin >= 0) seen.size > 1 && clashes.pop();       // one ink now, whatever they were drawn in
+      attr[cy * CW + cx] = skin >= 0 ? (skin >> 4 || seen.size ? skin : 0) : [...seen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
       set += n; if (n < 32) dark++; if (n && cy < PLAY) dens.push(n / 64);
     }
     this.attr = attr;
@@ -69,8 +77,7 @@ export class Screen {
   rgb() {
     const o = Buffer.alloc(W * H * 3);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (!this.p[y * W + x]) continue;
-      const a = this.attr[(y >> 3) * CW + (x >> 3)], v = a & 8 ? 255 : 215, k = (y * W + x) * 3;
+      const q = this.attr[(y >> 3) * CW + (x >> 3)], a = (this.p[y * W + x] ? q & 7 : (q >> 4) & 7) | (q & 8), v = a & 8 ? 255 : 215, k = (y * W + x) * 3;
       o[k] = a & 2 ? v : 0; o[k + 1] = a & 4 ? v : 0; o[k + 2] = a & 1 ? v : 0;
     }
     return o;
