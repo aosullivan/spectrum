@@ -84,7 +84,7 @@ const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
   ["mend", -2195, 1218],
   ["ward", -2957, 1400],
   ["hush", -2850, 1850],
-  ["nova", 2097, 1298],
+  ["nova", 2146, 1291],
   ["mend", 2730, 1411],
   ["ward", 3146, 1650],
   ["hush", 3761, 1785],
@@ -108,6 +108,8 @@ const LEFT_BY: Readonly<Record<string, Spell>> = {
   giant: "mend",
   raiders: "nova",
   king: "mend",
+  watchers: "hush",
+  frost: "ward",
 };
 
 interface Scroll {
@@ -156,6 +158,12 @@ export class Satchel {
   leave(pack: string, x: number, y: number): void {
     const spell = LEFT_BY[pack];
     if (spell && slot(spell) < this.known) this.scrolls.push({ spell, x, y, taken: null, dropped: true });
+  }
+
+  /** One of those she can read, left at (x, y) by something that kept no lair. */
+  leaveOne(x: number, y: number, t: number): void {
+    const { id } = SPELLS[Math.floor(t * 10) % this.known];
+    this.scrolls.push({ spell: id, x, y, taken: null, dropped: true });
   }
 
   /** One more of each that she can read. It is what people pay in. */

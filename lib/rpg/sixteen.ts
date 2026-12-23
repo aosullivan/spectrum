@@ -15,10 +15,11 @@
 // Nothing here runs unless `sixteenBit()` says so.
 
 import {
-  B, BC, BR, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
-  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, Y, type PaletteTable,
+  B, BC, BR, BW, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
+  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, W, Y, type PaletteTable,
 } from "@/lib/rpg/palette";
-import { lowMoon } from "@/lib/rpg/look";
+import { bayer } from "@/lib/rpg/dither";
+import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
 /** The sky: one index, whose colour `compose` changes on every line. */
@@ -53,6 +54,17 @@ export const STONE0 = MAP0 + Object.keys(MAP_RGB).length * 2;
 const STONE_SUN = [[34, 32, 50], [60, 60, 80], [90, 92, 108], [124, 126, 136], [162, 160, 160], [204, 196, 182], [248, 230, 194]] as const;
 const STONE_MOON = [[14, 16, 32], [26, 32, 56], [46, 54, 86], [70, 82, 118], [104, 118, 154], [146, 162, 198], [202, 216, 242]] as const;
 export const STONE_N = STONE_SUN.length;
+/** Shadow to sunlit edge. The Spectrum has no grey ladder, only its whites. */
+const SPECTRUM = [K, DIM0 + W, DIM0 + W, W, W, BW, BW] as const;
+
+/** A tone of stone, 0 to 1, with a short seam between one and the next. */
+export function stone(level: number, sx: number, sy: number): number {
+  const l = Math.max(0, Math.min(0.9999, level)) * (STONE_N - 1);
+  const i = Math.floor(l);
+  const step = bayer(sx, sy) < (l - i - 0.5) / 0.7 + 0.5 ? i + 1 : i;
+  return sixteenBit() ? STONE0 + step : SPECTRUM[step];
+}
+
 /**
  * What the mage wears, in colours nothing else has, so that he is the same man
  * in every land: five tones of cloak, four of what is under it, three of trim,

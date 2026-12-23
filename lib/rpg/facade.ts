@@ -13,7 +13,9 @@
 // Walls are cut into short lengths, each sorted at its own depth, so a figure
 // beside the far end of a long wall is not painted over by its near end.
 
-import { bayer, noise } from "@/lib/rpg/dither";
+import { bayer, noise, rung } from "@/lib/rpg/dither";
+
+export { rung };
 import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { wallMap } from "@/lib/rpg/lowsun";
 import { TIMBER0 } from "@/lib/rpg/sixteen";
@@ -31,13 +33,6 @@ export const CLEAR = -1;
 export const oak = () => (sixteenBit() ? TIMBER0 : RAMP_G0);
 export const mod = (v: number, n: number) => ((v % n) + n) % n;
 const clamp = (v: number) => Math.max(0, Math.min(0.9999, v));
-
-/** A rung of a seven-step ramp, dithered only close to the change. */
-export function rung(base: number, level: number, x: number, y: number): number {
-  const l = clamp(level) * 6;
-  const i = Math.floor(l);
-  return base + (bayer(x, y) < (l - i - 0.5) / 0.6 + 0.5 ? i + 1 : i);
-}
 
 /** Everything about the eye a surface needs, worked out once a frame. */
 export interface View {

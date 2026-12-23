@@ -14,7 +14,7 @@
 // only thing that changes here is the colour of the edge: gold to silver.
 
 import type { Ramp } from "@/lib/rpg/dither";
-import { lowMoon, sixteenBit } from "@/lib/rpg/look";
+import { LIGHT_AZIMUTH, lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { HEATH0, STONE0, TIMBER0, mixInk } from "@/lib/rpg/sixteen";
 import {
   BC,
@@ -36,7 +36,6 @@ import {
   Y,
 } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
-import { LIGHT_AZIMUTH } from "@/lib/rpg/shadow";
 
 function inkMap(change: Record<number, number>): Uint16Array {
   const map = new Uint16Array(PALETTE_N);

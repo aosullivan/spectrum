@@ -217,6 +217,52 @@ all in `lib/rpg/lands.ts`; add a place there first.
   average where there were 2.7; and the clear road between lairs went from 5 seconds to 14.
   The woods grow in stands with open glades between (`woodAt` in `world.ts`). Before
   adding a place, find it 600 units of its own. A hint tells him to hold `Shift`.
+- **Somebody about** (2026-12-23: "a bit deserted. need a few more packs of enemies (not
+  too many) and also the odd random solo tougher enemy"). Eight small lairs stand beside
+  the long bare stretches of the ways (`PITCHES` in `lands.ts`: `band`, `southroad`,
+  `thicket`, `gallows`, `watchers`, `reeds`, `frost`, `statues`), 115 to 185 off to one
+  side, so most can be seen from the way and gone round. They have no name on the map.
+- **One stray at a time** (`strays.ts`): a troll, ogre, giant spider, bone knight,
+  phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
+  random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
+  It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
+  one scroll, teaches nothing and is not saved. The next comes one to two minutes of
+  peaceful walking later. Someone who keeps moving nearly always wins; standing still is
+  a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
+  alone it would never land a blow.
+- **How busy that makes it**, by a simulated walker on the ways for an hour: 1.4 fights a
+  minute on the crammed map, 0.7 once spread out ("deserted"), 1.2 now, with 36 seconds of
+  quiet between them in the middle case and a stray in sight every three or four minutes.
+- **Harder to cross** (2026-12-23: "it should be a bit harder to traverse the entire map";
+  the user took all six of the ideas offered, the second only in part).
+  - **Something lies between the moor and each of the others** (`BORDERS` in `borders.ts`):
+    a river to the mire, a river of fire to the burnt land, mountains to the fells and a
+    gorge to the desert. Each can be crossed in two places and no others. The first is on the
+    trodden way (The Long Bridge, The Fire Bridge, The Pass, The Rock Bridge); the second is
+    for whoever goes looking (The Ford, The Black Causeway, The Goat Pass, The Old Arch).
+    Lit stones stand in pairs at both ends. Two lairs were moved to them, none added:
+    `southroad` to the rock bridge, `watchers` to the long bridge. Rock stops a bolt; water
+    and a gorge do not.
+  - **The world has an edge**: sea west, east and at the corners, cliffs north, and a
+    sandstorm south of y = -2880 that blows him back out.
+  - **Running tires him** (`toil.ts`): six seconds of `Shift`, four to get it back, and a
+    small bar beside him while there is less than all of it. Never on a trodden way, on the
+    ley, indoors, by a fire, or with anything after him, so fights are as they were.
+  - **One mild thing to a land, off its ways only**, and never in a fight: deep water in the
+    mire (and the ford) takes his pace to 0.6; 26 seconds of snow and the cold begins to take
+    his life, never past a quarter; the desert tires him 1.8 times as fast and he does not
+    mend in it; the burnt land has its lava, as before.
+  - **Three things put an end to it**, each for an errand already there: the innkeeper's
+    warm cloak (`road`), the soldier's fireproof boots (`raiders`, for the burnt land's own
+    ground, not for lava indoors) and the nomad's cloak of shade (`mouth`). None is needed to
+    get anywhere, and nobody has to have one to earn it. They are worked out from the errands
+    (`count` in `game.ts`), so an old save has whatever it had earned.
+  - **Blue fires are ways to travel.** Coming within 95 of one is enough to know it. At the
+    one he wakes at, `E` opens a list of the rest: arrows choose, `E` goes, `M` stays. Not
+    with something after him. He wakes at whichever he went to.
+  - The compass, the corner map and the gold line all lead to the next crossing, not
+    straight at the goal (`routeTo`), and the distance is by that way.
+  - An old save that stood where there is now water or rock wakes on the nearest good ground.
 - **Three ley-stones** are the long aim. Kill what keeps one, touch it, and it wakes:
   a gem lights on the panel. With all three awake he mends anywhere as he would on
   the leyline.
@@ -239,6 +285,12 @@ all in `lib/rpg/lands.ts`; add a place there first.
   them. A place shows as `?` until he has been there. The list at the side is what there
   is to do on the sheet that is showing, numbered to match its marks. What there is no
   room to list has a plain gold dot, and the last line says how many more there are.
+  He is always the pink arrowhead marked `YOU`, never at the edge (2026-12-23: "i cant
+  actually tell where i am on this map of which way to go"): the sheet he is on slides
+  so that he is at least 330 inside it. Each sheet takes in what lies round its land, and
+  marks the crossings with two white strokes. A gold dotted line leads from him to the goal, or to an arrow at the
+  edge if it is off the sheet; the rose has the same gold mark, and the side says it in
+  words (`GO NORTH WEST`). On a sheet he is not on, a pink arrow at the edge says where he is.
 
 ## Saving (built 2026-12-22)
 

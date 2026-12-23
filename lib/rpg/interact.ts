@@ -23,6 +23,8 @@ export type Interaction =
   | { kind: "bless"; name: string; lines: readonly string[] }
   /** Where she will wake, from now on. */
   | { kind: "waystone" }
+  /** From the fire she wakes at to any other she has been to. */
+  | { kind: "travel" }
   /** One of the three that have gone dark (errands.ts), by which land it is in. */
   | { kind: "stone"; which: number }
   /** Up a rope, or down it: which of the place's own. */

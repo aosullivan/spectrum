@@ -46,6 +46,13 @@ export function rampColour(ramp: Ramp, level: number, x: number, y: number): num
   return bayer(x, y) < l - step ? ramp[step + 1] : ramp[step];
 }
 
+/** A rung of a seven-step ramp, dithered only close to the change. */
+export function rung(base: number, level: number, x: number, y: number): number {
+  const l = Math.max(0, Math.min(0.9999, level)) * 6;
+  const i = Math.floor(l);
+  return base + (bayer(x, y) < (l - i - 0.5) / 0.6 + 0.5 ? i + 1 : i);
+}
+
 /** Value noise on a `cell`-sized lattice, smoothstep-interpolated, 0..1. */
 export function noise(
   hash: (x: number, y: number) => number,

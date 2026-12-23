@@ -6,6 +6,7 @@
 // thing here that is the thing to do. It is kept until it is done or she turns
 // to another, so that it never flits from one to the next as she walks.
 
+import { lengthOf, routeTo } from "@/lib/rpg/borders";
 import type { Denizen } from "@/lib/rpg/denizens";
 import { ERRANDS, LEY_STONES, type Errand, type Errands } from "@/lib/rpg/errands";
 import type { Spot } from "@/lib/rpg/lands";
@@ -24,6 +25,9 @@ export interface Goal {
   close: boolean;
   /** Where it really is, if that is under or over the moor and (x, y) is only the door to it. */
   within?: Spot;
+  /** What there is to be made for first, if that is not it, and how far it all comes to. */
+  via?: Spot;
+  far?: number;
 }
 
 /** What the game knows that a goal depends on. */
@@ -81,8 +85,8 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
   if (!p.beaten("gate")) {
     all.push({ id: "gate", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: OPEN });
   }
-  const far = (g: Goal) => Math.hypot(g.x - x, g.y - y);
-  return all.sort((a, b) => a.rank - b.rank || far(a) - far(b));
+  const far = new Map(all.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));
+  return all.sort((a, b) => a.rank - b.rank || far.get(a)! - far.get(b)!);
 }
 
 /** The one she is on: whichever it was, while there is still something to it. */
