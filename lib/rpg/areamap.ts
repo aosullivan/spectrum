@@ -17,7 +17,7 @@
 // looking for a key in the east alcove.
 
 import { wrapText } from "@/lib/rpg/interact";
-import { TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { LAND_NAMES, PLACES_BEYOND, TRACKS, fromPool, landAt, type Land } from "@/lib/rpg/lands";
 import { RUINS } from "@/lib/rpg/ruins";
@@ -138,6 +138,8 @@ interface Place {
   side: 1 | -1;
   dy: number;
   built: boolean;
+  /** Not on it until she has come across it: nobody has told her of this one. */
+  found?: true;
 }
 const PLACES: Readonly<Record<Land, readonly Place[]>> = {
   moor: [
@@ -148,6 +150,7 @@ const PLACES: Readonly<Record<Land, readonly Place[]>> = {
     { pos: TOWER_POS, name: "BLACK TOWER", side: 1, dy: -9, built: true },
     { pos: HERMITAGE_POS, name: "THE HERMITAGE", side: -1, dy: -16, built: true },
     { pos: GROVE_POS, name: "GROVE", side: 1, dy: 0, built: false },
+    { pos: CLIFF_POS, name: "THE CLIFF", side: 1, dy: -11, built: false, found: true },
     { pos: CIRCLE_POS, name: "STONE CIRCLE", side: -1, dy: 0, built: false },
   ],
   mire: beyond("mire"),
@@ -448,8 +451,10 @@ function drawNeighbours(s: Screen, from: Land): void {
   const y = EDGE.y1 - 16;
   const west = sheetBeside(from, -1, 0);
   if (west) {
-    head(EDGE.x0 + 2, y + 2, -1, 0);
-    label(s, name(west), EDGE.x0 + 9, y, BY);
+    // The cliff is in that corner of the moor.
+    const over = from === "moor" ? y - 12 : y;
+    head(EDGE.x0 + 2, over + 2, -1, 0);
+    label(s, name(west), EDGE.x0 + 9, over, BY);
   }
   const east = sheetBeside(from, 1, 0);
   if (east) {
@@ -551,7 +556,7 @@ function drawChart(s: Screen, state: MapState): void {
   // size — and every clearing is cut before anything is written into any of
   // them, because interleaved one place's mark erases the middle of its
   // neighbour's name.
-  const laid = PLACES[state.sheet].map((p) => {
+  const laid = PLACES[state.sheet].filter((p) => !p.found || state.seen.has(p.name)).map((p) => {
     const { px, py } = plot(sheet, p.pos.x, p.pos.y);
     const known = state.sheet === "moor" || state.seen.has(p.name);
     const name = known ? p.name : "?";

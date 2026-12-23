@@ -8,6 +8,7 @@
 import { blackLoft, blackSummit, blackTower } from "@/lib/rpg/blacktower";
 import { drawChamber, drawnIn, type Chamber } from "@/lib/rpg/chamber";
 import { chasm } from "@/lib/rpg/chasm";
+import { cliff } from "@/lib/rpg/cliff";
 import { gulch } from "@/lib/rpg/gulch";
 import { heavens } from "@/lib/rpg/heavens";
 import { hovel } from "@/lib/rpg/hovel";
@@ -20,7 +21,7 @@ import { LAVA, dress } from "@/lib/rpg/skins";
 import { trolls } from "@/lib/rpg/trolls";
 import { underkeep } from "@/lib/rpg/underkeep";
 import { underworld } from "@/lib/rpg/underworld";
-import { GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
+import { CLIFF_DOORSTEP, GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
 import { keepRoof } from "@/lib/rpg/leads";
 
 export type { RealmId };
@@ -39,7 +40,7 @@ const BUILD: Readonly<Record<RealmId, () => Plan>> = {
   under: underworld,
   heavens,
   roof: keepRoof,
-  gulch, trolls, maze, chasm, hovel,
+  gulch, trolls, maze, chasm, hovel, cliff,
 };
 const IDS = Object.keys(BUILD) as RealmId[];
 
@@ -49,6 +50,7 @@ export const WAYS_IN: Readonly<Record<string, Passage>> = {
   tower: { kind: "realm", id: "tower", x: 184, y: 50, yaw: 0 },
   gulch: { kind: "realm", id: "gulch", x: 384, y: 44, yaw: 0 },
   hovel: { kind: "realm", id: "hovel", x: 104, y: 44, yaw: 0 },
+  cliff: { kind: "realm", id: "cliff", x: 200, y: 108, yaw: 0, flush: true },
 };
 
 export interface Realm extends Plan {
@@ -142,16 +144,28 @@ export function landing(to: Passage): CameraState {
   return { ...at, yaw: to.yaw, elev: floorIn(realm(to.id), at.x, at.y) };
 }
 
-/** Where on the moor the way in to it is, for whatever has to be put on a map of that. */
+/** A place in one that stands up on the moor, as a place on that. */
+export function onMoor(r: Realm, at: { x: number; y: number }): { x: number; y: number } {
+  const over = r.over?.();
+  return over ? { x: at.x - r.ox + over.x, y: at.y + over.y } : { x: at.x, y: at.y };
+}
+/** And a place on the moor, as one in it. */
+export function offMoor(r: Realm, at: { x: number; y: number }): { x: number; y: number } {
+  const over = r.over?.();
+  return over ? { x: at.x - over.x + r.ox, y: at.y - over.y } : { x: at.x, y: at.y };
+}
+
+/** Where on the moor she is, if she is up on it; or where the way in to it is, for whatever has to be put on a map of that. */
 export function overhead(x: number, y: number): { x: number; y: number } {
   const id = whichRealm(x);
+  if (id && realm(id).over) return onMoor(realm(id), { x, y });
   return id ? DOORSTEPS[first(id)] ?? { x, y } : { x, y };
 }
 
 /** What each of them is reached through; none of them has more than the one way to it. */
 const THROUGH: Readonly<Record<RealmId, RealmId | null>> = {
   keep: null, roof: "keep", under: "keep", tower: null, loft: "tower", summit: "loft", heavens: "summit",
-  gulch: null, maze: "gulch", trolls: "gulch", chasm: "trolls", hovel: null,
+  gulch: null, maze: "gulch", trolls: "gulch", chasm: "trolls", hovel: null, cliff: null,
 };
 /** The one with a door on the moor that it is reached through in the end, and where that door is. */
 const first = (id: RealmId): RealmId => {
@@ -159,7 +173,7 @@ const first = (id: RealmId): RealmId => {
   return next ? first(next) : id;
 };
 const DOORSTEPS: Partial<Record<RealmId, { x: number; y: number }>> = {
-  keep: KEEP_DOORSTEP, tower: TOWER_DOORSTEP, gulch: GULCH_DOORSTEP, hovel: HOVEL_DOORSTEP,
+  keep: KEEP_DOORSTEP, tower: TOWER_DOORSTEP, gulch: GULCH_DOORSTEP, hovel: HOVEL_DOORSTEP, cliff: CLIFF_DOORSTEP,
 };
 const wayTo = (id: RealmId | null): readonly (RealmId | null)[] => (id === null ? [null] : [...wayTo(THROUGH[id]), id]);
 
@@ -210,6 +224,12 @@ export function eyeIn(r: Realm, cam: CameraState): CameraState {
   const c: Chamber = r.chamber;
   const local = drawnIn(c, { ...cam, x: cam.x - r.ox });
   return { ...local, x: local.x + r.ox };
+}
+
+/** One that stands up on the moor, as it is seen from there: a thing among other things. */
+export function drawAmong(s: Screen, r: Realm, cam: CameraState, t: number): void {
+  dress(r.inks, t, 0);
+  drawChamber(s, r.chamber, { ...cam, ...offMoor(r, cam), x: offMoor(r, cam).x - r.ox }, r.beyond, t, 0, true);
 }
 
 /** The stone of it, and what is round it. */
