@@ -14,11 +14,13 @@
 import { glyph } from "@/lib/rpg/assets";
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { drawn } from "@/lib/rpg/icons";
 import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
-import { DOORWAYS, GREENWOOD_X, KEEP_BOXES, featuresNear } from "@/lib/rpg/world";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
+import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
+import { DOORWAYS, GREENWOOD_X, KEEP_BOXES, KEEP_POS, featuresNear } from "@/lib/rpg/world";
 import { HERMITAGE_BOXES } from "@/lib/rpg/hermitage";
+import { RUIN_BOXES } from "@/lib/rpg/ruins";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
 
 /**
@@ -73,6 +75,8 @@ export interface DialPlan {
 export interface PanelState {
   /** How many of each scroll she has, in the order of their keys. */
   scrolls: readonly number[];
+  /** How many of the spells she knows, from the first. */
+  known: number;
   /** The one just picked up, or -1. */
   fresh: number;
   /** How much is left, 0 to 1, of a spell that lasts. */
@@ -259,9 +263,12 @@ export function drawDial(s: Screen, p: PanelState): void {
 }
 
 /** Footprints of everything you can walk round, and where their doors are. */
-const BUILT = [...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES].filter(
-  (b) => b.base === 0 && b.w > 20 && b.d > 20 && b.detail !== "opening",
-);
+const BUILT = [
+  ...[...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES].filter(
+    (b) => b.base === 0 && b.w > 20 && b.d > 20 && b.detail !== "opening",
+  ),
+  ...RUIN_BOXES.filter((b) => b.base === 0),
+];
 
 /**
  * The ground about her as it actually is: every tree where it stands and every
@@ -312,11 +319,12 @@ function drawGround(
     for (const d of DOORWAYS) plot(d.x, d.y - 6, BY);
   }
 
-  // The leyline, the road she travels, running north along world x = 0. Half
+  // The leyline, the road she travels, running north along world x = 0 as far
+  // as the keep. Half
   // its pixels, so it reads as a thread laid over the ground rather than as a
   // cyan bar cutting the dial in two.
   const rx = -p.cam.x;
-  for (let ry = -range; ry <= range; ry += 3) {
+  for (let ry = -range; ry <= Math.min(range, KEEP_POS.y - p.cam.y); ry += 3) {
     const px = cx + Math.round(((rx * cos - ry * sin) * half) / range);
     const py = cy - Math.round(((rx * sin + ry * cos) * half) / range);
     if (((px + py) & 1) === 0 && px >= x && px < x + size && py >= y && py < y + size) {
@@ -395,11 +403,27 @@ export function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[
   }
 }
 
+/** The lost things: a lantern, a bell, a horn. */
+const FOUND: Readonly<Record<string, readonly string[]>> = {
+  LANTERN: [".yy.", "yooy", "yowy", "yooy", "yyyy"],
+  BELL: ["..y..", ".yoy.", ".yoy.", "yyyyy", "..w.."],
+  HORN: ["....w", "o..oy", "yooy.", ".yy.."],
+};
+
 /** Tiny inventory marks sit under the gems without changing the HUD grid. */
 export function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]): void {
   let cx = x;
-  for (const item of carried.slice(0, 2)) {
-    if (item === "TORC") {
+  // What there is room for, the latest found first to be shown.
+  for (const item of carried.slice(-3)) {
+    const mark = FOUND[item];
+    if (mark) {
+      mark.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) {
+          if (row[i] !== ".") s.px(cx + i, y + j, row[i] === "o" ? BY : row[i] === "w" ? BW : Y);
+        }
+      });
+      cx += mark[0].length + 2;
+    } else if (item === "TORC") {
       s.rect(cx + 1, y, 4, 1, Y);
       s.px(cx, y + 1, BY);
       s.px(cx + 5, y + 1, BY);
@@ -417,9 +441,24 @@ export function drawCarried(s: Screen, x: number, y: number, carried: readonly s
   }
 }
 
+const faints = new Map<Sprite, Map<number, Sprite>>();
+/** A power she has no scroll of: its shape, in one ink. */
+export function faint(of: Sprite, ink: number, bed = K): Sprite {
+  let inks = faints.get(of);
+  if (!inks) faints.set(of, (inks = new Map()));
+  // The hour changes the panel's inks, and so these.
+  const key = ink * 256 + bed;
+  let hit = inks.get(key);
+  if (!hit) {
+    hit = { w: of.w, h: of.h, data: of.data.map((v) => (v === T ? T : v === K ? bed : ink)) };
+    inks.set(key, hit);
+  }
+  return hit;
+}
+
 /**
  * The Spectrum's panel: a slot for each scroll along the top, with the key that
- * casts it, its name and a light for each one she has, and the lifeforce rail
+ * casts it, what it does and a light for each one she has, and the lifeforce rail
  * under them. The sixteen-bit game has its own (board.ts).
  */
 export function drawPanel(s: Screen, p: PanelState): void {
@@ -437,17 +476,23 @@ export function drawPanel(s: Screen, p: PanelState): void {
     s.rect(x, 190, 2, 2, BW);
   }
 
-  SPELLS.forEach(({ name }, i) => {
+  SPELLS.forEach(({ id }, i) => {
     const { ink } = spellInks(i);
     const x = 3 + i * 53;
+    // One she has yet to learn is only a place on the panel.
+    if (i >= p.known) {
+      drawWindow(s, x, 154, 52, 20, line);
+      return;
+    }
     const n = p.scrolls[i];
     const fresh = p.fresh === i && (Math.floor(p.t * 10) & 1) === 0;
     drawWindow(s, x, 154, 52, 20, fresh ? BW : p.working[i] > 0 ? ink : n > 0 ? lit : line);
-    drawText(s, String(i + 1), x + 4, 157, 2, n > 0 ? BW : line);
-    drawText(s, name, x + 17, 157, 1, n > 0 ? ink : line);
+    drawText(s, String(i + 1), x + 4, 159, 2, n > 0 ? BW : line);
+    const art = drawn(id, "bare");
+    s.blit(n > 0 ? art : faint(art, line), x + 14, 155 + ((18 - art.h) >> 1));
     for (let k = 0; k < MOST; k++) {
-      s.rect(x + 17 + k * 9, 165, 7, 5, k < n ? ink : line);
-      if (k >= n) s.rect(x + 18 + k * 9, 166, 5, 3, K);
+      s.rect(x + 33 + k * 6, 161, 5, 7, k < n ? ink : line);
+      if (k >= n) s.rect(x + 34 + k * 6, 162, 3, 5, K);
     }
     if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
   });

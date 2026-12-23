@@ -28,6 +28,21 @@ import { hash, type Sprite } from "@/lib/rpg/screen";
 import type { Cue } from "@/lib/rpg/sound";
 import type { Cry, Mood } from "@/lib/rpg/voices";
 import type { Stance } from "@/lib/rpg/sculpt";
+import {
+  BARROWS_POS,
+  CAIRN_POS,
+  CARRION_POS,
+  CINDER_POS,
+  FORT_POS,
+  HOLLOW_POS,
+  RAIDERS_POS,
+  RING_POS,
+  SLAG_POS,
+  SNOWCAMP_POS,
+  SUNKEN_POS,
+  WATCHTOWER_POS,
+} from "@/lib/rpg/lands";
+import { WATCHTOWER_TOP } from "@/lib/rpg/ruins";
 import { CAMP_POS, GRAVES_POS, HENGE_POS, ROOKERY_POS, resolveMove } from "@/lib/rpg/world";
 
 export type Kind = "goblin" | "orc" | "ghoul" | "spider" | "wraith" | "raven" | "gargoyle";
@@ -119,6 +134,11 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
   kind: Kind; x: number; y: number; h: number; phase: number;
   /** What it sits on until it is roused. */
   perch?: number;
+  /** What it can take, if that is more than most of its kind. */
+  life?: number;
+  /** How much harder it hits than they do, and how much further it reaches. */
+  might?: number;
+  size?: number;
 }>>> = {
   // Waiting by the road north, off to one side of it.
   road: [
@@ -155,16 +175,84 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "wraith", x: HENGE_POS.x + 40, y: HENGE_POS.y + 30, h: 26, phase: 2.4 },
     { kind: "wraith", x: HENGE_POS.x - 10, y: HENGE_POS.y + 50, h: 26, phase: 4.3 },
   ],
-  // The keep's own: two on the road at the gate, and two on its towers.
+  // The keep's own: one either side of the gate, which is barred while either
+  // stands (see sealed below), and two on its towers.
   gate: [
-    { kind: "orc", x: -62, y: 1078, h: 26, phase: 0.4 },
-    { kind: "orc", x: 66, y: 1096, h: 27, phase: 3.1 },
+    { kind: "orc", x: -46, y: 1188, h: 26, phase: 0.4, life: 14 },
+    { kind: "orc", x: 46, y: 1188, h: 27, phase: 3.1, life: 14 },
   ],
   towers: [
     { kind: "gargoyle", x: -108, y: 1236, h: 25, phase: 0, perch: 120 },
     { kind: "gargoyle", x: 108, y: 1236, h: 25, phase: 2, perch: 104 },
   ],
+
+  // ---- the mire
+  hollow: [
+    { kind: "spider", x: HOLLOW_POS.x - 24, y: HOLLOW_POS.y + 20, h: 15, phase: 1 },
+    { kind: "spider", x: HOLLOW_POS.x + 32, y: HOLLOW_POS.y + 14, h: 14, phase: 2.6 },
+    { kind: "spider", x: HOLLOW_POS.x + 8, y: HOLLOW_POS.y - 34, h: 16, phase: 4.2 },
+    { kind: "spider", x: HOLLOW_POS.x - 40, y: HOLLOW_POS.y - 22, h: 14, phase: 5.5 },
+    { kind: "spider", x: HOLLOW_POS.x + 14, y: HOLLOW_POS.y + 48, h: 15, phase: 0.2 },
+  ],
+  sunken: [
+    { kind: "ghoul", x: SUNKEN_POS.x - 40, y: SUNKEN_POS.y - 16, h: 23, phase: 0.5 },
+    { kind: "ghoul", x: SUNKEN_POS.x + 44, y: SUNKEN_POS.y - 4, h: 22, phase: 2.1 },
+    { kind: "ghoul", x: SUNKEN_POS.x + 4, y: SUNKEN_POS.y + 38, h: 24, phase: 3.9 },
+  ],
+  carrion: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ kind: "raven" as const, ...CARRION_POS, h: 13 + (i % 2), phase: i * 0.9 })),
+  brood: [
+    { kind: "spider", x: RING_POS.x, y: RING_POS.y - 6, h: 38, phase: 0, life: 40, might: 2, size: 1.6 },
+    { kind: "spider", x: RING_POS.x - 52, y: RING_POS.y - 26, h: 14, phase: 1.4 },
+    { kind: "spider", x: RING_POS.x + 54, y: RING_POS.y - 18, h: 14, phase: 3.3 },
+  ],
+
+  // ---- the fells
+  barrows: [
+    { kind: "wraith", x: BARROWS_POS.x - 60, y: BARROWS_POS.y - 14, h: 26, phase: 0.6 },
+    { kind: "wraith", x: BARROWS_POS.x + 6, y: BARROWS_POS.y - 4, h: 27, phase: 2.2 },
+    { kind: "wraith", x: BARROWS_POS.x + 70, y: BARROWS_POS.y - 18, h: 26, phase: 4.8 },
+  ],
+  snowcamp: [
+    { kind: "goblin", x: SNOWCAMP_POS.x - 30, y: SNOWCAMP_POS.y - 26, h: 19, phase: 0.3 },
+    { kind: "goblin", x: SNOWCAMP_POS.x + 26, y: SNOWCAMP_POS.y - 8, h: 18, phase: 1.9 },
+    { kind: "orc", x: SNOWCAMP_POS.x - 34, y: SNOWCAMP_POS.y + 6, h: 26, phase: 5 },
+  ],
+  watchtower: [
+    { kind: "gargoyle", x: WATCHTOWER_POS.x + 16, y: WATCHTOWER_POS.y - 16, h: 25, phase: 0.4, perch: WATCHTOWER_TOP },
+    { kind: "gargoyle", x: WATCHTOWER_POS.x + 20, y: WATCHTOWER_POS.y + 18, h: 24, phase: 2.7, perch: WATCHTOWER_TOP },
+  ],
+  giant: [
+    { kind: "orc", x: CAIRN_POS.x, y: CAIRN_POS.y - 8, h: 50, phase: 0, life: 46, might: 1.15, size: 1.5 },
+  ],
+
+  // ---- the burnt land
+  raiders: [
+    { kind: "goblin", x: RAIDERS_POS.x - 30, y: RAIDERS_POS.y - 34, h: 19, phase: 0.9 },
+    { kind: "goblin", x: RAIDERS_POS.x + 34, y: RAIDERS_POS.y + 2, h: 18, phase: 2.4 },
+    { kind: "goblin", x: RAIDERS_POS.x - 6, y: RAIDERS_POS.y + 40, h: 20, phase: 3.8 },
+    { kind: "orc", x: RAIDERS_POS.x + 44, y: RAIDERS_POS.y + 38, h: 26, phase: 1.6 },
+  ],
+  cinder: [
+    { kind: "wraith", x: CINDER_POS.x - 36, y: CINDER_POS.y - 10, h: 26, phase: 1.1 },
+    { kind: "wraith", x: CINDER_POS.x + 40, y: CINDER_POS.y + 12, h: 26, phase: 3 },
+    { kind: "raven", x: CINDER_POS.x, y: CINDER_POS.y, h: 13, phase: 0.4 },
+    { kind: "raven", x: CINDER_POS.x, y: CINDER_POS.y, h: 14, phase: 2.5 },
+    { kind: "raven", x: CINDER_POS.x, y: CINDER_POS.y, h: 13, phase: 4.6 },
+  ],
+  slag: [
+    { kind: "orc", x: SLAG_POS.x - 30, y: SLAG_POS.y, h: 27, phase: 0.7 },
+    { kind: "orc", x: SLAG_POS.x + 34, y: SLAG_POS.y + 18, h: 26, phase: 3.6 },
+  ],
+  king: [
+    { kind: "ghoul", x: FORT_POS.x, y: FORT_POS.y + 18, h: 42, phase: 0, life: 24, might: 1.15, size: 1.45 },
+    { kind: "ghoul", x: FORT_POS.x - 56, y: FORT_POS.y - 20, h: 23, phase: 1.8 },
+    { kind: "ghoul", x: FORT_POS.x + 56, y: FORT_POS.y - 16, h: 23, phase: 4.1 },
+  ],
 };
+
+const GATE = "gate";
+/** The great ones, and the gate's: beaten once, they are beaten. */
+const FOR_GOOD: ReadonlySet<string> = new Set([GATE, "brood", "giant", "king"]);
 
 export type State = "idle" | "alert" | "hunt" | "warn" | "strike" | "recover" | "reel" | "held" | "home" | "dead";
 
@@ -182,6 +270,11 @@ export interface Foe extends Billboard {
   warning: number;
   /** Bolts left in it. */
   life: number;
+  /** The most it can have. */
+  whole: number;
+  /** How much harder it hits than most of its kind, and how much bigger it is. */
+  might: number;
+  size: number;
   /** Seconds until it may attack again. */
   rest: number;
   /** The way it is attacking, once it has made up its mind. */
@@ -203,8 +296,6 @@ export interface Foe extends Billboard {
   landed: boolean;
   /** Hits taken since a wraith last slipped away. */
   stung: number;
-  /** Seconds of the stream that have gone into it, dying away. */
-  soaked: number;
   /** Seconds until it will cry out again. */
   hoarse: number;
   /** How far off the ground it is, for what has wings; and where it sits. */
@@ -234,6 +325,16 @@ export interface Mark {
   x: number;
   y: number;
   at: number;
+  /** Bigger than most, for something bigger than most. */
+  size?: number;
+}
+
+/**
+ * How long before it lands a blow's aim is fixed. What is bigger covers more
+ * ground, so it has to be slower about it or there is no getting clear.
+ */
+export function fixedFor(f: { kind: Kind; size: number }): number {
+  return KINDS[f.kind].lock * f.size ** 1.5;
 }
 
 /** What she is to the things hunting her. */
@@ -275,7 +376,8 @@ const GOBLIN_WIDE = 9;
 export const SLAM_AHEAD = 22;
 export const SLAM_WIDE = 27;
 const SWING_REACH = 44;
-const SWING_COS = Math.cos(1.05);
+/** How far to either side of its aim a swing carries, in radians. */
+const SWING_WIDE = 1.05;
 const LAND_WIDE = 15;
 const STOOP = 210;
 export const DROP_WIDE = 23;
@@ -301,15 +403,19 @@ const STAGGERED = 0.8; // long enough to be out of one's way before the next
 const FIRM = 2.4;
 /** Warnings from behind her are longer by this much. */
 const UNSEEN = 1.6;
-/** How long the stream must be kept on a thing to shake it out of what it is doing. */
-const SHAKEN = 0.45;
+/** How full a charge has to be to shake a thing out of what it is doing. */
+const SHAKES = 0.3;
 /** Beyond this from its own ground it lets her go. */
 const LEASH = 230;
+/** Unless she shot first, when it comes this far for her. */
+const GRUDGE = 430;
 /** With a lair dealt with, how long nothing else comes for her; and if she only ran. */
 const LULL = 24;
 const BREATHER = 12;
 /** In a lull, or with a fight on already, she has to walk on to one to rouse it. */
 const TRODDEN = 44;
+/** What guards something does not leave it, and nobody comes up to it unchallenged. */
+const GUARDED = 78;
 /** And they give ground to her, from this far off and no further than that. */
 const WARY = 115;
 const GIVES = 150;
@@ -326,12 +432,18 @@ export class Fray {
   marks: Mark[] = [];
   /** Seconds left of nothing here being able to stir. */
   hush = 0;
+  /** Whatever has died and where, for whoever sees to what it leaves. */
+  readonly slain: { x: number; y: number; byFlame: boolean }[] = [];
   /** The lairs whose last has fallen, and where, for whoever wants to know. */
   readonly ended: { pack: string; x: number; y: number }[] = [];
   /** Seconds left of being let alone. */
   lull = BREATHER;
   /** Whether anything was after her a moment ago. */
   private roused = false;
+  /** The lair she fired on before it had seen her. */
+  private wronged: string | null = null;
+  /** The lairs that will not be filled again. */
+  private readonly beaten = new Set<string>();
   private gap = 0;
   private dice = 1;
 
@@ -343,9 +455,9 @@ export class Fray {
         return {
           id: `${pack}-${i + 1}`, kind: r.kind, pack, sprite: k.sprite, lod: k.lod, height: r.h,
           x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
-          state: "idle", clock: 0, warning: k.warn, life: k.life, rest: 0,
+          state: "idle", clock: 0, warning: k.warn, life: r.life ?? k.life, whole: r.life ?? k.life, might: r.might ?? 1, size: r.size ?? 1, rest: 0,
           aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
-          smart: 0, lost: 0, firm: 0, landed: false, stung: 0, soaked: 0, hoarse: 0,
+          smart: 0, lost: 0, firm: 0, landed: false, stung: 0, hoarse: 0,
           up: perch, perch, elevate: perch || undefined, heldAt: 0,
           drift: hash(r.x + i * 7, r.y) & 1 ? 1 : -1, diedAt: 0,
         };
@@ -353,26 +465,47 @@ export class Fray {
     );
   }
 
+  /** Which of the gate's two guards still stand, west and then east. */
+  sealed(): readonly [boolean, boolean] {
+    const [west, east] = this.foes.filter((f) => f.pack === GATE);
+    return [west.state !== "dead", east.state !== "dead"];
+  }
+
   /** Anything awake and after her. */
   hunted(): boolean {
     return this.foes.some((f) => HUNTING.has(f.state)) || this.orbs.length > 0;
   }
 
-  /** Everything forgets her and is as it was: she has died, or a new day. */
+  /** Which lair is awake, if one is. */
+  stirred(): string | null {
+    return this.foes.find((f) => HUNTING.has(f.state))?.pack ?? null;
+  }
+
+  /** Whether a lair has been put down for good. */
+  done(pack: string): boolean {
+    return this.beaten.has(pack);
+  }
+
+  anyDone(): boolean {
+    return this.beaten.size > 0;
+  }
+
+  /** Everything forgets her and is as it was, but for what is beaten for good. */
   restore(): void {
-    for (const f of this.foes) this.revive(f);
-    this.orbs.length = this.ended.length = 0;
+    for (const f of this.foes) if (!this.beaten.has(f.pack)) this.revive(f);
+    this.orbs.length = this.ended.length = this.slain.length = 0;
     this.marks = [];
     this.hush = 0;
     this.lull = BREATHER;
     this.roused = false;
+    this.wronged = null;
   }
 
   private revive(f: Foe): void {
     f.x = f.homeX;
     f.y = f.homeY;
-    f.life = KINDS[f.kind].life;
-    f.rest = f.smart = f.lost = f.firm = f.stung = f.soaked = f.shoveX = f.shoveY = 0;
+    f.life = f.whole;
+    f.rest = f.smart = f.lost = f.firm = f.stung = f.shoveX = f.shoveY = 0;
     f.up = f.perch;
     this.enter(f, "idle");
   }
@@ -390,7 +523,7 @@ export class Fray {
       f.hoarse = 0.5;
     }
     // With nobody listening they must not pile up.
-    if (this.calls.length < 16) this.calls.push({ cry: `${f.kind}-${mood}`, x: f.x, y: f.y, pitch: 0.92 + (hash(f.homeX | 0, (f.phase * 10) | 0) % 16) / 100 });
+    if (this.calls.length < 16) this.calls.push({ cry: `${f.kind}-${mood}`, x: f.x, y: f.y, pitch: (0.92 + (hash(f.homeX | 0, (f.phase * 10) | 0) % 16) / 100) / f.size ** 0.8 });
   }
 
   /** Where something with wings ought to be, off the ground. */
@@ -432,11 +565,13 @@ export class Fray {
     this.lull = Math.max(0, this.lull - dt);
     if (this.roused && !after) {
       this.lull = Math.max(this.lull, BREATHER);
+      this.wronged = null;
     }
     this.roused = after !== null;
     const wary = (f: Foe) => this.lull > 0 || (after !== null && after !== f.pack);
     // What is up out of her way need not mind her at all.
-    const heed = (f: Foe, far: number) => (!wary(f) ? far : KINDS[f.kind].flies ? 0 : TRODDEN);
+    const heed = (f: Foe, far: number) =>
+      !wary(f) ? far : KINDS[f.kind].flies ? 0 : FOR_GOOD.has(f.pack) ? GUARDED : TRODDEN;
 
     for (const f of this.foes) {
       const k = KINDS[f.kind];
@@ -445,11 +580,11 @@ export class Fray {
       f.smart = Math.max(0, f.smart - dt);
       f.firm = Math.max(0, f.firm - dt);
       f.hoarse = Math.max(0, f.hoarse - dt);
-      f.soaked = Math.max(0, f.soaked - dt * 0.5);
       this.soar(f, k, dt, t);
       if (f.state === "dead") {
         const far = Math.hypot(her.x - f.homeX, her.y - f.homeY) > RETURN_BEYOND;
-        if (f.clock > RETURN_AFTER && far) this.revive(f);
+        // Of the great ones' lairs, half of one comes back whole; the whole of one does not.
+        if (f.clock > RETURN_AFTER && far && !this.beaten.has(f.pack)) this.revive(f);
         continue;
       }
       if (f.shoveX !== 0 || f.shoveY !== 0) {
@@ -467,7 +602,7 @@ export class Fray {
 
       if (HUNTING.has(f.state) && f.state !== "held") {
         f.lost = d > 300 || her.safe ? f.lost + dt : 0;
-        const strayed = Math.hypot(f.x - f.homeX, f.y - f.homeY) > LEASH;
+        const strayed = Math.hypot(f.x - f.homeX, f.y - f.homeY) > (f.pack === this.wronged ? GRUDGE : LEASH);
         // It finishes what it has started, then gives up.
         if ((f.lost > (her.safe ? 0.4 : 2.5) || strayed) && f.state !== "strike") {
           this.enter(f, "home");
@@ -476,7 +611,7 @@ export class Fray {
 
       switch (f.state) {
         case "idle":
-          this.linger(f, k, dt, t, wary(f) && d < WARY, ux, uy);
+          this.linger(f, k, dt, t, wary(f) && d < WARY && !FOR_GOOD.has(f.pack), ux, uy);
           if (!her.safe && this.hush <= 0 && d < heed(f, k.notice)) this.wake((after = f.pack));
           break;
 
@@ -487,7 +622,7 @@ export class Fray {
           const far = Math.hypot(gx, gy);
           const pace = k.speed * 0.8 * dt;
           if (far <= pace + 0.6) {
-            f.life = k.life;
+            f.life = f.whole;
             this.enter(f, "idle");
           } else this.step(f, (gx / far) * pace, (gy / far) * pace, true);
           if (!her.safe && this.hush <= 0 && d < heed(f, k.notice * 0.8) && far < LEASH * 0.6) this.wake((after = f.pack));
@@ -500,11 +635,13 @@ export class Fray {
 
         case "hunt": {
           this.stalk(f, k, d, ux, uy, dt);
-          if (f.rest <= 0 && d < k.reach && busy < AT_ONCE && this.gap <= 0) {
+          if (f.rest <= 0 && d < k.reach * f.size && busy < AT_ONCE && this.gap <= 0) {
+            const seen = ux * her.fx + uy * her.fy < -0.55;
+            const warning = k.warn * f.size ** 1.5 * (seen ? 1 : UNSEEN);
+            if (this.crowds(warning)) break;
             busy++;
             this.gap = STAGGERED;
-            const seen = ux * her.fx + uy * her.fy < -0.55;
-            f.warning = k.warn * (seen ? 1 : UNSEEN);
+            f.warning = warning;
             this.enter(f, "warn");
             this.cues.push("warn");
             this.cry(f, "rage");
@@ -514,7 +651,7 @@ export class Fray {
 
         case "warn": {
           const left = f.warning - f.clock;
-          if (left > k.lock) {
+          if (left > fixedFor(f)) {
             // Aimed where she will be if she goes on round it as she is going,
             // so sliding steadily one way is no answer; stopping, or turning
             // back, once the aim is fixed always is.
@@ -523,7 +660,7 @@ export class Fray {
             const far = Math.max(12, d + (her.vx * ux + her.vy * uy) * until);
             f.aimX = ux * Math.cos(round) - uy * Math.sin(round);
             f.aimY = uy * Math.cos(round) + ux * Math.sin(round);
-            const leap = Math.min(far, k.reach + 30);
+            const leap = Math.min(far, k.reach * f.size + 30);
             f.landX = f.x + f.aimX * leap;
             f.landY = f.y + f.aimY * leap;
           }
@@ -550,7 +687,7 @@ export class Fray {
           const hit = this.strike(f, k, d, ux, uy, dt, t);
           if (hit && !f.landed) {
             f.landed = true;
-            blows.push({ harm: k.harm, fromX: f.x, fromY: f.y });
+            blows.push({ harm: k.harm * f.might, fromX: f.x, fromY: f.y });
           }
           if (f.clock >= k.strike) {
             f.rest = k.recover + k.rest * (0.7 + this.roll() * 0.6);
@@ -560,7 +697,7 @@ export class Fray {
         }
 
         case "recover":
-          if (f.clock >= k.recover) this.enter(f, "hunt");
+          if (f.clock >= k.recover * f.size) this.enter(f, "hunt");
           break;
 
         case "reel":
@@ -612,10 +749,19 @@ export class Fray {
     }
   }
 
+  /**
+   * Would a blow landing in `warning` seconds land along with another? Starting
+   * apart is not enough: a great one is slower about it, and what began after
+   * him can catch him up.
+   */
+  private crowds(warning: number): boolean {
+    return this.foes.some((o) => o.state === "warn" && Math.abs(o.warning - o.clock - warning) < STAGGERED);
+  }
+
   /** Close to its own distance, drift round her, and keep out of each other's way. */
   private stalk(f: Foe, k: Temper, d: number, ux: number, uy: number, dt: number): void {
     // When it is ready it comes in to where it can strike from.
-    const want = f.rest <= 0 ? Math.min(k.stand, k.reach * 0.85) : k.stand;
+    const want = (f.rest <= 0 ? Math.min(k.stand, k.reach * 0.85) : k.stand) * f.size;
     const off = d - want;
     const press = Math.max(-1, Math.min(1, off / 14));
     const side = Math.abs(off) < 40 ? (f.kind === "spider" || f.kind === "raven" ? 0.85 : 0.4) * f.drift : 0;
@@ -647,8 +793,8 @@ export class Fray {
       this.step(f, (f.landX - f.x) * leap, (f.landY - f.y) * leap);
       f.elevate = Math.sin(p * Math.PI) * 34;
       if (p < 1 || f.landed) return false;
-      this.marks.push({ what: "land", x: f.x, y: f.y, at: t });
-      return Math.hypot(f.x - f.landX, f.y - f.landY) < 12 && d < LAND_WIDE + HER;
+      this.marks.push({ what: f.size > 1 ? "slam" : "land", x: f.x, y: f.y, at: t });
+      return Math.hypot(f.x - f.landX, f.y - f.landY) < 12 && d < LAND_WIDE * f.size + HER;
     }
     if (f.kind === "raven") {
       // Down through her and up again; only the bottom of it can touch her.
@@ -667,14 +813,14 @@ export class Fray {
     }
     if (f.kind === "orc") {
       if (p < 1) return false;
-      const sx = f.x + f.aimX * SLAM_AHEAD;
-      const sy = f.y + f.aimY * SLAM_AHEAD;
-      this.marks.push({ what: "slam", x: sx, y: sy, at: t });
-      return Math.hypot(d * ux + f.x - sx, d * uy + f.y - sy) < SLAM_WIDE + HER;
+      const sx = f.x + f.aimX * SLAM_AHEAD * f.size;
+      const sy = f.y + f.aimY * SLAM_AHEAD * f.size;
+      this.marks.push({ what: "slam", x: sx, y: sy, at: t, size: f.size });
+      return Math.hypot(d * ux + f.x - sx, d * uy + f.y - sy) < SLAM_WIDE * f.size + HER;
     }
     if (f.kind === "ghoul") {
       this.step(f, f.aimX * 60 * dt, f.aimY * 60 * dt);
-      return d < SWING_REACH && ux * f.aimX + uy * f.aimY > SWING_COS;
+      return d < SWING_REACH * f.size && ux * f.aimX + uy * f.aimY > Math.cos(SWING_WIDE / f.size);
     }
     return false;
   }
@@ -725,7 +871,7 @@ export class Fray {
     this.cues.push("hit");
     if (this.spent(f, t)) return "kill";
     this.cry(f, "hurt");
-    const push = 70 * (f.kind === "orc" ? 0.4 : 1);
+    const push = (70 * (f.kind === "orc" ? 0.4 : 1)) / f.size;
     f.shoveX = fx * push;
     f.shoveY = fy * push;
     if (f.state !== "held" && f.kind === "wraith" && ++f.stung >= 2) this.slip(f, t);
@@ -733,43 +879,42 @@ export class Fray {
   }
 
   /**
-   * `dt` seconds of the stream, doing `harm`. It goes round a shield, and kept
-   * up it shakes a thing out of whatever it had begun.
+   * A charge let go into it, `full` of the way to the whole. It goes round a
+   * shield, and shakes a thing out of whatever it had begun.
    */
-  sear(f: Foe, harm: number, dt: number, fx: number, fy: number, t: number): Outcome {
+  smite(f: Foe, harm: number, full: number, fx: number, fy: number, t: number): Outcome {
     this.stir(f);
     f.life -= harm;
-    // It flickers. White for as long as it lasted, there would be nothing to see.
-    if (Math.floor(t * 9) & 1) f.smart = 0.07;
+    f.smart = 0.2;
+    this.cues.push("hit");
     if (this.spent(f, t)) return "kill";
     this.cry(f, "hurt");
-    const push = f.kind === "orc" || f.kind === "gargoyle" ? 14 : 34;
+    const push = (f.kind === "orc" || f.kind === "gargoyle" ? 70 : 170) * ((0.4 + full * 0.6) / f.size);
     f.shoveX = fx * push;
     f.shoveY = fy * push;
-    f.soaked += dt * 1.5;
-    if (f.state === "held" || f.soaked < SHAKEN) return "hit";
-    if (f.kind === "wraith") {
-      f.soaked = 0;
-      this.slip(f, t);
-    } else if (f.state !== "strike" && f.firm <= 0) {
-      f.soaked = 0;
+    if (f.state === "held" || full < SHAKES) return "hit";
+    if (f.kind === "wraith") this.slip(f, t);
+    else if (f.state !== "strike" && f.firm <= 0) {
       f.firm = FIRM;
       this.enter(f, "reel");
     }
     return "hit";
   }
 
-  /** Where the stream goes on to from the thing it has hold of: the nearest others after her. */
+  /** Where a charge goes on to from the thing it struck: the nearest others. */
   beside(f: Foe, reach: number, most: number): Foe[] {
     return this.foes
-      .filter((o) => o !== f && HUNTING.has(o.state) && Math.hypot(o.x - f.x, o.y - f.y) < reach)
+      .filter((o) => o !== f && (HUNTING.has(o.state) || o.pack === f.pack) && o.state !== "dead" && Math.hypot(o.x - f.x, o.y - f.y) < reach)
       .sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))
       .slice(0, most);
   }
 
   /** Whatever else it was doing, it knows about her now. */
   private stir(f: Foe): void {
-    if (f.state === "idle" || f.state === "home") this.wake(f.pack);
+    if (f.state === "idle" || f.state === "home") {
+      this.wronged = f.pack;
+      this.wake(f.pack);
+    }
     f.lost = 0;
   }
 
@@ -780,11 +925,13 @@ export class Fray {
     return true;
   }
 
-  private kill(f: Foe, t: number): void {
+  private kill(f: Foe, t: number, byFlame = false): void {
     this.enter(f, "dead");
     f.diedAt = t;
+    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, byFlame });
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
       this.ended.push({ pack: f.pack, x: f.x, y: f.y });
+      if (FOR_GOOD.has(f.pack)) this.beaten.add(f.pack);
       // Here, not when the fight is seen to end: a blast can clear a lair that
       // never woke, and there is no fight to end.
       this.lull = LULL;
@@ -812,7 +959,7 @@ export class Fray {
       f.life -= harm;
       f.smart = 0.14;
       if (f.life <= 0) {
-        this.kill(f, t);
+        this.kill(f, t, true);
         // One voice for however many of a kind went together.
         if (!fell.has(f.kind)) this.cry(f, "die");
         fell.add(f.kind);
@@ -861,7 +1008,7 @@ export class Fray {
       const k = KINDS[f.kind];
       f.lost = 0;
       f.rest = 0.5 + this.roll() * 0.9;
-      const after = f.life < k.life || Math.hypot(f.x - her.x, f.y - her.y) < k.notice;
+      const after = f.life < f.whole || Math.hypot(f.x - her.x, f.y - her.y) < k.notice;
       this.enter(f, after && !her.safe ? "hunt" : "home");
     }
   }
@@ -914,6 +1061,8 @@ export function poseOf(f: Foe): Stance | undefined {
 /** Where it would be if it had never seen her: round its own patch, by the clock. */
 function ground(f: Foe, t: number): [number, number] {
   if (f.kind === "gargoyle") return [f.homeX, f.homeY];
+  // On guard: it shifts its weight, and no more.
+  if (f.pack === GATE) return [f.homeX + Math.sin(t * 0.5 + f.phase) * 3, f.homeY];
   if (f.kind === "raven") {
     // Round and round on the same air, one behind another.
     const a = t * 0.9 + f.phase;

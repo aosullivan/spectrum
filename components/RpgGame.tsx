@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { Game, emptyInput, type InputState } from "@/lib/rpg/game";
+import { Game, emptyInput, type InputState, type Leaf } from "@/lib/rpg/game";
 import { TUNES } from "@/lib/rpg/music";
 import { LOOK, setLook, sixteenBit, swapMachine } from "@/lib/rpg/look";
 import { SCREEN_H, SCREEN_W, Screen } from "@/lib/rpg/screen";
@@ -68,6 +68,16 @@ export function RpgGame() {
       ShiftRight: "boost",
     };
 
+    // The same keys turn the map over, a sheet to a press.
+    const leaves: Partial<Record<HeldKey, Leaf>> = {
+      forward: "up",
+      back: "down",
+      left: "left",
+      right: "right",
+      slideLeft: "left",
+      slideRight: "right",
+    };
+
     const onKey = (down: boolean) => (e: KeyboardEvent) => {
       // A browser stays silent until the player does something.
       if (down) sound.wake();
@@ -110,9 +120,9 @@ export function RpgGame() {
       // Commands are edge-triggered: the game consumes them and key-repeat
       // must not turn one press into several actions.
       if (e.code === "Space") {
-        // A press looses a bolt; keeping it down pours it out.
+        // A press looses a bolt; kept down it gathers, and letting go strikes.
         if (down && !e.repeat) input.fire = true;
-        input.pour = down;
+        input.charge = down;
         e.preventDefault();
         return;
       }
@@ -121,7 +131,7 @@ export function RpgGame() {
         e.preventDefault();
         return;
       }
-      // The four scrolls, on the four keys the panel numbers them by.
+      // The scrolls, on the keys the panel numbers them by.
       if (/^(Digit|Numpad)[1-4]$/.test(e.code)) {
         if (down && !e.repeat) input.cast = Number(e.code.slice(-1));
         e.preventDefault();
@@ -140,6 +150,7 @@ export function RpgGame() {
       const bind = keymap[e.code];
       if (bind) {
         input[bind] = down;
+        if (down && !e.repeat && leaves[bind]) input.leaf = leaves[bind];
         e.preventDefault();
       }
     };

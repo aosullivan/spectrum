@@ -22,6 +22,7 @@ import { stillOf } from "@/lib/rpg/redrawn";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
+import { RUIN_BOXES } from "@/lib/rpg/ruins";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
 import { HERMITAGE_BOXES, KEEP_BOXES, featuresNear } from "@/lib/rpg/world";
 
@@ -160,7 +161,7 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
     if (stampSprite(mask, ox, oy, f.x, f.y, stillOf(sprite), f.height)) any = true;
   }
 
-  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES]);
+  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
   for (const b of masonry) {
     if (b.bx1 < ox || b.bx0 > ox + TILE || b.by1 < oy || b.by0 > oy + TILE) continue;
     for (let j = 0; j < N; j++) {

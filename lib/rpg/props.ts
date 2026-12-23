@@ -137,6 +137,9 @@ export const LEY_FONT = sprite(
   { K: K, W: W, C: C, L: BW },
 );
 
+/** The same, out of doors, where it is lit and marks where she will wake. */
+export const WAYSTONE: typeof LEY_FONT = { ...LEY_FONT };
+
 /**
  * Freestanding interior archway; the opening is transparent so
  * the chamber beyond shows through.

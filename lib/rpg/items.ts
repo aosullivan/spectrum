@@ -1,7 +1,7 @@
 // Items you can carry off, and the marker that says "leave here".
 // String bitmaps, one char per pixel, '.' transparent.
 
-import { B, C, K, M, W, Y, BC, BW, BY } from "@/lib/rpg/palette";
+import { B, BC, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { sprite } from "@/lib/rpg/screen";
 
 /**
@@ -182,4 +182,63 @@ export const EXIT_ARCH = sprite(
     "..c...c..cCc..cCc..c...c..",
   ],
   { B: B, K: K, W: W, c: C, C: BC, L: BW },
+);
+
+const METAL = { k: K, d: R, m: Y, l: BY, w: BW, g: W, f: BR };
+/** Things people have lost (errands.ts). */
+export const ITEM_LANTERN = sprite(
+  [
+    "....kkkk....",
+    "...kmmmmk...",
+    "...kk..kk...",
+    "...kmmmmk...",
+    "..kmllllmk..",
+    ".kddddddddk.",
+    ".kmlwwwllmk.",
+    ".kmwwffwlmk.",
+    ".kmwffffwmk.",
+    ".kmwffffwmk.",
+    ".kmlwffwlmk.",
+    ".kmllwwllmk.",
+    ".kddddddddk.",
+    "..kmmmmmmk..",
+    "...kkkkkk...",
+  ],
+  METAL,
+);
+export const ITEM_BELL = sprite(
+  [
+    ".....kk.....",
+    "....kmmk....",
+    "....kmmk....",
+    "...kmllmk...",
+    "..kmlwlmdk..",
+    "..kmlwlmdk..",
+    "..kmlwlmdk..",
+    "..kmlwlmdk..",
+    ".kmllwllmdk.",
+    ".kmllwllmdk.",
+    "kmmllwllmmdk",
+    "kddddddddddk",
+    ".kkkkmmkkkk.",
+    "....kmmk....",
+    ".....kk.....",
+  ],
+  METAL,
+);
+export const ITEM_HORN = sprite(
+  [
+    "...........kk.",
+    ".........kkgwk",
+    "........kgwwwk",
+    ".......kgwwwgk",
+    "kk....kmmwwgk.",
+    "kmk..kgmmwgk..",
+    "kgmkkgwwmmk...",
+    ".kgwwwwwgk....",
+    ".kgwwwwgk.....",
+    "..kkggkk......",
+    "....kk........",
+  ],
+  METAL,
 );

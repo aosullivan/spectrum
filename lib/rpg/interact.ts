@@ -15,12 +15,16 @@ export type Interaction =
     }
   | { kind: "pickup"; item: string; onTake: string }
   /**
-   * Says its piece, then mends the mage: lifeforce restored and a relic
-   * gem lit. Repeatable — the pool does not run out.
+   * Says its piece, then mends the mage. Repeatable — the pool does not run
+   * out.
    */
-  | { kind: "bless"; name: string; lines: readonly string[]; gem: number }
+  | { kind: "bless"; name: string; lines: readonly string[] }
   /** Step through into another interior — a stair door, a inner gate. */
   | { kind: "enter"; site: string }
+  /** Where she will wake, from now on. */
+  | { kind: "waystone" }
+  /** One of the three that have gone dark (errands.ts), by which land it is in. */
+  | { kind: "stone"; which: number }
   /** Climb out of the top of a stair onto a roof. */
   | { kind: "roof" }
   | { kind: "exit" };

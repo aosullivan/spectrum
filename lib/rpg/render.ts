@@ -10,7 +10,7 @@ import {
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
 import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
-import { drawBurning, drawFlow, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
+import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
 import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { DROP, ROBE0, ROBE_N, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
@@ -82,6 +82,8 @@ import {
   groundLevel,
   groundRamp,
 } from "@/lib/rpg/world";
+import { CAIRN_POS, FORT_POS, RING_POS, WATCHTOWER_POS } from "@/lib/rpg/lands";
+import { RUINS } from "@/lib/rpg/ruins";
 import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
 export type { Billboard as WorldEntity, CameraState };
@@ -173,6 +175,10 @@ const SKY_SITES: SkySite[] = [
   { ...GROVE_POS, w: 360, h: 78, cull: 900, kind: "grove" },
   { ...CIRCLE_POS, w: 300, h: 30, cull: 900, kind: "stones" },
   { ...HERMITAGE_POS, w: 64, h: 34, cull: 700, kind: "hut" },
+  { ...FORT_POS, w: 350, h: 80, cull: 820, kind: "village" },
+  { ...WATCHTOWER_POS, w: 66, h: 90, cull: 760, kind: "hut" },
+  { ...RING_POS, w: 240, h: 50, cull: 900, kind: "stones" },
+  { ...CAIRN_POS, w: 170, h: 60, cull: 900, kind: "stones" },
 ];
 
 /**
@@ -1027,7 +1033,7 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
   s.blit(REFERENCE_HERO_STAFF, x + REFERENCE_HERO_BACK.w - overlap, y, 1);
   if (fight?.burning) drawBurning(s, mid, t);
   if (fight) drawSpells(s, mid, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight, t);
-  if (fight) drawFlow(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.stream, t);
+  if (fight) drawCharge(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.charge, t);
 }
 
 export interface LightningState {
@@ -1036,7 +1042,7 @@ export interface LightningState {
   y: number;
   height: number;
   hit: boolean;
-  /** How strongly it is being poured, to 1; a single bolt has none. */
+  /** How full the charge was, to 1; a single bolt has none. */
   strength?: number;
   /** Where it goes on to from there. */
   forks?: readonly { x: number; y: number; height: number }[];
@@ -1105,10 +1111,10 @@ function strand(
   }
 }
 
-/** Fine threads, a bolt, and what is laid round a bolt as a stream comes to its strength. */
+/** Fine threads, a bolt, and what is laid round a bolt for a charge that has gathered. */
 const THREAD = [[0, 1, C], [0, 0, BC]] as const;
 const BOLT = [[-1, 0, C], [1, 0, BC], [0, 0, BW]] as const;
-const STREAM = [
+const LAID = [
   [[-1, 0, C], [1, 0, C], [0, -1, BC], [0, 1, BC], [0, 0, BW]],
   [[-2, 0, C], [2, 0, C], [0, 2, C], [-1, 0, BC], [1, 0, BC], [0, 1, BW], [0, 0, BW]],
   [[-3, 0, C], [3, 0, C], [0, -3, C], [0, 3, C], [-2, 0, BC], [2, 0, BC], [0, 2, BC], [0, -1, BW], [0, 1, BW], [0, 0, BW]],
@@ -1146,7 +1152,9 @@ export function drawLightning(
     heroX + REFERENCE_HERO_BACK.w - overlap + Math.round(REFERENCE_HERO_STAFF.w * 0.55);
   const startY = heroY + 8;
 
-  const { strength = 0, seed } = bolt;
+  const { strength = 0 } = bolt;
+  // A charge crackles for as long as it is seen; a bolt is over too soon to.
+  const seed = strength > 0 ? bolt.seed + Math.floor(t * 24) : bolt.seed;
   if (strength > 0) {
     // Threads that go their own way round it, and more of them as it builds.
     for (let i = 0; i < 1 + Math.floor(strength * 3.2); i++) {
@@ -1159,7 +1167,7 @@ export function drawLightning(
       const to = place(f);
       if (to) strand(s, end.x, end.y, to.x, to.y, seed + Math.round(f.x), 1.4, BOLT);
     }
-    strand(s, startX, startY, end.x, end.y, seed, 1.2, STREAM[Math.min(2, Math.floor(strength * 3))]);
+    strand(s, startX, startY, end.x, end.y, seed, 1.2, LAID[Math.min(2, Math.floor(strength * 3))]);
   } else strand(s, startX, startY, end.x, end.y, seed, 1, BOLT);
 
   if (bolt.hit) {
@@ -1210,6 +1218,8 @@ export interface HudState {
   carried: readonly string[];
   /** How many of each scroll she has, in the order of their keys. */
   scrolls: readonly number[];
+  /** How many of the spells she knows, from the first. */
+  known: number;
   /** The one just picked up, or -1. */
   fresh: number;
   /** How much is left, 0 to 1, of a spell that lasts. */
@@ -1458,7 +1468,7 @@ export function renderFrame(
     ...(omit?.has("keep") || keepDistance > 800
       ? []
       : surfaced
-        ? collectBuilding(cam, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors)
+        ? collectBuilding(cam, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors, fight?.seal)
         : collectFaces(cam, KEEP_BOXES)),
     ...(villageDistance > 850
       ? []
@@ -1470,6 +1480,9 @@ export function renderFrame(
       : surfaced
         ? collectBuilding(cam, HERMITAGE_BOXES)
         : collectFaces(cam, HERMITAGE_BOXES)),
+    ...RUINS.filter((r) => Math.hypot(cam.x - r.x, cam.y - r.y) < r.cull).flatMap((r) =>
+      surfaced ? collectBuilding(cam, r.boxes) : collectFaces(cam, r.boxes),
+    ),
     ...collectBillboards(
       cam,
       [...distantKeep, ...features, ...entities],

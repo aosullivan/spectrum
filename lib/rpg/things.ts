@@ -1,7 +1,9 @@
 // Things people have put down: hearths, barrels, beds, the well. Modelled in
 // clay like the cast (sculpt.ts), because they stand next to it.
 
-import { BB, B, BR, BW, BY, G, BG, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { ITEM_BELL, ITEM_HORN, ITEM_LANTERN } from "@/lib/rpg/items";
+import { BB, B, BC, BR, BW, BY, C, G, BG, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { WAYSTONE } from "@/lib/rpg/props";
 import { HEARTH, HERB_RACK, WOODPILE } from "@/lib/rpg/hermitage";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Clay, Figure, Material } from "@/lib/rpg/sculpt";
@@ -115,7 +117,56 @@ const rack = still(18 / 16, (c) => {
   }
 });
 
+const LEY: Material = { inks: [B, C, BC, BW], blend: 0.8, glows: true };
+/** A stone bowl on a stem, with the ley burning in it. */
+const waystone: Figure = {
+  aspect: 0.8, frames: 8, fps: 8,
+  build(c, p) {
+    const a = p * Math.PI * 2;
+    for (let i = -2; i <= 2; i++) {
+      const tall = 40 - Math.abs(i) * 11 + Math.sin(a * 2 + i * 2.2) * 5;
+      c.limb(i * 9, 42, i * 7 + Math.sin(a + i * 1.7) * 5, 42 - tall, 10 - Math.abs(i) * 1.6, 1.2, LEY, { lift: 0.1 - Math.abs(i) * 0.12, fused: true });
+    }
+    c.drape([[40, -36, 36], [46, -37, 37], [56, -28, 28], [63, -13, 13]], STONE, { folds: 2, foldDepth: 0.12 });
+    c.drape([[62, -9, 9], [72, -7, 7], [84, -10, 10]], STONE);
+    c.drape([[84, -22, 22], [91, -25, 25]], STONE).drape([[91, -31, 31], [99, -34, 34]], STONE);
+    c.cut(-32, 48, 32, 48);
+    c.limb(0, 52, 0, 58, 1.6, 1.6, LEY, { fused: true });
+  },
+};
+
+const BRASS: Material = { inks: [K, Y, BY, BW], blend: 0.7 };
+const lantern = still(0.62, (c) => {
+  c.limb(-13, 14, 0, 3, 2, 2, IRON).limb(0, 3, 13, 14, 2, 2, IRON);
+  c.plate([[-21, 32], [-9, 16], [9, 16], [21, 32]], IRON, 0.7);
+  c.drape([[32, -18, 18], [60, -21, 21], [84, -18, 18]], { inks: [Y, BY, BY, BW], blend: 0.8, glows: true });
+  c.ball(0, 62, 7, 15, { inks: [BW, BW], glows: true }, { fused: true });
+  for (const x of [-20, -7, 7, 20]) c.limb(x * 0.86, 32, x, 84, 1.7, 1.7, IRON, { fused: Math.abs(x) < 10 });
+  c.drape([[84, -23, 23], [95, -26, 26]], IRON);
+});
+const bell = still(0.8, (c) => {
+  c.limb(0, 4, 0, 28, 7, 6, OAK);
+  c.ball(0, 88, 7, 8, IRON);
+  c.drape([[26, -11, 11], [36, -18, 18], [60, -23, 23], [76, -31, 31], [86, -37, 37]], BRASS, { folds: 1.4, foldDepth: 0.14 });
+  c.cut(-26, 70, 26, 70);
+});
+const horn = still(1.3, (c) => {
+  const BONE: Material = { inks: [K, Y, W, BW], blend: 0.6 };
+  const at = (q: number) => [-56 + q * 108, 78 - Math.sin(q * 1.9) * 14 - q * q * 44] as const;
+  for (let i = 0; i < 7; i++) {
+    const [ax, ay] = at(i / 7);
+    const [bx, by] = at((i + 1) / 7);
+    c.limb(ax, ay, bx, by, 4 + i * 2.1, 6 + i * 2.1, BONE, { fused: i > 0 });
+  }
+  for (const q of [0.25, 0.62]) {
+    const [x, y] = at(q);
+    c.limb(x - 2, y - 9 - q * 7, x + 5, y + 9 + q * 7, 3, 3, BRASS);
+  }
+  c.ball(54, 24, 8, 17, { inks: [K, K, Y], blend: 0.8 }, { fused: true, tilt: 0.3 });
+});
+
 const THINGS = new Map<Sprite, Figure>([
+  [WAYSTONE, waystone], [ITEM_LANTERN, lantern], [ITEM_BELL, bell], [ITEM_HORN, horn],
   [HEARTH, hearth], [WOODPILE, woodpile], [HERB_RACK, rack],
   [BARREL, barrel], [TRESTLE, trestle], [BED, bed], [VILLAGE_WELL, well], [INN_SIGN, sign],
 ]);

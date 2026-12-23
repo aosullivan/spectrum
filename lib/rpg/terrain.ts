@@ -4,6 +4,7 @@
 // determinism rule as the rest of the terrain.
 
 import { HERMITAGE_POS, HERMITAGE_R } from "@/lib/rpg/hermitage";
+import { CAIRN_POS, FORT_POS, RING_POS, WATCHTOWER_POS, fellness, mireness } from "@/lib/rpg/lands";
 import { LOOK } from "@/lib/rpg/look";
 import { hash } from "@/lib/rpg/screen";
 import {
@@ -40,6 +41,10 @@ const APRONS: ReadonlyArray<{ x: number; y: number; r0: number; r1: number }> = 
   { x: HENGE_POS.x, y: HENGE_POS.y, r0: 250, r1: 390 },
   { x: CIRCLE_POS.x, y: CIRCLE_POS.y, r0: 120, r1: 210 },
   { x: HERMITAGE_POS.x, y: HERMITAGE_POS.y, r0: HERMITAGE_R + 40, r1: HERMITAGE_R + 170 },
+  { x: FORT_POS.x, y: FORT_POS.y, r0: 275, r1: 420 },
+  { x: WATCHTOWER_POS.x, y: WATCHTOWER_POS.y, r0: 120, r1: 230 },
+  { x: RING_POS.x, y: RING_POS.y, r0: 150, r1: 280 },
+  { x: CAIRN_POS.x, y: CAIRN_POS.y, r0: 120, r1: 250 },
 ];
 
 function smooth01(t: number): number {
@@ -69,5 +74,6 @@ export function terrainHeight(wx: number, wy: number): number {
   // Two octaves: long moor swells and short heather humps.
   const swell = (vnoise(wx, wy, 310, 0x51) - 0.5) * 2 * 46;
   const humps = (vnoise(wx, wy, 92, 0x9d) - 0.5) * 2 * 9;
-  return (swell + humps) * factor;
+  // A mire lies level, and a fell does not.
+  return (swell + humps) * factor * (1 - mireness(wx, wy) * 0.75 + fellness(wy) * 0.3);
 }

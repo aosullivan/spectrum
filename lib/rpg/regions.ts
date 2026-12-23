@@ -10,17 +10,25 @@
 // world.ts imports colour indices from palette.ts, so the region mapping cannot
 // live in either of them without a cycle.
 
+import { fellness, mireness, wasteness } from "@/lib/rpg/lands";
 import { LOOK, lowMoon, lowSun } from "@/lib/rpg/look";
 import {
   applyKey,
+  DEEP_CONTRAST,
   EMBER_DUSK,
   LOW_MOON_EAST,
+  LOW_MOON_FELLS,
   LOW_MOON_GROVE,
+  LOW_MOON_MIRE,
   LOW_MOON_MOOR,
+  LOW_MOON_WASTE,
   LOW_MOON_WEST,
   LOW_SUN_EAST,
+  LOW_SUN_FELLS,
   LOW_SUN_GROVE,
+  LOW_SUN_MIRE,
   LOW_SUN_MOOR,
+  LOW_SUN_WASTE,
   LOW_SUN_WEST,
   MOONLIT,
   PAL_TELEVISION,
@@ -39,6 +47,9 @@ interface Weathers {
   moor: PaletteTable;
   east: PaletteTable;
   grove: PaletteTable;
+  mire: PaletteTable;
+  fells: PaletteTable;
+  waste: PaletteTable;
 }
 
 /** The regions as the day and night keys light them. */
@@ -47,6 +58,9 @@ const UNDER_KEY: Weathers = {
   moor: ULA_STANDARD,
   east: PAL_TELEVISION,
   grove: MOONLIT,
+  mire: PAL_TELEVISION,
+  fells: MOONLIT,
+  waste: DEEP_CONTRAST,
 };
 
 /** The same four under the low sun, which authors its own. */
@@ -55,6 +69,9 @@ const UNDER_LOW_SUN: Weathers = {
   moor: LOW_SUN_MOOR,
   east: LOW_SUN_EAST,
   grove: LOW_SUN_GROVE,
+  mire: LOW_SUN_MIRE,
+  fells: LOW_SUN_FELLS,
+  waste: LOW_SUN_WASTE,
 };
 
 /** And once it has set. */
@@ -63,6 +80,9 @@ const UNDER_LOW_MOON: Weathers = {
   moor: LOW_MOON_MOOR,
   east: LOW_MOON_EAST,
   grove: LOW_MOON_GROVE,
+  mire: LOW_MOON_MIRE,
+  fells: LOW_MOON_FELLS,
+  waste: LOW_MOON_WASTE,
 };
 
 /** World units either side of a band edge over which one table becomes another. */
@@ -88,6 +108,8 @@ function newTable(): [number, number, number][] {
 // question from arising at all.
 const banded = newTable();
 const blended = newTable();
+const beyond = newTable();
+const above = newTable();
 
 function mix(
   a: PaletteTable,
@@ -112,7 +134,8 @@ function mix(
  * own weather: the old wood is dying under a late warm sun, the moor is the
  * cold electric baseline, the greenwood is softened like a picture on a
  * television. The grove overrides whichever band it sits in — still water is
- * the one place that should not look like the forest around it.
+ * the one place that should not look like the forest around it. The lands beyond
+ * come over the top of all of it, the fells last, since they cross the north.
  */
 export function paletteAt(x: number, y: number): PaletteTable {
   // The key swaps ground- and sky-row values inside the base tables, so it
@@ -144,5 +167,9 @@ export function paletteAt(x: number, y: number): PaletteTable {
       blended,
     );
   }
-  return out;
+  const mire = mireness(x, y);
+  const waste = wasteness(x, y);
+  if (mire > 0) out = mix(out, land.mire, mire, beyond);
+  else if (waste > 0) out = mix(out, land.waste, waste, beyond);
+  return mix(out, land.fells, fellness(y), above);
 }

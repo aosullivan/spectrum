@@ -2,12 +2,13 @@
 // he can cast with their keys, and the dial. Chosen by the user from four
 // (2026-12-22). See panel.ts for the Spectrum's own.
 
-import { DIAL, drawCarried, drawDial, drawGems, drawText, type PanelState } from "@/lib/rpg/panel";
+import { DIAL, drawCarried, drawDial, drawGems, drawText, faint, type PanelState } from "@/lib/rpg/panel";
 import { textWidth } from "@/lib/rpg/assets";
-import { BC, BG, BR, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
-import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
+import { BC, BG, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, ROBE0, mixInk } from "@/lib/rpg/sixteen";
-import { MOST, SPELLS, scrollSprite, spellInks } from "@/lib/rpg/spells";
+import { drawn } from "@/lib/rpg/icons";
+import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
 
 /** Something let into the panel: dark, with its lower lip catching light. */
 function well(s: Screen, x: number, y: number, w: number, h: number): void {
@@ -42,17 +43,6 @@ function tube(s: Screen, x: number, y: number, w: number, h: number, v: number, 
   for (let i = 0; i < deep && full > 0; i++) {
     s.rect(x + 2, y + 2 + i, full, 1, inks[Math.min(inks.length - 1, Math.floor((i / deep) * inks.length))]);
   }
-}
-
-const dim = new Map<Sprite, Sprite>();
-/** Where a scroll would be, if she had one. */
-function empty(of: Sprite): Sprite {
-  let hit = dim.get(of);
-  if (!hit) {
-    hit = { w: of.w, h: of.h, data: of.data.map((v) => (v === T ? T : v === K ? EDGE_DARK : DROP)) };
-    dim.set(of, hit);
-  }
-  return hit;
 }
 
 /** The key that does it, as a key. */
@@ -130,6 +120,13 @@ export function drawBoard(s: Screen, p: PanelState): void {
     const x = 108 + i * 27;
     const n = p.scrolls[i];
     well(s, x, 154, 25, 36);
+    // One she has yet to learn is only a place in the panel, with a lid on it.
+    if (i >= p.known) {
+      s.rect(x + 2, 156, 21, 32, EDGE_DARK);
+      s.rect(x + 2, 156, 21, 1, EDGE_MID);
+      for (const [rx, ry] of [[4, 158], [20, 158], [4, 185], [20, 185]]) s.px(x + rx, ry, EDGE_MID);
+      continue;
+    }
     // The slot is lit from within by what is in it.
     const { ink, deep } = spellInks(i);
     if (n > 0) {
@@ -138,8 +135,8 @@ export function drawBoard(s: Screen, p: PanelState): void {
       for (let y = 0; y < 34; y++) s.rect(x + 1, 155 + y, 23, 1, steps[y >> 3] ?? deep);
     }
     frame(s, x, 154, 25, 36, rim(p, i));
-    const art = scrollSprite(SPELLS[i].id);
-    s.blit(n > 0 ? art : empty(art), x + 5, 157);
+    const art = drawn(SPELLS[i].id, "bare");
+    s.blit(n > 0 ? art : faint(art, EDGE_MID, EDGE_DARK), x + ((25 - art.w) >> 1), 157 + ((19 - art.h) >> 1));
     keycap(s, x + 3, 178, i + 1, n > 0);
     for (let k = 0; k < MOST; k++) {
       const px = x + 11 + k * 4;

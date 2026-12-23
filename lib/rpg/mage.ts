@@ -18,17 +18,21 @@ const INDOOR_SCALE = 0.85;
 
 /** Shares of a full bar. */
 export const BOLT_COST = 0.09;
-/** What pouring it out takes, a second. */
-const POUR_COST = 0.3;
+/** What gathering the whole of a charge takes. */
+const CHARGE_COST = 0.5;
 const POWER_BACK = 0.32;
 /** Seconds after spending any before it starts to come back. */
 const POWER_WAIT = 0.4;
-/** Held this long, a press goes on into a stream. */
-const POUR_FROM = 0.16;
-/** It begins at this strength, and takes this long to come to the whole. */
-const POUR_LEAST = 0.35;
-const POUR_BUILDS = 0.9;
-const POURING_SLOWS = 0.62;
+/** Held this long, a press begins to gather, and this long after that it is full. */
+const CHARGE_FROM = 0.16;
+export const CHARGE_TIME = 3.4;
+/** Let go with less than this of it and nothing goes. */
+const CHARGE_LEAST = 0.1;
+/** How fast it gathers with no power left, as a share of how fast it does with. */
+const DRY = 0.5;
+/** What a blow leaves of it. */
+const JARRED = 0.5;
+const CHARGING_SLOWS = 0.8;
 export const FIRE_COOLDOWN = 0.26;
 /** A key pressed this much too soon still counts, as soon as it can. */
 const EAGER = 0.2;
@@ -48,11 +52,15 @@ export class Mage {
   power = 1;
   speed = 0;
   /** Seconds the fire key has been down on this press. */
-  held = 0;
+  private held = 0;
+  /** How much has gathered in the staff, to 1. */
+  charge = 0;
   /** Seconds left of the grace a blow buys her. */
   mercy = 0;
   /** Seconds left of nothing being able to touch her, but for the wyrm. */
   ward = 0;
+  /** What the ley stones have given her, as shares of what she began with. */
+  readonly gifts = { power: 1, hide: 1, staff: 1 };
   /** Seconds left of having just been struck, for the screen to show. */
   smart = 0;
   private side = 0;
@@ -60,8 +68,8 @@ export class Mage {
   private shoveY = 0;
   private wait = 0;
   private cooling = 0;
-  /** The key has been down since a bolt went, and there has been power for it. */
-  private flowing = false;
+  /** The key has been down since a bolt went. */
+  private gathering = false;
   private shotAsked = 0;
   readonly cues: Cue[] = [];
 
@@ -73,14 +81,8 @@ export class Mage {
 
   /** Stop where she is: a conversation, a map, a doorway. */
   still(): void {
-    this.speed = this.side = this.shoveX = this.shoveY = this.held = this.shotAsked = 0;
-    this.flowing = false;
-  }
-
-  /** How strongly it is pouring out of her, building to 1; 0 when it is not. */
-  stream(): number {
-    if (!this.flowing || this.held < POUR_FROM) return 0;
-    return Math.min(1, POUR_LEAST + ((this.held - POUR_FROM) / POUR_BUILDS) * (1 - POUR_LEAST));
+    this.speed = this.side = this.shoveX = this.shoveY = this.held = this.charge = this.shotAsked = 0;
+    this.gathering = false;
   }
 
   /** The clocks that run whatever she is doing. `well` is standing on the ley. */
@@ -91,7 +93,7 @@ export class Mage {
     this.cooling = Math.max(0, this.cooling - dt);
     this.wait = Math.max(0, this.wait - dt);
     if (this.wait === 0) {
-      this.power = Math.min(1, this.power + POWER_BACK * (well ? 1.7 : 1) * dt);
+      this.power = Math.min(1, this.power + POWER_BACK * this.gifts.power * (well ? 1.7 : 1) * dt);
     }
   }
 
@@ -100,7 +102,7 @@ export class Mage {
    * is the caller's business.
    */
   move(dt: number, yaw: number, held: Held, across: number, indoors: boolean): { x: number; y: number } {
-    const scale = (indoors ? INDOOR_SCALE : 1) * (this.stream() > 0 ? POURING_SLOWS : 1);
+    const scale = (indoors ? INDOOR_SCALE : 1) * (this.charge > 0 ? CHARGING_SLOWS : 1);
     const reach = (now: number, want: number, by: number) =>
       now < want ? Math.min(want, now + by * dt) : Math.max(want, now - by * dt);
     const along = held.forward ? (held.boost ? BOOST_SPEED : GLIDE_SPEED) : held.back ? -REVERSE_SPEED : 0;
@@ -122,36 +124,46 @@ export class Mage {
   }
 
   /**
-   * A press looses a bolt at once, and true says that one has gone. Keep the
-   * key down and it goes on into a stream, for as long as there is power for
-   * it; when that runs out the key has to be let up and pressed again.
+   * What goes from the staff this instant: 0 for nothing, "bolt" for the one a
+   * press looses at once, or how full a charge was when the key was let up.
+   * It gathers only as fast as there is power for it, and keeps what it has.
    */
-  trigger(dt: number, pressed: boolean, down: boolean): boolean {
+  trigger(dt: number, pressed: boolean, down: boolean): "bolt" | number {
     this.shotAsked = pressed ? EAGER : Math.max(0, this.shotAsked - dt);
     if (this.shotAsked > 0 && this.cooling <= 0) {
-      this.shotAsked = this.held = 0;
-      this.flowing = down && this.power >= BOLT_COST;
+      this.shotAsked = this.held = this.charge = 0;
+      this.gathering = down;
       if (this.power < BOLT_COST) {
         this.cues.push("dry");
-        return false;
+        return 0;
       }
       this.spend(BOLT_COST);
-      return true;
+      return "bolt";
     }
-    if (!down) this.flowing = false;
-    if (!this.flowing) {
-      this.held = 0;
-      return false;
+    if (!down) {
+      const full = this.gathering ? this.charge : 0;
+      this.gathering = false;
+      this.held = this.charge = 0;
+      if (full < CHARGE_LEAST) return 0;
+      this.spend(0);
+      return full;
     }
+    if (!this.gathering) return 0;
     this.held += dt;
-    if (this.held < POUR_FROM) return false;
-    this.power = Math.max(0, this.power - POUR_COST * dt);
-    this.wait = POWER_WAIT;
-    if (this.power === 0) {
-      this.flowing = false;
-      this.cues.push("dry");
+    if (this.held < CHARGE_FROM || this.charge >= 1) return 0;
+    // With nothing left to spend it still gathers, but slowly: a key held down
+    // and nothing coming of it is only ever taken for a fault.
+    const pace = (dt * this.gifts.staff) / CHARGE_TIME;
+    const paid = Math.min(1 - this.charge, pace, this.power / CHARGE_COST);
+    const more = Math.max(paid, Math.min(1 - this.charge, pace * DRY));
+    this.charge += more;
+    if (1 - this.charge < 1e-6) {
+      this.charge = 1;
+      this.cues.push("ready");
     }
-    return false;
+    this.power = Math.max(0, this.power - paid * CHARGE_COST);
+    this.wait = POWER_WAIT;
+    return 0;
   }
 
   private spend(cost: number): void {
@@ -167,15 +179,16 @@ export class Mage {
       this.cues.push("block");
       return false;
     }
-    this.life = Math.max(0, this.life - harm);
+    this.life = Math.max(0, this.life - harm * this.gifts.hide);
     if (this.life < 0.005) this.life = 0;
     this.mercy = MERCY;
     this.smart = 0.4;
     const n = Math.hypot(awayX, awayY) || 1;
     this.shoveX = (awayX / n) * THROWN;
     this.shoveY = (awayY / n) * THROWN;
-    // It breaks off what was pouring out of her; it gathers again from nothing.
-    this.speed = this.side = this.held = 0;
+    // Some of what she had gathered is jarred out of the staff.
+    this.speed = this.side = 0;
+    this.charge *= JARRED;
     this.cues.push(this.life > 0 ? "hurt" : "fall");
     return true;
   }
@@ -190,7 +203,7 @@ export class Mage {
     this.life = this.life - harm < 0.005 ? 0 : this.life - harm;
     // The fire is all over the screen already, and red would drown it.
     this.smart = 0.14;
-    this.held = 0;
+    this.charge *= JARRED;
     this.cues.push(this.life > 0 ? "hurt" : "fall");
     return true;
   }

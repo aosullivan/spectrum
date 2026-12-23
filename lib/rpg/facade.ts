@@ -16,7 +16,7 @@
 import { bayer, noise } from "@/lib/rpg/dither";
 import { lowMoon } from "@/lib/rpg/look";
 import { wallMap } from "@/lib/rpg/lowsun";
-import { BW, BY, DIM0, K, R, RAMP_G0, RAMP_K0, Y } from "@/lib/rpg/palette";
+import { BM, BW, BY, DIM0, K, M, R, RAMP_G0, RAMP_K0, Y } from "@/lib/rpg/palette";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 import type { Box, FaceDraw } from "@/lib/rpg/structures";
@@ -750,7 +750,7 @@ function hutSkin(box: Box): (side: Side, length: number) => Skin {
 }
 
 /** The keep's gate: an arch cut through the front of its gatehouse. */
-function gateFaces(out: FaceDraw[], v: View, opening: Box, lintel: Box, door: Doorway | undefined, open: number): void {
+function gateFaces(out: FaceDraw[], v: View, opening: Box, lintel: Box, door: Doorway | undefined, open: number, seal?: readonly [boolean, boolean]): void {
   const half = 28;
   const y = lintel.y - lintel.d / 2;
   const spring = 46;
@@ -785,9 +785,13 @@ function gateFaces(out: FaceDraw[], v: View, opening: Box, lintel: Box, door: Do
     const angle = (west ? Math.PI / 2 : -Math.PI / 2) + swing;
     const hx = opening.x + (west ? -half : half);
     const leaf = upright(v, [hx, hy], [hx + Math.sin(angle) * half, hy + Math.cos(angle) * half], 0, crown, 0, (u, h, z, sx, sy) => {
-      // Half the ley-ward on each leaf: shut, they make one diamond.
-      const ward = Math.abs((half - u) * 0.8 + Math.abs(h - 38) - 12);
-      if (u < half - 1 && ward < Math.max(0.9, z / FOCAL * 0.7)) return WARD;
+      // Half the ley-ward on each leaf: shut, they make one diamond. While the
+      // guard on that side stands his half is filled, and it is his colour.
+      const ward = (half - u) * 0.8 + Math.abs(h - 38) - 12;
+      const thin = Math.max(0.9, (z / FOCAL) * 0.7);
+      if (seal?.[west ? 0 : 1]) {
+        if (u < half - 0.7 && ward < thin) return ward > -thin * 1.5 ? BM : ward > -7 ? M : BM;
+      } else if (u < half - 1 && Math.abs(ward) < thin) return WARD;
       return planks(u, h, half, crown, facing("south") * 0.85, z / FOCAL, sx, sy, true);
     }, true);
     if (leaf) {
@@ -834,6 +838,7 @@ export function collectBuilding(
   boxes: readonly Box[],
   gate?: Doorway,
   doors?: ReadonlyMap<string, number>,
+  seal?: readonly [boolean, boolean],
 ): FaceDraw[] {
   const v = viewOf(cam);
   const out: FaceDraw[] = [];
@@ -844,6 +849,6 @@ export function collectBuilding(
     boxFaces(out, v, box, hut ? hutSkin(box) : undefined);
   }
   const lintel = boxes.find((b) => b.detail === "gate" && b.base > 0);
-  if (opening && lintel) gateFaces(out, v, opening, lintel, gate, doors?.get(gate?.id ?? "") ?? 0);
+  if (opening && lintel) gateFaces(out, v, opening, lintel, gate, doors?.get(gate?.id ?? "") ?? 0, seal);
   return out;
 }

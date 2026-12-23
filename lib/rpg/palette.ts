@@ -265,6 +265,8 @@ const LOW_SUN_STONE = ["1c0f1c", "482430", "b86844", "ffd890"];
 
 const lowSunTable = (...weather: string[]) =>
   table(...LOW_SUN_INKS, ...weather, ...LOW_SUN_STONE);
+/** What is built on the fells is built of what is there, and has snow on it. */
+const FELL_STONE = ["1c2040", "3c4474", "8488b4", "f4e4e4"];
 
 /** The moor: orange turf going to rust, under purple and red. */
 export const LOW_SUN_MOOR = lowSunTable(
@@ -281,6 +283,23 @@ export const LOW_SUN_EAST = lowSunTable(
 /** The grove, in its own dusk already: slate turf under a violet sky. */
 export const LOW_SUN_GROVE = lowSunTable(
   "141a28", "24343c", "3c5450", "80946c", "1c1c44", "503468", "a8586c", "f8c088",
+);
+
+// The three lands beyond (lands.ts), and the only ones that are far from the
+// moor's own colours: that you are somewhere else has to be plain at a glance.
+/** The mire: drowned green ground under a sallow haze. */
+export const LOW_SUN_MIRE = lowSunTable(
+  "10181c", "203430", "3e5840", "80904c", "1c2444", "405070", "94847c", "f0d088",
+);
+/** The fells: snow, blue where the sun is off it and rose where it is on. */
+export const LOW_SUN_FELLS = table(
+  ...LOW_SUN_INKS,
+  "343c62", "6470a4", "a8a8d0", "fae0dc", "1c2660", "5450a0", "bc7cac", "ffc8a8",
+  ...FELL_STONE,
+);
+/** The burnt land: char, and a sky still lit by whatever did it. */
+export const LOW_SUN_WASTE = lowSunTable(
+  "140a10", "2c161c", "562624", "9c4426", "1c0814", "5a1424", "b83420", "ff9430",
 );
 
 // Houses under the same sun. The soil row is timber here and the stone row is
@@ -351,6 +370,19 @@ export const LOW_MOON_EAST = lowMoonTable(
 /** The grove: teal, and no sunset in it at all. */
 export const LOW_MOON_GROVE = lowMoonTable(
   "0c161e", "142a34", "20444c", "38686c", "060c18", "0c1c36", "1c3052", "3c4868",
+);
+
+/** The mire by night: drowned green, and a mist that holds the last light. */
+export const LOW_MOON_MIRE = lowMoonTable(
+  "0a1418", "142a2c", "244640", "44705c", "060c16", "0c2234", "1e444c", "50705c",
+);
+/** The fells: the snow is the brightest thing there is. */
+export const LOW_MOON_FELLS = lowMoonTable(
+  "1a2244", "38467c", "6c80b8", "c0d0f4", "060822", "0e1a4c", "283c80", "6c78b8",
+);
+/** The burnt land: its fires show on the sky. */
+export const LOW_MOON_WASTE = lowMoonTable(
+  "0e0a12", "221420", "40202a", "74343a", "0a0612", "200c22", "4c182a", "a83c2c",
 );
 
 // --------------------------------------------------------------------- keys

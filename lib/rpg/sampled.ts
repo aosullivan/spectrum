@@ -139,6 +139,35 @@ const PATCHES: Record<Cue, Patch> = {
       { say: "breath", len: 0.24, hz: 900, to: 4600, vol: 0.6, attack: 0.04, release: 0.12 },
     ],
   },
+  ready: { gain: 0.24, notes: run("harp", [24, 31], 0.06, 0.26) },
+  // A bolt that has been saved up for: the same crack, and the ground answering.
+  strike: {
+    gain: 0.52,
+    notes: [
+      { say: "bell", len: 0.6, hz: 1900, to: 300, vol: 0.8, release: 0.35 },
+      { say: "breath", len: 0.5, hz: 6400, to: 420, attack: 0.003, release: 0.3 },
+      { say: "string", len: 0.5, hz: 330, to: 55, vol: 0.9, attack: 0.004, release: 0.25 },
+      { say: "drum", len: 0.5, hz: 150, to: 32 },
+      { say: "drum", at: 0.12, len: 0.5, hz: 82, to: 28, vol: 0.7 },
+    ],
+  },
+  burst: {
+    gain: 0.46,
+    notes: [
+      { say: "drum", len: 0.45, hz: 140, to: 34 },
+      { say: "breath", len: 0.4, hz: 2600, to: 240, attack: 0.003, release: 0.3 },
+      // Staves, coming down.
+      ...[0.2, 0.29, 0.35, 0.46].map((at, i): Note => ({ say: "drum", at, len: 0.05, hz: 420 - i * 45, to: 210, vol: 0.26 })),
+    ],
+  },
+  heart: { gain: 0.26, notes: [...run("harp", [15, 22], 0.07, 0.4, 0.9), { say: "flute", len: 0.22, hz: step(15), vol: 0.35, attack: 0.02, release: 0.15 }] },
+  barred: {
+    gain: 0.34,
+    notes: [0, 0.19].flatMap((at): Note[] => [
+      { say: "drum", at, len: 0.16, hz: 105, to: 62 },
+      { say: "breath", at, len: 0.05, hz: 640, to: 260, vol: 0.6, attack: 0.002, release: 0.06 },
+    ]),
+  },
   scroll: {
     gain: 0.26,
     notes: [
@@ -357,7 +386,7 @@ const BEDS: Record<Air | Motion, Bed> = {
     also: (t) =>
       (Math.sin(t * Math.PI * 2 * 55) + Math.sin(t * Math.PI * 2 * 82.5) * 0.5 * tide(t, 1) + Math.sin(t * Math.PI * 2 * 110.125) * 0.25 * tide(t, 2, 1)) * 0.11,
   },
-  // Lightning being poured: a hum with the current's own pitch, torn all over.
+  // Lightning gathering: a hum with the current's own pitch, torn all over.
   storm: {
     gain: 0.26,
     loop: 2,

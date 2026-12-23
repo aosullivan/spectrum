@@ -3,11 +3,11 @@
 // streaks and stars, and the warning at the screen's edge for what is behind
 // her. Combat.ts says what is so; nothing here changes any of it.
 
-import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
+import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, fixedFor, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
 import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/panel";
-import { B, BB, BC, BG, BM, BR, BW, BY, G, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { BLAST_REACH, HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
 import type { Mood } from "@/lib/rpg/wyrm";
 import { HORIZON, HUD_TOP, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
@@ -22,20 +22,31 @@ export interface FightView {
   burning: boolean;
   /** The foe she is locked on to. */
   lock: string | null;
-  /** How strongly lightning is pouring from the staff, to 1. */
-  stream: number;
+  /** How much lightning has gathered in the staff, to 1. */
+  charge: number;
+  /** Which of the two guards that hold the keep's gate shut still stand. */
+  seal: readonly [boolean, boolean];
   /** The screen column she stands in. */
   column: number;
   /** She has just been hurt and cannot be hurt again yet. */
   blinking: boolean;
   /** Seconds since she fell, or null while she stands. */
   fallen: number | null;
-  /** A blast on its way out, and how far it has got. */
-  wave: { x: number; y: number; out: number } | null;
+  /** Rings of flame on their way out: how far each has got, and will. */
+  waves: readonly Ring[];
   /** Seconds left of the ward. */
   ward: number;
   /** The scroll cast a moment ago. */
   cast: { spell: number; x: number; y: number; age: number } | null;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  out: number;
+  reach: number;
+  /** It goes up rather than out: a barrel's. Seconds since, of how many. */
+  ball?: { age: number; lasts: number };
 }
 
 type Ground = ((x: number, y: number) => number) | null;
@@ -190,8 +201,8 @@ export function drawBurning(s: Screen, x: number, t: number): void {
  * behind it. It is painted in two halves, so that what stands inside it is in
  * front of the far one and behind the near.
  */
-function waveJobs(cam: CameraState, w: NonNullable<FightView["wave"]>, t: number, ground: Ground): SpriteDraw[] {
-  const spent = w.out / BLAST_REACH;
+function waveJobs(cam: CameraState, w: Ring, t: number, ground: Ground): SpriteDraw[] {
+  const spent = w.out / w.reach;
   const near: Puff[] = [];
   const far: Puff[] = [];
   const mid = spot(cam, w.x, w.y, 0, ground);
@@ -222,10 +233,46 @@ function waveJobs(cam: CameraState, w: NonNullable<FightView["wave"]>, t: number
   ];
 }
 
+/** A barrel going up: a ball that swells, climbs off the ground and tears apart. */
+function ballJobs(cam: CameraState, w: Ring, q: number, t: number, ground: Ground): SpriteDraw[] {
+  const mid = spot(cam, w.x, w.y, 0, ground);
+  if (!mid) return [];
+  const puffs: Puff[] = [];
+  const grown = 1 - (1 - Math.min(1, q * 1.9)) ** 3;
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4;
+    const out = Math.sqrt((i + 0.5) / 26) * 24 * grown;
+    const up = 9 + (hash(i, 57) % 26) * grown + q * (16 + (hash(i, 58) % 22));
+    const p = spot(cam, w.x + Math.cos(a) * out, w.y + Math.sin(a) * out * 0.5, up * (1 - (out / 24) * 0.45), ground);
+    if (p) puffs.push({ x: p.x, y: p.y, r: Math.max(2, (6 + 7 * grown) * (1 - q * 0.5) * p.scale), heat: 0.62 * (1 - q) ** 0.8 });
+  }
+  return [
+    { z: mid.z + 1, paint: (s) => ring(s, cam, ground, w.x, w.y, w.reach * grown, q < 0.4 ? BY : BR) },
+    {
+      z: mid.z - 8,
+      paint: (s) => {
+        blaze(s, puffs, t);
+        // Staves and hoops, thrown up and coming down.
+        for (let i = 0; i < 9; i++) {
+          const a = i * 0.7 + 0.3;
+          const far = q * (18 + (hash(i, 59) % 26));
+          const p = spot(cam, w.x + Math.cos(a) * far, w.y + Math.sin(a) * far, 6 + Math.sin(Math.PI * Math.min(1, q * 1.15)) * (20 + (hash(i, 60) % 24)), ground);
+          if (!p) continue;
+          const turn = q * 14 + i;
+          const long = 2.6 * p.scale;
+          line(s, p.x - Math.cos(turn) * long, p.y - Math.sin(turn) * long, p.x + Math.cos(turn) * long, p.y + Math.sin(turn) * long, i % 3 ? Y : K);
+        }
+      },
+    },
+  ];
+}
+
 /** Everything that stands in the world, to be sorted in with what else does. */
 export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Ground): SpriteDraw[] {
   const jobs: SpriteDraw[] = v.wyrm ? fireJobs(cam, v.wyrm, t, ground) : [];
-  if (v.wave) jobs.push(...waveJobs(cam, v.wave, t, ground));
+  for (const w of v.waves) {
+    jobs.push(...(w.ball ? ballJobs(cam, w, Math.min(1, w.ball.age / w.ball.lasts), t, ground) : waveJobs(cam, w, t, ground)));
+  }
   if (v.cast && SPELLS[v.cast.spell]?.id === "hush" && v.cast.age < 0.6) {
     const { x, y, age } = v.cast;
     // It goes out over everything, so it is laid down before any of it.
@@ -246,15 +293,15 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
     const k = KINDS[f.kind];
     const foot = spot(cam, f.x, f.y, 0, ground);
     const left = f.warning - f.clock;
-    const fixed = f.state === "warn" && left <= k.lock;
+    const fixed = f.state === "warn" && left <= fixedFor(f);
 
     // Where the club and the spider will come down, drawn on the ground. The
     // inner ring closes on the outer as the time runs out.
     const leaps = f.kind === "spider" || f.kind === "gargoyle";
     if (f.state === "warn" || (leaps && f.state === "strike")) {
       const falls = f.kind === "orc"
-        ? { x: f.x + f.aimX * SLAM_AHEAD, y: f.y + f.aimY * SLAM_AHEAD, r: SLAM_WIDE }
-        : leaps ? { x: f.landX, y: f.landY, r: f.kind === "spider" ? 15 : DROP_WIDE } : null;
+        ? { x: f.x + f.aimX * SLAM_AHEAD * f.size, y: f.y + f.aimY * SLAM_AHEAD * f.size, r: SLAM_WIDE * f.size }
+        : leaps ? { x: f.landX, y: f.landY, r: f.kind === "spider" ? 15 * f.size : DROP_WIDE } : null;
       const at = falls && spot(cam, falls.x, falls.y, 0, ground);
       if (falls && at) {
         const full = f.warning + (leaps ? k.strike : 0);
@@ -299,7 +346,7 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
           s.rect(x, y, w, tall, ink);
           s.rect(x, y + tall + 1, w, w, ink);
           // The moment the aim is fixed: a glint, and the time to go.
-          if (fixed && left > k.lock - 0.12) star(s, x + 1, y + tall + 12, 3, 10, 8, 0, [BW, BY]);
+          if (fixed && left > fixedFor(f) - 0.12) star(s, x + 1, y + tall + 12, 3, 10, 8, 0, [BW, BY]);
         },
       });
     }
@@ -354,7 +401,7 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
       z: p.z - 2,
       paint: (s) => {
         if (low) {
-          const r = (m.what === "slam" ? SLAM_WIDE : 15) * (0.55 + q * 0.8);
+          const r = (m.what === "slam" ? SLAM_WIDE : 15) * (m.size ?? 1) * (0.55 + q * 0.8);
           ring(s, cam, ground, m.x, m.y, r, q < 0.3 ? BW : q < 0.6 ? W : Y);
           if (q < 0.7) ring(s, cam, ground, m.x, m.y, r * 0.7, q < 0.3 ? BY : Y);
           for (let i = 0; i < (m.what === "slam" ? 14 : 7); i++) {
@@ -450,11 +497,35 @@ export function drawSpells(s: Screen, x: number, tipX: number, tipY: number, v: 
   }
 }
 
-/** The head of the staff, while lightning is pouring from it. */
-export function drawFlow(s: Screen, x: number, y: number, strength: number, t: number): void {
-  if (strength <= 0) return;
-  const flick = Math.floor(t * 24);
-  star(s, x, y, 3, 5 + strength * 8 + (flick & 1) * 2, 8, flick * 1.1, [BW, BC]);
-  disc(s, x, y, 2 + strength * 3.4, flick & 1 ? BW : BC);
-  disc(s, x, y, 1 + strength * 2, BW);
+/**
+ * The head of the staff, with lightning gathering in it: sparks drawn in from
+ * all round to a ball that grows, arcs leaping off it from half way, and once
+ * it is full a star that beats, which is the time to let go.
+ */
+export function drawCharge(s: Screen, x: number, y: number, charge: number, t: number): void {
+  if (charge <= 0) return;
+  const beat = Math.floor(t * 24);
+  const r = 2 + charge * 6.5;
+  for (let i = 0; i < 5 + Math.round(charge * 9); i++) {
+    const p = 1 - ((t * (1.6 + charge * 1.6) + i * 0.137) % 1);
+    const a = i * 2.4 + t * 1.6;
+    const out = r + p * (12 + charge * 12);
+    const px = x + Math.cos(a) * out;
+    const py = y + Math.sin(a) * out;
+    line(s, px, py, px + Math.cos(a) * p * 3, py + Math.sin(a) * p * 3, i & 1 ? BC : C);
+  }
+  if (charge > 0.45) {
+    for (let i = 0; i < Math.floor(charge * 5); i++) {
+      const a = (hash(beat >> 1, 91 + i) % 628) / 100;
+      const far = r + 5 + (hash(beat >> 1, 97 + i) % 10) * charge;
+      const bend = a + ((hash(beat >> 1, 101 + i) % 10) - 5) * 0.09;
+      const mx = x + Math.cos(bend) * (r + far) * 0.5;
+      const my = y + Math.sin(bend) * (r + far) * 0.5;
+      line(s, x + Math.cos(a) * r, y + Math.sin(a) * r, mx, my, BW);
+      line(s, mx, my, x + Math.cos(a) * far, y + Math.sin(a) * far, BC);
+    }
+  }
+  if (charge >= 1) star(s, x, y, r, r + (beat & 2 ? 14 : 8), 8, t * 3, [BW, BC]);
+  disc(s, x, y, r, charge >= 1 && beat & 2 ? BW : BC);
+  disc(s, x, y, r * 0.62, BW);
 }

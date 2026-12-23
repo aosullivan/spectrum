@@ -34,6 +34,13 @@ export type Cue =
   | "fall"
   | "roar"
   | "flame"
+  // A charge come to the full, and let go.
+  | "ready"
+  | "strike"
+  // A barrel going up, a heart, and a gate that will not open.
+  | "burst"
+  | "heart"
+  | "barred"
   // Scrolls: finding one, and each of the four being read.
   | "scroll"
   | "nova"
@@ -46,7 +53,7 @@ export type Air = "wind" | "night" | "fire" | "hall";
 
 /**
  * What goes on for as long as the mage does it: being under way, which has no
- * feet in it to hear, and pouring lightning.
+ * feet in it to hear, and gathering lightning.
  */
 export type Motion = "glide" | "storm";
 
@@ -169,7 +176,36 @@ const CUES: Record<Cue, Program> = {
   },
   block: { frames: 10, gain: 0.3, at: (n) => [{ hz: 2350, vol: fade(n, 14, 1.5) }, { hz: 3170, vol: fade(n, 11, 1.4) }] },
   vanish: { frames: 14, gain: 0.2, at: (n) => [{ hz: 300 * 1.13 ** n, vol: fade(n, 11, 0.8) }, { noise: 8 - n / 3, vol: fade(n, 7, 0.6) }] },
-  // The wyrm. As low as the chip goes, with a rasp over it.
+  ready: { frames: 9, gain: 0.24, at: (n) => [tune(n, [24, 31], 3, 13, 1.3)] },
+  // A bolt that has been saved up for: the same crack, and the ground answering.
+  strike: {
+    frames: 40,
+    gain: 0.5,
+    at: (n) => [
+      { hz: 1900 * 0.87 ** n + (n & 1) * 160, vol: fade(n, 15, 0.45) },
+      { hz: Math.max(34, 300 * 0.9 ** n), vol: fade(n, 15, 0.36) },
+      { noise: Math.min(31, 1 + n), vol: fade(n, 15, 0.42) },
+    ],
+  },
+  burst: {
+    frames: 30,
+    gain: 0.42,
+    at: (n) => [
+      { hz: Math.max(32, 170 * 0.9 ** n), vol: fade(n, 15, 0.5) },
+      { noise: Math.min(31, 7 + n * 2), vol: fade(n, 15, 0.5) },
+      // Staves, coming down.
+      { noise: 3 + (n % 5), vol: n > 9 && n % 4 === 0 ? fade(n, 15, 0.45) : 0 },
+    ],
+  },
+  heart: { frames: 14, gain: 0.24, at: (n) => [tune(n, [15, 22], 4, 13, 1.1), { hz: note(3), vol: fade(n, 8, 0.7) }] },
+  barred: {
+    frames: 20,
+    gain: 0.3,
+    at: (n) => {
+      const k = n % 9;
+      return [{ hz: 92 - k * 5, vol: fade(k, 14, 2.2) }, { noise: 24, vol: fade(k, 11, 3) }];
+    },
+  },
   scroll: { frames: 16, gain: 0.24, at: (n) => [tune(n, [12, 19, 24], 3, 13, 1.1), { noise: 5 + (n >> 1), vol: fade(n, 8, 1.2) }] },
   // The great ones. The blast is the only thing on the moor as loud as the wyrm.
   nova: {
@@ -206,6 +242,7 @@ const CUES: Record<Cue, Program> = {
       { hz: note(n < 20 ? -9 : -2), vol: Math.min(9, n * 0.5) * Math.min(1, (48 - n) / 20) },
     ],
   },
+  // The wyrm. As low as the chip goes, with a rasp over it.
   roar: {
     frames: 52,
     gain: 0.46,
@@ -583,6 +620,8 @@ export class SoundPlayer {
       this.going.set(name, (held = { node, gain }));
     }
     held.gain.gain.setTargetAtTime(level, this.ctx.currentTime, name === "storm" ? 0.03 : 0.12);
+    // What gathers climbs as it gathers, so that how full it is can be heard.
+    if (name === "storm" && level > 0) held.node.playbackRate.value = 0.55 + level * 0.75;
   }
 
   close(): void {

@@ -5,6 +5,7 @@
 import {
   ELF_ARCHER,
   NPC_HERMIT,
+  NPC_SHADE,
   WATER_SPIRIT,
   WATER_SPIRIT_FRAMES,
 } from "@/lib/rpg/bestiary";
@@ -13,6 +14,7 @@ import type { Actor } from "@/lib/rpg/interact";
 import {
   REFERENCE_DRAGON,
 } from "@/lib/rpg/reference-art.generated";
+import { LASTPOST_POS, LOOKOUT_POS, REEDCUTTER_POS } from "@/lib/rpg/lands";
 import { GROVE_POS, HENGE_POS, HERMITAGE_POS } from "@/lib/rpg/world";
 import {
   VILLAGE_INNKEEPER,
@@ -65,7 +67,8 @@ const DENIZENS: readonly Denizen[] = [
       lines: [
         "HELLO, LITTLE LIGHT. YOU ARE THE FIRST THING TO WALK UP TO ME IN THREE HUNDRED YEARS.",
         "MOST RUN. IT IS A WASTE - I HAVE NOT EATEN ANYONE SINCE THE OLD KING, AND HE DISAGREED WITH ME.",
-        "GO ON, THEN. THE KEEP IS NORTH ALONG THE LEY. MIND THE THINGS THAT CRAWL.",
+        "THE LEY RAN THROUGH THREE STONES ONCE. ONE WEST IN THE MIRE, ONE NORTH IN THE SNOW, ONE EAST WHERE IT ALL BURNT. THEY ARE DARK NOW.",
+        "WAKE THEM AND IT WILL REMEMBER YOU. FOLLOW THE MARKED STONES OUT FROM THE CROSSING. MIND THE THINGS THAT CRAWL.",
       ],
     },
   }),
@@ -183,6 +186,71 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
 
+  // Three who live, or did, just inside the lands beyond, each by a waystone.
+  denizen({
+    id: "reedcutter",
+    originX: REEDCUTTER_POS.x,
+    originY: REEDCUTTER_POS.y,
+    roamX: 16,
+    roamY: 11,
+    rate: 0.16,
+    phase: 0.9,
+    sprite: VILLAGE_WANDERER,
+    height: 24,
+    reach: 42,
+    label: "SPEAK TO THE REEDCUTTER",
+    interaction: {
+      kind: "talk",
+      name: "THE REEDCUTTER",
+      lines: [
+        "MIND YOUR FEET. NOT THAT YOU HAVE ANY. THE WATER WILL BEAR YOU, I EXPECT.",
+        "THE OLD RING IS WEST OF HERE, STANDING IN THE LAKE. SOMETHING WITH TOO MANY LEGS SITS IN THE MIDDLE OF IT.",
+      ],
+    },
+  }),
+  denizen({
+    id: "lookout",
+    originX: LOOKOUT_POS.x + 24,
+    originY: LOOKOUT_POS.y,
+    roamX: 14,
+    roamY: 12,
+    rate: 0.18,
+    phase: 1.7,
+    sprite: ELF_ARCHER,
+    height: 24,
+    reach: 42,
+    label: "SPEAK TO THE LOOKOUT",
+    interaction: {
+      kind: "talk",
+      name: "THE LOOKOUT",
+      lines: [
+        "NOBODY COMES UP HERE FOR THE VIEW, SO YOU WILL BE WANTING THE CAIRN. NORTH, BETWEEN THE TALL STONES.",
+        "THERE IS A GIANT ON IT. HE IS SLOW, AND HE ONLY HAS TO HIT YOU ONCE OR TWICE.",
+      ],
+    },
+  }),
+  denizen({
+    id: "soldier",
+    originX: LASTPOST_POS.x,
+    originY: LASTPOST_POS.y,
+    roamX: 9,
+    roamY: 7,
+    rate: 0.12,
+    phase: 0.3,
+    sprite: NPC_SHADE,
+    height: 27,
+    reach: 42,
+    label: "SPEAK TO THE SOLDIER",
+    interaction: {
+      kind: "talk",
+      name: "THE LAST SOLDIER",
+      lines: [
+        "HALT. NO, GO ON. IT HAS BEEN A LONG TIME SINCE THERE WAS ANYTHING TO GUARD.",
+        "OUR KING IS IN THE FORT YET, EAST OF HERE. HE BURNT WITH IT AND HE DID NOT STOP. HE CARRIES A SHIELD.",
+      ],
+    },
+  }),
+
   // The lady of the sacred pool. She rises where the water is stillest,
   // drifting slowly on it, her cascade animated and her light doubled in
   // the black water below her.
@@ -210,7 +278,6 @@ const DENIZENS: readonly Denizen[] = [
         "BE MENDED. WHAT THE MOOR TOOK FROM YOU, THE POOL GIVES BACK.",
         "GO WELL. THE HENGE IS EAST OF HERE, AND WHAT SLEEPS UNDER IT IS NOT MINE TO WAKE.",
       ],
-      gem: 2,
     },
   }),
 
