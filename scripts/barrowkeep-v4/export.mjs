@@ -29,7 +29,7 @@ const tints = Object.entries(F.TINTS).map(([n, t]) => {
   const w = WIDTHS[n] ?? 16, out = [];
   for (const turned of [0, 1]) for (let off = 0; off < 8; off += 2) for (let row = 0; row < 5; row++) for (let c = 0; c <= w / 8; c++) {
     let at = c * 8 + 4 - off; if (turned) at = w - 1 - at;
-    const v = t[row * 3 + F.partOf(at, w)]; out.push(v === F.SPELL_TINT ? 0 : attrOf(v));
+    const v = t[row * 3 + F.partOf(at, w, n)]; out.push(v === F.SPELL_TINT ? 0 : attrOf(v));
   }
   return `static const uint8_t TINT_${n}[${out.length}] = { ${out.join(", ")} };`;
 });
@@ -58,7 +58,7 @@ export const SAYS = [...BOONS, "THE CROWN IS WHOLE", "PRESS 0 TO GO ON", "PRESS 
 /** Cells of 8x8, each kept once with its colour. */
 class Cells {
   constructor() { this.bits = []; this.attrs = []; this.seen = new Map(); this.add([0, 0, 0, 0, 0, 0, 0, 0], 0); }
-  add(bytes, attr) { if (!bytes.some(Boolean)) attr &= attr & 0x38 ? 0x78 : 0; const k = bytes.join() + "/" + attr; if (!this.seen.has(k)) { this.seen.set(k, this.bits.length); this.bits.push(bytes); this.attrs.push(attr); } return this.seen.get(k); }
+  add(bytes, attr) { if (!bytes.some(Boolean)) attr &= attr & 0x38 ? 0x78 : 0; else if (!attr) throw new Error("a drawn cell in colour 0: z_tread takes those for bare floor and never clears them"); const k = bytes.join() + "/" + attr; if (!this.seen.has(k)) { this.seen.set(k, this.bits.length); this.bits.push(bytes); this.attrs.push(attr); } return this.seen.get(k); }
   of(s, cx, cy) { return this.add(cellBytes(s, cx, cy), attrOf(s.attr[cy * 32 + cx])); }
   drawing(rows, ink) { const t = new Screen(); t.stamp(0, 0, rows, ink); const w = Math.ceil(rows[0].length / 8), h = Math.ceil(rows.length / 8), o = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) o.push(this.add(cellBytes(t, x, y), attrOf(ink))); return o; }
 }

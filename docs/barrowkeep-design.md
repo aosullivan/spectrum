@@ -188,13 +188,18 @@ are kept only as a record of what not to do.
 - **Floors stay black**, with nothing painted on them, so figures and objects
   read as objects. Doorways, tombs, fires and whatever stands on a floor stay on
   black too. Ground tufts arrive in clumps, never as even scatter.
-- **Every figure has two or three colours**, by body part: the hero has a gold
-  helmet, blue shield, white mail and blade, and red boots. A sorcerer's hat is
+- **Every figure has two or three colours**, by body part: the hero is a
+  knight in white armour with a red plume and cape (owner, 2026-12-22, from three
+  drawn; a wild-haired warrior and a winged champion were declined). His red is all
+  at his back, so his colours do not spill as he moves. A sorcerer's hat is
   the colour of the spell he throws. A power the hero has gained, or a blinded or
   reeling enemy, still shows as one colour over the body, because that is how the
   player tells.
-- Hero 16×24, enemies 16×16, head drawn larger than feet, solid filled masses
-  with black carved out for detail.
+- **Whoever goes on two legs is 24×32** over a box of 16×16 that meets the walls
+  (owner, 2026-12-22, after the figures in Odin's games), in
+  [tall.mjs](../scripts/barrowkeep-v4/tall.mjs). Beasts are 16×16, the king 32×32,
+  the great ones 32×40, and townspeople fill the height of their tile. Heads are
+  drawn larger than feet, in solid masses with black carved out for detail.
 - Status panel: heart row, four crown slots, lives and score in banded colour,
   framed with a motif per period convention.
 
@@ -298,29 +303,34 @@ snapshot booting and AY registers making a sound from C.
   because working them out in play made the king's fight miss one step in ten.
   A figure in front of painted stone keeps the stone's paper, and turns white
   where the two colours would match.
-- **Redraw.** Putting back the floor a figure is about to blank again was wasted
-  work, so `still_in` marks it to be left alone. Four fights with the king now
-  miss under 1% of their steps between them, against 2.6% before the colours went in.
+- **Redraw.** Whatever moves is put back, trodden, drawn and shown as a rectangle, a
+  run of cells at a time. Three things keep it to 25 steps a second: anyone who has
+  not stirred, changed colour or been crossed is left as he is (`as_was`, `alone`);
+  a figure on bare floor is drawn without cutting him out of anything (`z_fresh`);
+  and one square on the cells is not shifted (`z_plain`). `stage_cell` notes what has
+  changed of the room itself, so nobody is left standing on a stale brazier. The
+  `against` test stands everyone before a painted wall: a drawing loop that wiped the
+  stone behind people once passed every test on bare floor, and looked faster for it.
 - **Four figures** can be about at once: hero, creature or great one, friend, and
-  stalker or bolt. A great one is as much to draw as the rest together, so while
-  one stands still with nobody near it is left as it is (`apart_from`), and so is
-  a friend who only waits. The rider never stands still: about 2% of steps in
-  his room run a fiftieth of a second late, against under 1% elsewhere.
+  stalker or bolt. The worst is three on top of one another. On 2026-12-22 no room
+  missed more than 11 steps in about 1,470, and most missed four or fewer.
 - **Old saves** lack the `NEWER` flag. `new_game()` opens the oak and the rocks
   for them, gives ten gold, and settles the strongroom and ogre by how far they
   had got, so nobody is shut in. The `older` test finishes nine of them on paper. A save
   at a door that has since been walled up goes on from the first room, with
   everything kept.
 - **Room storage.** A room is a plain 16x10 map of 16x16 tiles, 160 bytes. A
-  region may use 256 tiles and 1024 cells. Free on 2026-12-22: 4.4K of main
-  program, 3.9K of bank 6 for more code, 0.3K shared (sprites go there: it is
-  full), and beside the rooms 7.7K in bank 3, 1.3K in bank 1 and almost nothing
-  in bank 4. Speech is in banks 4 and 3.
+  region may use 256 tiles and 1024 cells. Free on 2026-12-22: 1.9K of main
+  program, 3.6K of bank 6 for more code, 0.8K shared, and beside the rooms 2.2K in
+  bank 3, 1.3K in bank 1 and almost nothing in bank 4. Speech is in banks 4 and 3.
   The bank for each region is `REGIONS` in export.mjs.
 - [world.mjs](../scripts/barrowkeep-v4/world.mjs) models what is solid and where
   exits lead. The exporter will not write a world with a one-way exit, an
   unreachable room or piece, or a way round the gate.
-- Sprites are stored facing one way and mirrored at boot. The `cast` test holds
+- The hero, the stalker, bolts and beasts are always loaded, stored facing one way
+  and mirrored at boot. Everyone else is fetched from bank 3 (great ones: 7), both
+  ways round, into one place for a creature and one for a friend, as he comes to
+  them. A sprite is its cut and its edge: `(what is there | cut) ^ edge`. The `cast` test holds
   every pose, both ways, against its drawing: a row count kept in a byte once
   left most creatures invisible when facing right, and nothing noticed.
 - AY access is port `0xFFFD` (register select) and `0xBFFD` (data).
