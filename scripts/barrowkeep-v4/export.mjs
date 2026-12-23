@@ -8,7 +8,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Screen, WHT, RED, YEL, CYA, MAG, BR } from "./screen.mjs";
-import * as T from "./tall.mjs";
+import * as T from "./folk.mjs";
+import * as K from "./knight.mjs";
 import * as A from "./art.mjs";
 import { WORLD, HEART, GATEHOUSE, draw } from "./realm.mjs";
 import * as F from "./figures.mjs";
@@ -24,12 +25,12 @@ export function cellBytes(s, cx, cy) { const o = []; for (let j = 0; j < 8; j++)
 export const attrOf = (a) => (a & 7) | (a & 8 ? 0x40 : 0) | ((a >> 1) & 0x38);
 /** A figure's colours laid out ready for the cells it covers: five rows, for each of the four ways it can sit across them, then
  *  the same turned round. Worked out here because there is no time to in play. */
-const WIDTHS = { KING: 32, HERO_SWING: 32, HERO: 24, STALKER: 24, GUARD: 24, BONES: 24, MAGE: 24, WREN: 24, BRAN: 24 };
+const WIDTHS = { KING: 32, HERO_SWING: 24 }, KING_HIGH = 32, FOLK_HIGH = 24;
 const tints = Object.entries(F.TINTS).map(([n, t]) => {
   const w = WIDTHS[n] ?? 16, out = [];
   for (const turned of [0, 1]) for (let off = 0; off < 8; off += 2) for (let row = 0; row < 5; row++) for (let c = 0; c <= w / 8; c++) {
     let at = c * 8 + 4 - off; if (turned) at = w - 1 - at;
-    const v = t[row * 3 + F.partOf(at, w, n)]; out.push(v === F.SPELL_TINT ? 0 : attrOf(v));
+    const v = t[row * 3 + F.partOf(at, w)]; out.push(v === F.SPELL_TINT ? 0 : attrOf(v));
   }
   return `static const uint8_t TINT_${n}[${out.length}] = { ${out.join(", ")} };`;
 });
@@ -136,14 +137,14 @@ function generate() {
   // Those who may turn up anywhere stay loaded: one facing each, narrow then wide, and the game turns them round at boot, to
   // the same offsets. The hero faces right as drawn and everyone else left.
   const cast = { BOAR_A: A.BOAR, BOAR_B: A.BOAR_TROT, HOUND_A: A.HOUND, HOUND_B: A.HOUND_RUN, BOLT: F.BOLT, CROW_A: A.CROW, CROW_B: A.CROW_FLAP, BAT_A: A.BAT, BAT_B: A.BAT_FLAP,
-    HERO_STAND: T.HERO_STAND, HERO_WIDE: T.HERO_WIDE, HERO_PASS: T.HERO_PASS, HERO_WIDE_2: T.HERO_WIDE_2, HERO_PASS_2: T.HERO_PASS_2, STALKER_A: T.STALKER, STALKER_B: T.STALKER_STEP, HERO_SWING: T.HERO_SWING };
-  const sprites = [], where = [], rowsOf = { 16: 0, 24: 0, 32: 0 }; let widest = 0;
-  for (const [n, rows] of Object.entries(cast)) { const w = rows[0].length; if (w < widest || w !== (WIDTHS[n.split("_")[0]] && n !== "HERO_SWING" ? 24 : WIDTHS[n] ?? 16)) throw new Error(`${n} is ${w} wide, or out of order`); widest = w; where.push(`#define ${n} ${sprites.length}`); sprites.push(...masks(rows)); rowsOf[w] += rows.length; }
+    ...Object.fromEntries(Object.entries(K).filter(([n]) => n !== "HERO_SWING")), STALKER_A: T.STALKER, STALKER_B: T.STALKER_STEP, HERO_SWING: K.HERO_SWING };
+  const sprites = [], where = [], rowsOf = { 16: 0, 24: 0 }; let widest = 0;
+  for (const [n, rows] of Object.entries(cast)) { const w = rows[0].length; if (w < widest || w !== (WIDTHS[n] ?? WIDTHS[n.split("_")[0]] ?? 16)) throw new Error(`${n} is ${w} wide, or out of order`); widest = w; where.push(`#define ${n} ${sprites.length}`); sprites.push(...masks(rows)); rowsOf[w] += rows.length; }
 
   // The rest are fetched as he comes to where they are, already turned round as well: one creature, and one friend.
   const turn = (a) => a.map((r) => [...r].reverse().join("")), fetched = { GUARD: [T.GUARD, T.GUARD_STEP], BONES: [T.BONES, T.BONES_STEP], MAGE: [T.MAGE, T.MAGE_CAST], KING: [F.KING, F.KING_STEP], WREN: [T.WREN, T.WREN_STEP], BRAN: [T.BRAN, T.BRAN_STEP] };
-  const figures = [], FOE_AT = sprites.length, PAL_AT = FOE_AT + GREAT_HIGH * 16, figureDefs = [];
-  for (const [n, art] of Object.entries(fetched)) { for (const a of art) if (a.length !== 32 || a.some((r) => r.length !== WIDTHS[n])) throw new Error(`${n} is the wrong size`); const at = FRIEND_NAMES.includes(n) ? PAL_AT : FOE_AT, one = WIDTHS[n] * 8; figureDefs.push([n, figures.length]); where.push(`#define ${n}_A ${at}`, `#define ${n}_B ${at + one}`); figures.push(...art.flatMap(masks), ...art.map(turn).flatMap(masks)); }
+  const figures = [], FOE_AT = sprites.length, PAL_AT = FOE_AT + GREAT_HIGH * 16, PAL_BYTES = FOLK_HIGH * 8, figureDefs = [];
+  for (const [n, art] of Object.entries(fetched)) { const wide = WIDTHS[n] ?? 16, high = n === "KING" ? KING_HIGH : FOLK_HIGH; for (const a of art) if (a.length !== high || a.some((r) => r.length !== wide)) throw new Error(`${n} is the wrong size`); const at = FRIEND_NAMES.includes(n) ? PAL_AT : FOE_AT, one = (wide * high) / 4; figureDefs.push([n, figures.length]); where.push(`#define ${n}_A ${at}`, `#define ${n}_B ${at + one}`); figures.push(...art.flatMap(masks), ...art.map(turn).flatMap(masks)); }
 
   // The great ones are fetched into the space after the rest, one at a time, as he comes into their rooms: two pictures, the
   // same turned round, and their colours, laid out as in tints().
@@ -153,7 +154,7 @@ function generate() {
     for (const turned of [0, 1]) for (let off = 0; off < 8; off += 2) for (let row = 0; row < 6; row++) for (let c = 0; c < 5; c++) { let at = c * 8 + 4 - off; if (turned) at = 31 - at; colours.push(attrOf(tint[row * 3 + F.partOf(at, 32)])); }
     return [`GREAT_${n}`, [...art.flatMap(masks), ...(TURNS.includes(n) ? art.map(turn).flatMap(masks) : []), ...colours]];
   }));
-  const GREAT_BYTES = GREAT_HIGH * 16; if (PAL_AT + 384 > SPRITE_ROOM) throw new Error("no room to fetch creatures and friends into");
+  const GREAT_BYTES = GREAT_HIGH * 16; if (PAL_AT + PAL_BYTES > SPRITE_ROOM) throw new Error("no room to fetch creatures and friends into");
 
   // --- the shared bank: what the program fetches when it needs it ---
   const link = (l) => (l === null ? 255 : l[0] === "^" ? 128 | ROOMS.indexOf(l.slice(1)) : ROOMS.indexOf(l)), prizeOf = (r) => { const i = PRIZES.findIndex((p) => p.room === r); return i < 0 && GOLD[r] ? PRIZES.length : i; }, lies = (r) => PRIZES[prizeOf(r)]?.at ?? GOLD[r];
@@ -179,7 +180,7 @@ function generate() {
   if (ROW > HERE_ROOM) throw new Error("a room has more facts than there is room for at 0x7d00"); if (SPEECH.wide * SPEECH.high > 0x7a00 - 0x7980) throw new Error("a speech would run into the sounds"); if (FLAGS.length > 64) throw new Error("too many flags");
   if (shared.SOUNDS.length + goals.length > SOUNDS_ROOM) throw new Error("the sounds and goals do not fit");
   console.log(`  bank ${SHARED_BANK} shared   ${Object.entries(shared).map(([n, v]) => `${n.toLowerCase()} ${v.length}`).join(", ")}: ${banks[SHARED_BANK].length} bytes, ${BANK_BYTES - banks[SHARED_BANK].length} free`);
-  console.log(`  bank ${FIGURE_BANK} figures: ${figures.length} bytes; loaded: ${PAL_AT + 384} of ${SPRITE_ROOM}`);
+  console.log(`  bank ${FIGURE_BANK} figures: ${figures.length} bytes; loaded: ${PAL_AT + PAL_BYTES} of ${SPRITE_ROOM}`);
   console.log(`  banks ${SPEECH_BANK} and ${SPEECH_BANK_2} speech: ${speech.length} bytes, ${BANK_BYTES - banks[SPEECH_BANK].length} and ${BANK_BYTES - banks[SPEECH_BANK_2].length} free`);
   console.log(`  ${ui.bits.length} cells for the program's own use; ${SPOTS.length} spots, ${rules.length / 8} rules, ${spoken.length} speeches`);
   for (const [b, x] of Object.entries(banks)) if (x.length > BANK_BYTES) throw new Error(`bank ${b} is ${x.length - BANK_BYTES} bytes over`);
@@ -201,7 +202,7 @@ function generate() {
     `#define COLUMNS ${COLUMNS}`, `#define SAY_WHOLE ${BOONS.length}`, `#define SAY_ON ${BOONS.length + 1}`, `#define SAY_PRESS ${BOONS.length + 2}`, `#define SAY_GOAL ${BOONS.length + 5}`, `#define SAY_PAUSED ${SAYS.length - 1}`, `#define CH_ARROW ${arrows[0]}`,
     arr("PRIZE_CHARS", [...shard, ...goods]), arr("ITEM_FLAG", PRIZES.slice(4).map((p) => flag(p.flag))), arr("ITEM_SPENT", PRIZES.slice(4).map((p) => flag(SPENT[p.flag]))), `#define CH_COIN ${badge.COIN}`, arr("BADGES", [badge.BLADE, badge.MANTLE, badge.LIGHT, badge.VEIL]), `#define CH_FAVOUR ${badge.FAVOUR}`, `#define CH_SKULL ${skull}`, `#define CH_RULE ${rule}`, `#define CH_HEART ${heart}`, `#define CH_HEART_OUT ${heartOut}`, `#define CH_HELM ${helm}`,
     arr("CROWN_CHARS", crown.flat()), arr("DIGIT_CHARS", digit), arr("FLAME_LIT", lit), arr("FLAME_ALT", alt), arr("FLAME_COLD", cold),
-    ...where, `#define SPRITE_BYTES ${sprites.length}`, `#define FOE_AT ${FOE_AT}     /* where whichever creature and friend are fetched to */`, `#define PAL_AT ${PAL_AT}`, `#define NARROW_ROWS ${rowsOf[16]}`, `#define TALL_ROWS ${rowsOf[24]}`, `#define WIDE_ROWS ${rowsOf[32]}`,
+    ...where, `#define SPRITE_BYTES ${sprites.length}`, `#define FOE_AT ${FOE_AT}     /* where whichever creature and friend are fetched to */`, `#define PAL_AT ${PAL_AT}`, `#define NARROW_ROWS ${rowsOf[16]}`, `#define WIDE_ROWS ${rowsOf[24]}`,
     "/* The spare banks. Only the assembler can put data there; nothing here is ever run. */", "static void far_data(void) __naked {", "__asm",
     ...Object.entries(banks).flatMap(([b, x]) => [`    SECTION BANK_${b}`, defb(x)]), "    SECTION code_compiler", "    ret", "__endasm;", "}",
   ].join("\n");

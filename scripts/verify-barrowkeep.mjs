@@ -11,7 +11,8 @@ import { bareRoom, cellBytes, attrOf, wrap, KINDS, PIECES, REGIONS, SAYS, GREAT_
 import * as F from "./barrowkeep-v4/figures.mjs";
 import { FLAGS, PRIZES, SPOTS, SOUNDS, LAIRS, SPELLS, BARRIERS, GOALS, GOLD_IN, GUARDS, FRIENDS, SPENT, PILE, PRICE, goalOf, near, ruleOf, boxOf, LINES } from "./barrowkeep-v4/story.mjs";
 import * as A from "./barrowkeep-v4/art.mjs";
-import * as T from "./barrowkeep-v4/tall.mjs";
+import * as T from "./barrowkeep-v4/folk.mjs";
+import * as K from "./barrowkeep-v4/knight.mjs";
 import { YEL, WHT, CYA, MAG, BR, Screen } from "./barrowkeep-v4/screen.mjs";
 import { WORLD, HEART, PRIZE_IN } from "./barrowkeep-v4/realm.mjs";
 import { ROOMS, INSIDE, atHeart, NORTH, SOUTH, WEST, EAST, KEEP, SOLID, states, blocked, cross, exitsAt, flood, ways, HERE as ARRIVED, GOLD, caught, beat, playThrough, check as checkWorld } from "./barrowkeep-v4/world.mjs";
@@ -30,7 +31,7 @@ const FAR_ROOMS = Number(/#define FAR_ROOMS \(\(const uint8_t \*\)(\d+)/.exec(SR
 const PACES = defined("HERO_PACES"), STRIDE = PACES * 2;      // what he covers in a step
 const CARRIED = PRIZES.slice(4).map((p) => p.flag), POWERS = ["BLADE", "MANTLE", "LIGHT", "VEIL"];
 const FLAME_LIT = 0x7e00, STACK_FLOOR = 0xbf01, [AWAY, FOLLOWS, HERE] = [0, 1, 2], [SWIFT, WARD, BLIND, TURNED, ROOTED] = [1, 2, 3, 4, 5];
-const FOES = { BOAR: [16, 0], HOUND: [16, 0], WOLF: [16, 0], GUARD: [32, -16, 24], BONES: [32, -16, 24], MAGE: [32, -16, 24], CROW: [10, 3], BAT: [9, 3] };      // height, top against its box, and breadth if it is not 16
+const FOES = { BOAR: [16, 0], HOUND: [16, 0], WOLF: [16, 0], GUARD: [24, -8], BONES: [24, -8], MAGE: [24, -8], CROW: [10, 3], BAT: [9, 3] };      // height, and top against its box
 
 /** Is the speech box on his screen saying just this? */
 const pages = new Map(), reading = (g, say) => { if (!pages.has(say)) pages.set(say, quietly(() => { const s = new Screen(); wrap(say).forEach((row, j) => A.text(s, 1, 1 + j, row, YEL)); return s; })); const s = pages.get(say); for (let cy = 1; cy < 5; cy++) for (let cx = 1; cx < 31; cx++) if (cellBytes(s, cx, cy).join() !== g.cell(cx, cy).join()) return false; return true; };
@@ -101,10 +102,10 @@ const FIRES = [[A.FLAME, YEL | BR], [A.FLAME_ALT, YEL | BR], [A.FLAME_COLD, WHT]
 /** Cells that differ from the mockup. Those under the cast, and the hearts, lives and score, are left out. */
 function compare(g, crown = true) {
   const spot = g.v("spot"), s = want(g.room(), g.flags(), spot < 24 ? SAYS[g.m.peek(SPOTS_AT + spot + 7)] : null, g.gold()), skip = new Set(), box = (x, y, w, h) => { for (let cy = y >> 3; cy <= (y + h - 1) >> 3; cy++) for (let cx = Math.max(0, x >> 3); cx <= Math.min(31, (x + w + 1) >> 3); cx++) skip.add(cy * 32 + cx); };
-  if (g.v("stalk") === HERE) box(g.v("stalk_x") - 6, g.v("stalk_y") - 18, 28, 36);
-  if (g.v("pal")) box(g.v("pal_x") - 6, g.v("pal_y") - 12, 28, 32);
+  if (g.v("stalk") === HERE) box(g.v("stalk_x") - 2, g.v("stalk_y") - 10, 20, 28);
+  if (g.v("pal")) box(g.v("pal_x") - 2, g.v("pal_y") - 10, 20, 28);
   const fire = WORLD[g.room()].flame, burning = g.lit(), looks = burning ? FIRES.slice(0, 2) : FIRES.slice(2);
-  box(g.x() - 14, g.v("hero_y") - 10, 44, 36); if (g.v("bolt")) box(g.v("bolt_x") - 4, g.v("bolt_y") - 4, 24, 16); if (!g.v("foe_gone")) { if (!g.foe()) box(g.v("foe_x") - 6, g.v("foe_y") - 30, 44, 52); else { const [high, top] = FOES[g.foe()]; box(g.v("foe_x") - (FOES[g.foe()][2] ? 6 : 0), g.v("foe_y") + top - 2, FOES[g.foe()][2] ? 28 : 16, high + 4); } }   // the picture may be a step behind
+  box(g.x() - 14, g.v("hero_y") - 10, 44, 36); if (g.v("bolt")) box(g.v("bolt_x") - 4, g.v("bolt_y") - 4, 24, 16); if (!g.v("foe_gone")) { if (!g.foe()) box(g.v("foe_x") - 6, g.v("foe_y") - 30, 44, 52); else { const [high, top] = FOES[g.foe()]; box(g.v("foe_x") - (high === 24 ? 2 : 0), g.v("foe_y") + top - 2, high === 24 ? 20 : 16, high + 4); } }   // the picture may be a step behind
   const bad = [];
   for (let cy = 0; cy < 24; cy++) for (let cx = 0; cx < 32; cx++) {
     if (skip.has(cy * 32 + cx) || (cy === 21 && (cx < 9 || cx > 18)) || (cy === 22 && cx > 18 && cx < 24) || (!crown && cy > 20 && cy < 23) || (cy === 23 && (g.v("boon") || g.v("foe_kind") === 8))) continue;
@@ -465,8 +466,8 @@ const PARTS = {
     g.set("lives", 1); g.set("hearts", 1); touch(); g.m.frames(60); check("the last life returns to the title", g.v("on_title") === 1);
     // his ink never drops out of a finished frame
     const f = await start(); f.set("foe_kind", 0); f.set("hero_x", 100); f.set("hero_y", 48); f.set("foe_x", 210); f.set("foe_y", 56); f.set("hurt", 0); f.m.frames(6);
-    const inkOf = (rows) => rows.reduce((a, l) => a + [...l].filter((c) => c === "#").length, 0), least = Math.min(...[T.HERO_STAND, T.HERO_WIDE, T.HERO_PASS, T.HERO_WIDE_2, T.HERO_PASS_2].map(inkOf));
-    const now = () => { let n = 0; const base = f.m.core.FRAME_BUFFER.value + 24 * 160; for (let y = f.v("hero_y") - 8; y < f.v("hero_y") + 24; y++) for (let c = 0; c < 32; c++) { const p = base + y * 96 + 16 + c * 2; if ([0x42, 0x45, 0x46, 0x47].includes(f.m.mem[p + 1])) for (let b = f.m.mem[p]; b; b >>= 1) n += b & 1; } return n; };
+    const inkOf = (rows) => rows.reduce((a, l) => a + [...l].filter((c) => c === "#").length, 0), least = Math.min(...[K.HERO_STAND, K.HERO_WIDE, K.HERO_PASS, K.HERO_WIDE_2, K.HERO_PASS_2].map(inkOf));
+    const now = () => { let n = 0; const base = f.m.core.FRAME_BUFFER.value + 24 * 160; for (let y = f.v("hero_y"); y < f.v("hero_y") + 24; y++) for (let c = 0; c < 32; c++) { const p = base + y * 96 + 16 + c * 2; if ([0x42, 0x45, 0x46, 0x47].includes(f.m.mem[p + 1])) for (let b = f.m.mem[p]; b; b >>= 1) n += b & 1; } return n; };
     let dips = 0; f.hold(["right"], 40, () => { f.set("foe_stun", 20); if (now() < least - 2) dips++; }); check(`no flicker in 40 finished frames (${dips} dips)`, dips === 0);
   },
 
@@ -480,11 +481,20 @@ const PARTS = {
     g.set("hero_x", 16); g.set("hero_y", 56); g.set("foe_kind", 0); g.set("foe_x", 220); g.set("foe_y", 144); g.set("foe_stun", 60); m.frames(8);
     const wall = seen(), painted = wall.flat().filter(Boolean).length;
     for (const [k, kind] of KINDS.entries()) for (const left of [1, 0]) for (const x of [96, 98, 100, 102]) {
-      const [, top, wide = 16] = FOES[kind], y = 32; g.set("foe_kind", k); g.set("foe_x", x); g.set("foe_y", y - top); g.set("foe_left", left); g.set("foe_step", 0); g.set("foe_cast", 100); g.set("foe_stun", 30); g.set("foe_spell", 3); m.frames(8); n++;
-      const off = wrong(wall, left ? looks[kind] : back(looks[kind]), wide > 16 ? x - 4 : x, y); if (off) bad.push(`${kind} ${left ? "left" : "right"} at ${x}: ${off}`);
+      const [, top] = FOES[kind], y = 32; g.set("foe_kind", k); g.set("foe_x", x); g.set("foe_y", y - top); g.set("foe_left", left); g.set("foe_step", 0); g.set("foe_cast", 100); g.set("foe_stun", 30); g.set("foe_spell", 3); m.frames(8); n++;
+      const off = wrong(wall, left ? looks[kind] : back(looks[kind]), x, y); if (off) bad.push(`${kind} ${left ? "left" : "right"} at ${x}: ${off}`);
     }
     g.set("foe_kind", 0); g.set("foe_x", 220); g.set("foe_y", 144); g.set("foe_stun", 200);
-    for (const left of [0, 1]) for (const x of [96, 98, 100, 102]) { g.set("foe_stun", 60); g.set("hero_x", x); g.set("hero_y", 40); g.set("hero_left", left); m.frames(8); n++; const off = wrong(wall, left ? back(T.HERO_STAND) : T.HERO_STAND, x - 4, 32); if (off) bad.push(`HERO ${left ? "left" : "right"} at ${x}: ${off}`); }
+    // him standing, swinging and walking on the spot. The wall ends above his feet, so of the four steps only high and low can be told apart; cast() sees the rest
+    const walk = [K.HERO_WIDE, K.HERO_PASS];
+    for (const left of [0, 1]) for (const x of [96, 98, 100, 102]) {
+      const flip = left ? back : (r) => r, put = () => { g.set("foe_stun", 60); g.set("hero_x", x); g.set("hero_y", 32); g.set("hero_left", left); }, seenAs = new Set(); let odd = 0;
+      const at = (rows, name, dx = 0) => { n++; const off = wrong(wall, flip(rows), x + dx, 32); if (off) bad.push(`${name} ${left ? "left" : "right"} at ${x}: ${off}`); };
+      g.set("swing", 0); for (let i = 0; i < 8; i++) { put(); m.frames(1); } at(K.HERO_STAND, "HERO");
+      for (let i = 0; i < 6; i++) { put(); g.set("swing", 10); m.frames(1); } at(K.HERO_SWING, "HERO SWING", left ? -8 : 0); g.set("swing", 0); for (let i = 0; i < 6; i++) { put(); m.frames(1); }
+      g.hold([left ? "left" : "right"], 44, (i) => { put(); if (i < 8) return; const p = walk.findIndex((r) => [0, STRIDE, -STRIDE].some((d) => !wrong(wall, flip(r), x + d, 32))); if (p < 0) odd++; else seenAs.add(p); });
+      n += 2; if (odd || seenAs.size < 2) bad.push(`HERO walking ${left ? "left" : "right"} at ${x}: ${seenAs.size} poses, ${odd} unlike any`);
+    }
     check(`${n} figures against a wall (${painted} dots of it), and the wall shows round every one ${bad.slice(0, 6).join("; ")}`, painted > 400 && bad.length === 0);
   },
 
@@ -493,7 +503,7 @@ const PARTS = {
     const g = await start(), { m } = g, back = (rows) => rows.map((l) => [...l].reverse().join(""));
     /** The colours a figure should have over bare floor: each cell that of the part over its middle. Spell is the hat of a sorcerer. */
     const tinted = (name, x, y, w, h, turned, spell = 0) => { const bad = [], t = F.TINTS[name]; for (let cy = y >> 3; cy <= (y + h - 1) >> 3; cy++) for (let cx = x >> 3; cx <= (x + w - 1) >> 3; cx++) {
-      let at = cx * 8 + 4 - x; if (turned) at = w - 1 - at; const row = Math.max(0, (cy * 8 + 4 - y) >> 3), part = F.partOf(at, w, name), v = t[row * 3 + part], got = m.peek(0x5800 + cy * 32 + cx);
+      let at = cx * 8 + 4 - x; if (turned) at = w - 1 - at; const row = Math.max(0, (cy * 8 + 4 - y) >> 3), part = F.partOf(at, w), v = t[row * 3 + part], got = m.peek(0x5800 + cy * 32 + cx);
       if (got !== (v === F.SPELL_TINT ? spell : attrOf(v))) bad.push(`${name}${turned ? " turned" : ""} ${cx},${cy} is ${got}`);
     } return bad; }, dull = [];
     const seen = (x, y, w, h) => Array.from({ length: h }, (_, j) => Array.from({ length: w }, (_, i) => { const px = x + i, py = y + j; return m.peek(0x4000 + ((py & 0xc0) << 5) + ((py & 7) << 8) + ((py & 0x38) << 2) + (px >> 3)) & (0x80 >> (px & 7)) ? "#" : "."; }).join(""));
@@ -501,23 +511,23 @@ const PARTS = {
     const looks = { BOAR: [A.BOAR, A.BOAR_TROT], HOUND: [A.HOUND, A.HOUND_RUN], WOLF: [A.HOUND, A.HOUND_RUN], GUARD: [T.GUARD, T.GUARD_STEP], BONES: [T.BONES, T.BONES_STEP], MAGE: [T.MAGE, T.MAGE_CAST], CROW: [A.CROW, A.CROW_FLAP], BAT: [A.BAT, A.BAT_FLAP] }, bad = []; let n = 0;
     g.set("hero_x", 16); g.set("hero_y", 56);
     for (const [k, kind] of KINDS.entries()) for (const left of [1, 0]) for (const pose of [0, 1]) for (const x of [96, 98, 100, 102]) {
-      g.set("foe_kind", k); g.set("foe_x", x); g.set("foe_y", 64); g.set("foe_left", left); g.set("foe_step", pose * (k < 6 ? 8 : 4)); g.set("foe_cast", pose ? 5 : 100); g.set("foe_stun", 20); g.set("foe_spell", 3); m.frames(6); n++; const [high, top, wide = 16] = FOES[kind], fx = wide > 16 ? x - 4 : x; dull.push(...tinted(kind, fx, 64 + top, wide, high, !left, 0x44));
-      const rows = left ? looks[kind][pose] : back(looks[kind][pose]); if (!same(rows, fx, 64 + top)) bad.push(`${kind} ${left ? "left" : "right"} ${pose} at ${x}`);
+      g.set("foe_kind", k); g.set("foe_x", x); g.set("foe_y", 64); g.set("foe_left", left); g.set("foe_step", pose * (k < 6 ? 8 : 4)); g.set("foe_cast", pose ? 5 : 100); g.set("foe_stun", 20); g.set("foe_spell", 3); m.frames(6); n++; const [high, top] = FOES[kind]; dull.push(...tinted(kind, x, 64 + top, 16, high, !left, 0x44));
+      const rows = left ? looks[kind][pose] : back(looks[kind][pose]); if (!same(rows, x, 64 + top)) bad.push(`${kind} ${left ? "left" : "right"} ${pose} at ${x}`);
     }
     check(`${n} creatures, both ways and at every offset, are as drawn ${bad.slice(0, 4).join("; ")}`, bad.length === 0); check(`and each in its own colours ${dull.slice(0, 4).join("; ")}`, dull.length === 0);
-    const poses = [T.HERO_STAND, T.HERO_WIDE, T.HERO_PASS, T.HERO_WIDE_2, T.HERO_PASS_2], up = () => g.v("hero_y") - 8; g.set("foe_x", 240); g.set("foe_y", 144);
+    const poses = [K.HERO_STAND, K.HERO_WIDE, K.HERO_PASS, K.HERO_WIDE_2, K.HERO_PASS_2], up = () => g.v("hero_y"); g.set("foe_x", 240); g.set("foe_y", 144);
     for (const [key, flip] of [["right", (r) => r], ["left", back]]) {
       g.set("hero_y", 56); g.set("hero_x", key === "right" ? 40 : 200); g.set("hurt", 0); m.frames(4); const found = new Set(); let odd = 0; const step = key === "left" ? STRIDE : -STRIDE;
-      g.hold([key], 80, (i) => { g.set("foe_stun", 20); if (i < 6) return; const p = poses.findIndex((r) => same(flip(r), g.x() - 4, up()) || same(flip(r), g.x() - 4 + step, up())); if (p < 0) odd++; else found.add(p); });
-      m.frames(4); g.hold(["sword"], 6); const x = g.x() - (key === "left" ? 12 : 4); check(`he walks ${key} in ${found.size} poses (${odd} frames unlike any), and swings`, found.size === 4 && odd === 0 && same(flip(T.HERO_SWING), x, up())); const worn = tinted("HERO_SWING", x, up(), 32, 32, key === "left"); check(`in red, white and cyan, sword and all ${worn.slice(0, 4)}`, worn.length === 0); m.frames(40);
+      g.hold([key], 80, (i) => { g.set("foe_stun", 20); if (i < 6) return; const p = poses.findIndex((r) => same(flip(r), g.x(), up()) || same(flip(r), g.x() + step, up())); if (p < 0) odd++; else found.add(p); });
+      m.frames(4); g.hold(["sword"], 6); const x = g.x() - (key === "left" ? 8 : 0); check(`he walks ${key} in ${found.size} poses (${odd} frames unlike any), and swings`, found.size === 4 && odd === 0 && same(flip(K.HERO_SWING), x, up())); const worn = tinted("HERO_SWING", x, up(), 24, 24, key === "left"); check(`in red, white and cyan, sword and all ${worn.slice(0, 4)}`, worn.length === 0); m.frames(40);
     }
-    const hood = []; g.set("hero_x", 16); for (const left of [1, 0]) for (const pose of [0, 1]) { g.set("foe_stun", 30); g.set("stalk_x", 100); g.set("stalk_y", 64); g.set("stalk_left", left); g.set("stalk_rise", 0); g.setw("stalk_hunt", 300); g.set("boon", BLIND); g.set("boon_left", 100); g.set("stalk_step", pose * 8 + 1); g.set("stalk", HERE); m.frames(6); const rows = [T.STALKER, T.STALKER_STEP][pose]; hood.push(same(left ? rows : back(rows), 96, 48)); }
+    const hood = []; g.set("hero_x", 16); for (const left of [1, 0]) for (const pose of [0, 1]) { g.set("foe_stun", 30); g.set("stalk_x", 100); g.set("stalk_y", 64); g.set("stalk_left", left); g.set("stalk_rise", 0); g.setw("stalk_hunt", 300); g.set("boon", BLIND); g.set("boon_left", 100); g.set("stalk_step", pose * 8 + 1); g.set("stalk", HERE); m.frames(6); const rows = [T.STALKER, T.STALKER_STEP][pose]; hood.push(same(left ? rows : back(rows), 100, 56)); }
     check(`and so is the stalker (${hood})`, hood.every(Boolean));
     // the Barrow King, twice as wide, and a bolt
     const big = []; g.set("stalk", AWAY); g.setw("stalk_wait", 60000); g.set("boon", 0); g.set("told_king", 1); for (const left of [1, 0]) for (const pose of [0, 1]) for (const x of [96, 98, 100, 102]) { g.set("hero_x", 16); g.set("hero_y", 48); g.set("foe_gone", 0); g.set("foe_kind", 8); g.set("foe_x", x); g.set("foe_y", 64); g.set("foe_left", left); g.set("king_does", 3); g.set("king_left", 200); g.set("king_safe", 0); g.set("foe_step", pose * 8); m.frames(1); for (let i = 0; i < 6; i++) { g.set("foe_step", pose * 8); m.frames(1); } const rows = [F.KING, F.KING_STEP][pose]; if (!same(left ? rows : back(rows), x, 48)) big.push(`${left}${pose} at ${x}`); }
     const crown = []; for (const left of [1, 0]) for (const x of [96, 98, 102]) { for (let i = 0; i < 6; i++) { g.set("foe_x", x); g.set("foe_y", 64); g.set("foe_left", left); g.set("king_does", 1); g.set("king_left", 61); g.set("king_safe", 0); g.set("foe_stun", 20); m.frames(1); } crown.push(...tinted("KING", g.v("foe_x"), g.v("foe_y") - 16, 32, 32, !left)); } check(`in a gold crown ${crown.slice(0, 4)}`, crown.length === 0);
     // against painted stone a figure keeps its colours, the stone keeps its own, and nobody is ever the colour of the wall behind him
-    g.set("foe_kind", KINDS.indexOf("MAGE")); const lost = []; let onStone = 0; for (let spell = 0; spell < 5; spell++) for (const y of [46, 48, 50]) { for (let i = 0; i < 6; i++) { g.set("foe_gone", 0); g.set("foe_x", 160); g.set("foe_y", y); g.set("foe_spell", spell); g.set("foe_stun", 20); g.set("bolt", 0); m.frames(1); } for (let cy = (y - 16) >> 3; cy < 6; cy++) for (const cx of [20, 21]) { const a = m.peek(0x5800 + cy * 32 + cx); if (a & 0x38) { onStone++; if (((a >> 3) & 7) === (a & 7)) lost.push(`${cx},${cy} is ${a}`); } } } check(`nobody is lost against a wall (${onStone} cells of stone behind the sorcerer) ${lost.slice(0, 4)}`, onStone > 0 && lost.length === 0);
+    g.set("foe_kind", KINDS.indexOf("MAGE")); const lost = []; let onStone = 0; for (let spell = 0; spell < 5; spell++) for (const y of [46, 48, 50]) { for (let i = 0; i < 6; i++) { g.set("foe_gone", 0); g.set("foe_x", 160); g.set("foe_y", y); g.set("foe_spell", spell); g.set("foe_stun", 20); g.set("bolt", 0); m.frames(1); } for (let cy = (y - 8) >> 3; cy < 6; cy++) for (const cx of [20, 21]) { const a = m.peek(0x5800 + cy * 32 + cx); if (a & 0x38) { onStone++; if (((a >> 3) & 7) === (a & 7)) lost.push(`${cx},${cy} is ${a}`); } } } check(`nobody is lost against a wall (${onStone} cells of stone behind the sorcerer) ${lost.slice(0, 4)}`, onStone > 0 && lost.length === 0);
     g.set("foe_gone", 0);
     check(`the King too, both ways and at every offset ${big.slice(0, 4)}`, big.length === 0); g.set("foe_kind", 0); g.set("foe_x", 240); g.set("foe_y", 144); const shots_ = []; for (const dir of [1, 2]) { g.set("foe_stun", 30); g.set("bolt_spell", 0); g.set("bolt_x", 100); g.set("bolt_y", 58); g.set("bolt_dir", dir); g.set("bolt", 1); let ok = false; for (let i = 0; i < 8; i++) { m.frames(1); const rows = dir === 1 ? F.BOLT : back(F.BOLT); ok ||= [-4, 0, 4].some((d) => same(rows, g.v("bolt_x") + d, g.v("bolt_y"))); } shots_.push(ok); g.set("bolt", 0); m.frames(6); } check(`and a bolt, both ways (${shots_})`, shots_.every(Boolean));
     // wings go on the slant, and use the whole room
@@ -573,12 +583,13 @@ const PARTS = {
     g.set("stalk_x", g.x() + 20); const sx = g.v("stalk_x"); g.hold(["sword"], 6); tick(3); check(`the sword does not move it (${sx} to ${g.v("stalk_x")})`, g.v("stalk_x") <= sx); g.shot("stalker");
     tick(40); check(`caught, he loses one heart and it goes (${g.v("hearts")})`, g.v("hearts") === 3 && g.v("stalk") === AWAY); check(`for a while: ${g.w("stalk_wait") / 25}s`, g.w("stalk_wait") > 300);
     // a man who keeps walking is not caught: it has two thirds of his pace
-    g.set("hurt", 0); g.set("hearts", 4); g.set("hero_x", 60); g.set("hero_y", 48); g.set("stalk", HERE); g.set("stalk_rise", 0); g.setw("stalk_hunt", 375); g.set("stalk_x", 30); g.set("stalk_y", 56);
+    g.set("hurt", 0); g.set("hearts", 4); g.set("hero_x", 60); g.set("hero_y", 48); g.set("stalk", HERE); g.set("stalk_rise", 0); g.setw("stalk_hunt", 250); g.set("stalk_x", 30); g.set("stalk_y", 56);
     const gap = near(); m.core.keyDown(...KEY.right); tick(40); m.core.keyUp(...KEY.right); check(`he outruns it (${gap} apart, then ${near()})`, near() > gap + 30 && g.v("hearts") === 4);
     // through a door, and after him
     g.set("hero_x", 236); m.core.keyDown(...KEY.right); let i = 0; const r0 = g.room(); while (g.room() === r0 && i++ < 40) m.frames(1); m.frames(80); m.core.keyUp(...KEY.right);
     check("he leaves by a door and it follows", g.room() !== r0 && g.v("stalk") === FOLLOWS); i = 0; while (g.v("stalk") !== HERE && i++ < 300) { m.frames(1); g.set("hearts", 4); } check(`coming in where he did, ${(i / 50).toFixed(1)}s behind (${g.v("stalk_x")},${g.v("stalk_y")})`, i < 260 && g.v("stalk_x") === g.v("entry_x") && g.v("stalk_y") === g.v("entry_y") + 8);
     g.setw("stalk_hunt", 40); g.set("boon", BLIND); g.set("boon_left", 200); const at = `${g.v("stalk_x")},${g.v("stalk_y")}`; m.frames(60); check("blind, it stands", g.v("stalk") === HERE && `${g.v("stalk_x")},${g.v("stalk_y")}` === at); m.frames(60); check("and in the end loses interest", g.v("stalk") === AWAY);
+    g.set("boon", 0); g.setw("stalk_wait", 1); i = 0; while (g.v("stalk") !== HERE && i++ < 20) m.frames(1); i = 0; while (g.v("stalk") === HERE && i++ < 1200) { m.frames(1); g.set("boon", BLIND); g.set("boon_left", 50); } g.set("boon", 0); m.frames(8); check(`a chase is ten seconds (${(i / 50).toFixed(1)})`, Math.abs(i - 500) < 12);
     const bad = settled(g); check(`leaving the room as it was (${bad.length}) ${bad.slice(0, 5)}`, bad.length === 0);
   },
 

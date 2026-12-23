@@ -189,17 +189,26 @@ are kept only as a record of what not to do.
   read as objects. Doorways, tombs, fires and whatever stands on a floor stay on
   black too. Ground tufts arrive in clumps, never as even scatter.
 - **Every figure has two or three colours**, by body part: the hero is a
-  knight in white armour with a red plume and cape (owner, 2026-12-22, from three
-  drawn; a wild-haired warrior and a winged champion were declined). His red is all
-  at his back, so his colours do not spill as he moves. A sorcerer's hat is
+  knight (owner, 2026-12-22, from three drawn; a wild-haired warrior and a winged
+  champion were declined) with a red plume, a white helm and sword, and a blue-green
+  shield and legs. His colours go by height, because at his width a colour to each
+  side would crawl as he moves. A sorcerer's hat is
   the colour of the spell he throws. A power the hero has gained, or a blinded or
   reeling enemy, still shows as one colour over the body, because that is how the
   player tells.
-- **Whoever goes on two legs is 24×32** over a box of 16×16 that meets the walls
-  (owner, 2026-12-22, after the figures in Odin's games), in
-  [tall.mjs](../scripts/barrowkeep-v4/tall.mjs). Beasts are 16×16, the king 32×32,
-  the great ones 32×40, and townspeople fill the height of their tile. Heads are
-  drawn larger than feet, in solid masses with black carved out for detail.
+- **The hero is 16×24**, in [knight.mjs](../scripts/barrowkeep-v4/knight.mjs). He
+  was 24×32 for a day and the owner found it did not work: too big for the lanes.
+  The swing is 24 wide.
+- **The others who go on two legs are 16×24 too**, over a box of 16×16 that meets the
+  walls, in [folk.mjs](../scripts/barrowkeep-v4/folk.mjs), two pictures of each. Beasts
+  are 16×16, the king 32×32, the great ones 32×40. Heads are drawn larger than feet, in
+  solid masses with black carved out for detail.
+- **The seven who stand and talk** are 32×32 scenes in
+  [people.mjs](../scripts/barrowkeep-v4/people.mjs), a colour to every cell (owner,
+  2026-12-22, asking for late-80s Spectrum art; Stormlord, Myth, Rick Dangerous and Robin
+  of the Wood were looked at, nothing was copied). Each is turned to his work, with black
+  for the folds and a chequer on the side away from the light. Front-facing dolls beside a
+  prop were what they replaced.
 - Status panel: heart row, four crown slots, lives and score in banded colour,
   framed with a motif per period convention.
 
@@ -313,7 +322,8 @@ snapshot booting and AY registers making a sound from C.
   stone behind people once passed every test on bare floor, and looked faster for it.
 - **Four figures** can be about at once: hero, creature or great one, friend, and
   stalker or bolt. The worst is three on top of one another. On 2026-12-22 no room
-  missed more than 11 steps in about 1,470, and most missed four or fewer.
+  missed more than two steps in about 1,470, once the hero was small again.
+- **Gold knocked out of a guard** is saved at once, like any other gain.
 - **Old saves** lack the `NEWER` flag. `new_game()` opens the oak and the rocks
   for them, gives ten gold, and settles the strongroom and ogre by how far they
   had got, so nobody is shut in. The `older` test finishes nine of them on paper. A save
@@ -367,6 +377,7 @@ snapshot booting and AY registers making a sound from C.
 - Screen transitions are instant flicks, no wipe or scroll.
 - `0` is the swing key; Space is not read.
 - The stalker's aggression is constant, not scaled by pieces held.
+- A chase lasts ten seconds (`HUNT_STEPS`; owner, 2026-12-22; it was fifteen).
 - He walks 100 pixels a second, a room in under two and a half (owner asked for
   him to be quicker, 2026-12-22; it was half that). `HERO_PACES` in the C file
   sets it, in pixel pairs a step; a swift flame adds one more. The
