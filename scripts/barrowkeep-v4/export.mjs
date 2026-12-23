@@ -30,7 +30,7 @@ const tints = Object.entries(F.TINTS).map(([n, t]) => {
   const w = WIDTHS[n] ?? 16, out = [];
   for (const turned of [0, 1]) for (let off = 0; off < 8; off += 2) for (let row = 0; row < 5; row++) for (let c = 0; c <= w / 8; c++) {
     let at = c * 8 + 4 - off; if (turned) at = w - 1 - at;
-    const v = t[row * 3 + F.partOf(at, w)]; out.push(v === F.SPELL_TINT ? 0 : attrOf(v));
+    const v = F.tintAt(t, row, at, w); out.push(v === F.SPELL_TINT ? 0 : attrOf(v));
   }
   return `static const uint8_t TINT_${n}[${out.length}] = { ${out.join(", ")} };`;
 });
@@ -136,7 +136,7 @@ function generate() {
   };
   // Those who may turn up anywhere stay loaded: one facing each, narrow then wide, and the game turns them round at boot, to
   // the same offsets. The hero faces right as drawn and everyone else left.
-  const cast = { BOAR_A: A.BOAR, BOAR_B: A.BOAR_TROT, HOUND_A: A.HOUND, HOUND_B: A.HOUND_RUN, BOLT: F.BOLT, CROW_A: A.CROW, CROW_B: A.CROW_FLAP, BAT_A: A.BAT, BAT_B: A.BAT_FLAP,
+  const cast = { BOAR_A: A.BOAR, BOAR_B: A.BOAR_TROT, HOUND_A: A.HOUND, HOUND_B: A.HOUND_RUN, WOLF_A: A.WOLF, WOLF_B: A.WOLF_RUN, BOLT: F.BOLT, CROW_A: A.CROW, CROW_B: A.CROW_FLAP, BAT_A: A.BAT, BAT_B: A.BAT_FLAP,
     ...Object.fromEntries(Object.entries(K).filter(([n]) => n !== "HERO_SWING")), STALKER_A: T.STALKER, STALKER_B: T.STALKER_STEP, HERO_SWING: K.HERO_SWING };
   const sprites = [], where = [], rowsOf = { 16: 0, 24: 0 }; let widest = 0;
   for (const [n, rows] of Object.entries(cast)) { const w = rows[0].length; if (w < widest || w !== (WIDTHS[n] ?? WIDTHS[n.split("_")[0]] ?? 16)) throw new Error(`${n} is ${w} wide, or out of order`); widest = w; where.push(`#define ${n} ${sprites.length}`); sprites.push(...masks(rows)); rowsOf[w] += rows.length; }
@@ -151,7 +151,7 @@ function generate() {
   const great = Object.fromEntries(Object.entries(F.GREAT).map(([n, { art, tint }]) => {
     for (const a of art) if (a.length !== GREAT_HIGH || a.some((r) => r.length !== 32)) throw new Error(`${n} is the wrong size`);
     const colours = [];
-    for (const turned of [0, 1]) for (let off = 0; off < 8; off += 2) for (let row = 0; row < 6; row++) for (let c = 0; c < 5; c++) { let at = c * 8 + 4 - off; if (turned) at = 31 - at; colours.push(attrOf(tint[row * 3 + F.partOf(at, 32)])); }
+    for (const turned of [0, 1]) for (let off = 0; off < 8; off += 2) for (let row = 0; row < 6; row++) for (let c = 0; c < 5; c++) { let at = c * 8 + 4 - off; if (turned) at = 31 - at; colours.push(attrOf(F.tintAt(tint, row, at, 32))); }
     return [`GREAT_${n}`, [...art.flatMap(masks), ...(TURNS.includes(n) ? art.map(turn).flatMap(masks) : []), ...colours]];
   }));
   const GREAT_BYTES = GREAT_HIGH * 16; if (PAL_AT + PAL_BYTES > SPRITE_ROOM) throw new Error("no room to fetch creatures and friends into");
