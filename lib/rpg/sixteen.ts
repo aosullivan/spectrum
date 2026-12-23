@@ -15,25 +15,72 @@
 // Nothing here runs unless `sixteenBit()` says so.
 
 import {
-  B, BB, BC, BR, BW, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
-  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, W, Y, type PaletteTable,
+  B, BC, BR, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
+  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, Y, type PaletteTable,
 } from "@/lib/rpg/palette";
+import { lowMoon } from "@/lib/rpg/look";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
 /** The sky: one index, whose colour `compose` changes on every line. */
 export const SKY = 64;
-/** One index for each line of a window forty deep; deeper ones stretch it. */
+/** A window's own colours, top to foot: as many as five bits a gun can tell apart. */
 export const PANE0 = SKY + 1;
-export const PANE_N = 40;
-/** Window furniture and the mage's robe. */
+export const PANE_N = 14;
+/** Window furniture. */
 export const EDGE_LIGHT = PANE0 + PANE_N;
 export const EDGE_MID = EDGE_LIGHT + 1;
 export const EDGE_DARK = EDGE_LIGHT + 2;
 export const DROP = EDGE_LIGHT + 3;
-/** Five tones of cloth, shadow to light. */
-export const ROBE0 = EDGE_LIGHT + 4;
-export const ROBE_N = 5;
-const MIX0 = ROBE0 + ROBE_N;
+/** The local map's flat colours, unlit and lit: its own, so that it reads the same in every land. */
+const MAP0 = DROP + 1;
+const MAP_RGB = {
+  open: [[52, 72, 60], [92, 122, 78]],
+  wood: [[20, 44, 44], [30, 70, 54]],
+  snow: [[112, 122, 156], [164, 178, 208]],
+  water: [[34, 48, 116], [48, 84, 176]],
+  lava: [[132, 44, 24], [208, 76, 20]],
+  track: [[138, 108, 72], [218, 178, 112]],
+  wall: [[132, 128, 140], [196, 192, 200]],
+  ley: [[32, 124, 140], [64, 216, 232]],
+} as const;
+type MapGround = keyof typeof MAP_RGB;
+export const MAP = Object.fromEntries(
+  (Object.keys(MAP_RGB) as MapGround[]).map((k, i) => [k, [MAP0 + i * 2, MAP0 + i * 2 + 1] as const]),
+) as Readonly<Record<MapGround, readonly [number, number]>>;
+/** Standing stones: grey, out of nobody's ladder, from shadow to the edge the light is on. */
+export const STONE0 = MAP0 + Object.keys(MAP_RGB).length * 2;
+const STONE_SUN = [[34, 32, 50], [60, 60, 80], [90, 92, 108], [124, 126, 136], [162, 160, 160], [204, 196, 182], [248, 230, 194]] as const;
+const STONE_MOON = [[14, 16, 32], [26, 32, 56], [46, 54, 86], [70, 82, 118], [104, 118, 154], [146, 162, 198], [202, 216, 242]] as const;
+export const STONE_N = STONE_SUN.length;
+/**
+ * What the mage wears, in colours nothing else has, so that he is the same man
+ * in every land: five tones of cloak, four of what is under it, three of trim,
+ * two of leather.
+ */
+export const CLOAK0 = STONE0 + STONE_N;
+export const UNDER0 = CLOAK0 + 5;
+export const TRIM0 = UNDER0 + 4;
+export const HIDE0 = TRIM0 + 3;
+const HERO_RGB = [
+  "131237", "22255f", "35408f", "5068bd", "86a4e0",
+  "5c6488", "98a2c0", "d0d6e6", "fbfaf4",
+  "8a5320", "d8983a", "ffdf86",
+  "4c2a22", "9a6238",
+] as const;
+/**
+ * Timber, thatch, bark and trodden earth: brown in every land, whatever colour
+ * the ground is there. Everywhere else it is the ground's own ladder that does.
+ */
+export const TIMBER0 = CLOAK0 + HERO_RGB.length;
+const TIMBER_SUN = [[30, 18, 38], [62, 36, 48], [98, 58, 50], [138, 88, 58], [180, 126, 74], [222, 174, 104], [252, 226, 160]] as const;
+const TIMBER_MOON = [[14, 14, 32], [28, 30, 54], [46, 48, 78], [68, 72, 106], [98, 106, 140], [140, 152, 182], [198, 210, 230]] as const;
+export const TIMBER_N = TIMBER_SUN.length;
+/** Heather, dark to light. */
+export const HEATH0 = TIMBER0 + TIMBER_N;
+const HEATH_SUN = [[36, 28, 68], [66, 46, 98], [108, 68, 128], [158, 98, 156], [212, 148, 188]] as const;
+const HEATH_MOON = [[18, 18, 44], [34, 32, 74], [58, 52, 108], [90, 82, 146], [140, 134, 192]] as const;
+export const HEATH_N = HEATH_SUN.length;
+const MIX0 = HEATH0 + HEATH_N;
 const MIX_END = T;
 
 // ------------------------------------------------------------------- mixes
@@ -56,6 +103,9 @@ export function mixInk(a: number, b: number): number {
   mixOf.set(key, at);
   return at;
 }
+
+/** How many of the places for mixes are taken, and how many there are. */
+export const mixesUsed = (): readonly [number, number] => [mixA.length, MIX_END - MIX0];
 
 /** Put an ink through a map made for the 63: a mix goes through by halves. */
 export function mapInk(map: Uint8Array, ink: number): number {
@@ -115,12 +165,23 @@ function loadColours(palette: PaletteTable): void {
   set(EDGE_MID, 160, 164, 208);
   set(EDGE_DARK, 66, 66, 120);
   set(DROP, 10, 8, 32);
-  // White cloth in this light: its shadows take the sky, its lit side the sun.
-  blend(ROBE0 + 4, BW, BY, 0.08);
-  blend(ROBE0 + 3, BW, W, 0.55);
-  blend(ROBE0 + 2, W, BB, 0.3);
-  blend(ROBE0 + 1, W, BB, 0.62);
-  blend(ROBE0, BB, K, 0.42);
+  for (const k of Object.keys(MAP_RGB) as MapGround[]) {
+    MAP[k].forEach((at, i) => {
+      const [r, g, b] = MAP_RGB[k][i];
+      set(at, r, g, b);
+    });
+  }
+  HERO_RGB.forEach((hex, i) => {
+    // By moonlight everything he has on goes a little blue, and he is lit less.
+    const part = (at: number) => parseInt(hex.slice(at, at + 2), 16);
+    const night = lowMoon();
+    set(CLOAK0 + i, part(0) * (night ? 0.7 : 1), part(2) * (night ? 0.78 : 1), Math.min(255, part(4) * (night ? 0.96 : 1)));
+  });
+  const lay = (from: number, tones: ReadonlyArray<readonly [number, number, number]>) =>
+    tones.forEach(([r, g, b], i) => set(from + i, r, g, b));
+  lay(STONE0, lowMoon() ? STONE_MOON : STONE_SUN);
+  lay(TIMBER0, lowMoon() ? TIMBER_MOON : TIMBER_SUN);
+  lay(HEATH0, lowMoon() ? HEATH_MOON : HEATH_SUN);
   for (let i = 0; i < mixA.length; i++) blend(MIX0 + i, mixA[i], mixB[i], 0.5);
 }
 
@@ -133,11 +194,18 @@ const KIN: Uint8Array = (() => {
     kin[a * 256 + b] = 1;
     kin[b * 256 + a] = 1;
   };
-  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7]]) {
+  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7], [STONE0, STONE_N], [TIMBER0, TIMBER_N], [HEATH0, HEATH_N]]) {
     for (let i = 0; i < n; i++) {
       kin[(base + i) * 257] = 1;
       if (i > 0) pair(base + i - 1, base + i);
     }
+  }
+  // Where one thing growing gives way to another, and where it all goes into the air.
+  for (let i = 0; i < 7; i++) {
+    for (const other of [RAMP_F0 + i, TIMBER0 + i, HEATH0 + Math.min(HEATH_N - 1, i)]) pair(RAMP_G0 + i, other);
+    pair(RAMP_G0 + i, RAMP_S0 + 2);
+    pair(HEATH0 + Math.min(HEATH_N - 1, i), RAMP_S0 + 2);
+    pair(RAMP_F0 + i, RAMP_S0 + 2);
   }
   // Lamplight and firelight, which are laid over a wall through the stipple.
   const heat = [K, DIM0 + R, DIM0 + Y, Y, BY];

@@ -141,6 +141,11 @@ export function RpgGame() {
         if (down && !e.repeat) input.lock = true;
         return;
       }
+      // Set about something else: the compass points to that instead.
+      if (e.code === "KeyG") {
+        if (down && !e.repeat) input.other = true;
+        return;
+      }
       // The area map. Escape closes it too, but only closes.
       if (e.code === "KeyM" || e.code === "Escape") {
         if (down && !e.repeat) input.toggleMap = true;

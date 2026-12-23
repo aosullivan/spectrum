@@ -5,7 +5,7 @@
 // she runs over it: there is no key for it and no keeping it. Neither lies
 // there for long, which is the reason to go and get it.
 
-import type { Billboard } from "@/lib/rpg/projection";
+import { bearingOf, forgives, type Bearing, type Billboard, type CameraState } from "@/lib/rpg/projection";
 import { drawn, type Power } from "@/lib/rpg/icons";
 import { BARREL } from "@/lib/rpg/village";
 import { KEGS, clearOf } from "@/lib/rpg/world";
@@ -16,6 +16,9 @@ export const HEART_MENDS = 0.16;
 export const WILD = { reach: 100, harm: 6, ward: 3.5, hush: 2.6 } as const;
 /** And so is a barrel. */
 export const KEG = { reach: 58, harm: 6 } as const;
+
+/** Half of one, and a little over: what a bolt cannot get past. */
+const KEG_WIDE = 9;
 
 const REACH = 17;
 /** Out of the body and on to the ground, before it can be taken. */
@@ -95,16 +98,30 @@ export class Drops {
     this.list.push({ what, x: to.x, y: to.y, fromX: x, fromY: y, at: t });
   }
 
-  /** The nearest barrel a bolt along (fx, fy) would meet. */
-  kegAlong(x: number, y: number, fx: number, fy: number, range: number): { keg: Keg; along: number } | null {
-    let best: { keg: Keg; along: number } | null = null;
+  /**
+   * The barrel she is aiming at along (fx, fy): of those lined up at all, the
+   * one most nearly so. It forgives as much as it does with a foe.
+   */
+  aimed(cam: CameraState, fx: number, fy: number, range: number): { keg: Keg; at: Bearing } | null {
+    let best: { keg: Keg; at: Bearing } | null = null;
     for (const keg of this.kegs) {
       if (keg.gone !== null) continue;
-      const along = (keg.x - x) * fx + (keg.y - y) * fy;
-      if (along < 4 || along > (best?.along ?? range)) continue;
-      if (Math.abs((keg.x - x) * fy - (keg.y - y) * fx) <= Math.max(9, along * 0.07)) best = { keg, along };
+      const at = bearingOf(cam, fx, fy, keg.x, keg.y);
+      if (at.along < 4 || at.along > range || at.off > forgives(keg.height, at.along)) continue;
+      if (!best || at.line < best.at.line) best = { keg, at };
     }
     return best;
+  }
+
+  /** The barrels standing in the way of a bolt from (x, y) to (toX, toY), nearest first. */
+  between(x: number, y: number, toX: number, toY: number): Keg[] {
+    const long = Math.hypot(toX - x, toY - y) || 1;
+    const fx = (toX - x) / long;
+    const fy = (toY - y) / long;
+    const on = (k: Keg) => (k.x - x) * fx + (k.y - y) * fy;
+    return this.kegs
+      .filter((k) => k.gone === null && on(k) > 0 && on(k) < long && Math.abs((k.x - x) * fy - (k.y - y) * fx) < KEG_WIDE)
+      .sort((a, b) => on(a) - on(b));
   }
 
   /** Every barrel within `out` of a flame catches. */
@@ -148,9 +165,12 @@ export class Drops {
     return this.list;
   }
 
-  shown(t: number): Billboard[] {
+  /** `aimed` is the one a bolt would find now, and is lit up to say so. */
+  shown(t: number, aimed: Keg | null = null): Billboard[] {
     const out: Billboard[] = [];
-    for (const k of this.kegs) if (k.gone === null) out.push({ x: k.x, y: k.y, sprite: BARREL, height: k.height });
+    for (const k of this.kegs) {
+      if (k.gone === null) out.push({ x: k.x, y: k.y, sprite: BARREL, height: k.height, highlight: k === aimed });
+    }
     for (const d of this.list) {
       const age = t - d.at;
       const left = (d.what === "heart" ? HEART_LASTS : LASTS) - age;

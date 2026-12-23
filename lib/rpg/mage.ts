@@ -34,12 +34,16 @@ const DRY = 0.5;
 const JARRED = 0.5;
 const CHARGING_SLOWS = 0.8;
 export const FIRE_COOLDOWN = 0.26;
+/** From one swing of the staff to the next. */
+const SWING_COOLDOWN = 0.42;
 /** A key pressed this much too soon still counts, as soon as it can. */
 const EAGER = 0.2;
 
 /** After a blow she cannot be struck again for this long. */
 const MERCY = 0.95;
 const THROWN = 190;
+/** Speed a lunge begins at; it carries about an eighth of this. */
+const LUNGE = 170;
 
 export interface Held {
   forward: boolean;
@@ -118,6 +122,12 @@ export class Mage {
     return { x, y };
   }
 
+  /** A step into a swing, to reach what is only just too far away. */
+  lunge(yaw: number): void {
+    this.shoveX += Math.sin(yaw) * LUNGE;
+    this.shoveY += Math.cos(yaw) * LUNGE;
+  }
+
   /** How fast she is going over the ground, of her fastest. */
   pace(): number {
     return Math.min(1, Math.hypot(this.speed, this.side) / BOOST_SPEED);
@@ -125,17 +135,20 @@ export class Mage {
 
   /**
    * What goes from the staff this instant: 0 for nothing, "bolt" for the one a
-   * press looses at once, or how full a charge was when the key was let up.
+   * press looses at once, "swing" for the staff itself when there is no power
+   * for one, or how full a charge was when the key was let up.
    * It gathers only as fast as there is power for it, and keeps what it has.
    */
-  trigger(dt: number, pressed: boolean, down: boolean): "bolt" | number {
+  trigger(dt: number, pressed: boolean, down: boolean): "bolt" | "swing" | number {
     this.shotAsked = pressed ? EAGER : Math.max(0, this.shotAsked - dt);
     if (this.shotAsked > 0 && this.cooling <= 0) {
       this.shotAsked = this.held = this.charge = 0;
       this.gathering = down;
       if (this.power < BOLT_COST) {
-        this.cues.push("dry");
-        return 0;
+        // Power goes on coming back while she swings: it costs her none.
+        this.cooling = SWING_COOLDOWN;
+        this.cues.push("swing");
+        return "swing";
       }
       this.spend(BOLT_COST);
       return "bolt";
@@ -203,6 +216,19 @@ export class Mage {
     this.life = this.life - harm < 0.005 ? 0 : this.life - harm;
     // The fire is all over the screen already, and red would drown it.
     this.smart = 0.14;
+    this.charge *= JARRED;
+    this.cues.push(this.life > 0 ? "hurt" : "fall");
+    return true;
+  }
+
+  /**
+   * The ground she is standing on is alight. It does not throw her off, or she
+   * could be thrown further in; and a ward keeps it out. False if it did.
+   */
+  singed(harm: number): boolean {
+    if (this.life <= 0 || this.ward > 0) return false;
+    this.life = this.life - harm < 0.005 ? 0 : this.life - harm;
+    this.smart = 0.26;
     this.charge *= JARRED;
     this.cues.push(this.life > 0 ? "hurt" : "fall");
     return true;

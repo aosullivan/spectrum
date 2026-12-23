@@ -17,7 +17,7 @@
 
 import { deathBillboard, type DeathStyle } from "@/lib/rpg/death";
 import { GARGOYLE, GHOUL, RAVEN, SPIDER } from "@/lib/rpg/bestiary";
-import type { Billboard } from "@/lib/rpg/projection";
+import { bearingOf, forgives, type Bearing, type Billboard, type CameraState } from "@/lib/rpg/projection";
 import {
   REFERENCE_BRUTE,
   REFERENCE_GOBLIN,
@@ -401,6 +401,8 @@ const AT_ONCE = 2;
 const STAGGERED = 0.8; // long enough to be out of one's way before the next
 /** Once shaken it stands firm this long, or charge after charge would hold it. */
 const FIRM = 2.4;
+/** Higher off the ground than this the staff cannot reach. */
+const BASH_HIGH = 42;
 /** Warnings from behind her are longer by this much. */
 const UNSEEN = 1.6;
 /** How full a charge has to be to shake a thing out of what it is doing. */
@@ -840,20 +842,14 @@ export class Fray {
     return moved;
   }
 
-  /** The nearest thing a bolt along (fx, fy) would meet. */
-  aimed(x: number, y: number, fx: number, fy: number, range: number): Foe | null {
-    let best: Foe | null = null;
-    let near = range;
-    for (const f of this.foes) {
-      if (f.state === "dead") continue;
-      const dx = f.x - x;
-      const dy = f.y - y;
-      const along = dx * fx + dy * fy;
-      if (along < 4 || along > near) continue;
-      // Kinder with distance, where a hair's turn is a wide miss.
-      if (Math.abs(dx * fy - dy * fx) > Math.max(12, f.height * 0.55, along * 0.15)) continue;
-      best = f;
-      near = along;
+  /** The nearest thing a bolt along (fx, fy) would meet, as `cam` sees it. */
+  aimed(cam: CameraState, fx: number, fy: number, range: number): { foe: Foe; at: Bearing } | null {
+    let best: { foe: Foe; at: Bearing } | null = null;
+    for (const foe of this.foes) {
+      if (foe.state === "dead") continue;
+      const at = bearingOf(cam, fx, fy, foe.x, foe.y);
+      if (at.along < 4 || at.along > (best?.at.along ?? range) || at.off > forgives(foe.height, at.along)) continue;
+      best = { foe, at };
     }
     return best;
   }
@@ -901,12 +897,67 @@ export class Fray {
     return "hit";
   }
 
-  /** Where a charge goes on to from the thing it struck: the nearest others. */
-  beside(f: Foe, reach: number, most: number): Foe[] {
-    return this.foes
-      .filter((o) => o !== f && (HUNTING.has(o.state) || o.pack === f.pack) && o.state !== "dead" && Math.hypot(o.x - f.x, o.y - f.y) < reach)
-      .sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))
-      .slice(0, most);
+  /**
+   * Where a charge goes on to from (x, y), one after another: each time the
+   * nearest it has not been to, for as long as there is one within `reach` of
+   * the last. It stays with whoever is after her, and with the lair of what it
+   * struck first, or it would wake the next one along. From a barrel it may
+   * begin with whoever is standing nearest.
+   */
+  chain(x: number, y: number, first: Foe | null, reach: number): Foe[] {
+    const left = new Set(this.foes.filter((o) => o !== first && o.state !== "dead"));
+    let pack = first?.pack ?? null;
+    let at = { x, y };
+    const hops: Foe[] = [];
+    for (;;) {
+      let next: Foe | null = null;
+      let near = reach;
+      for (const o of left) {
+        if (!HUNTING.has(o.state) && pack !== null && o.pack !== pack) continue;
+        const d = Math.hypot(o.x - at.x, o.y - at.y);
+        if (d < near) [next, near] = [o, d];
+      }
+      if (!next) return hops;
+      left.delete(next);
+      hops.push(next);
+      pack ??= next.pack;
+      at = next;
+    }
+  }
+
+  /**
+   * The staff itself, brought round on everything in front of her that it has
+   * not met yet this swing. No shield is up against that. Returns whom it met.
+   */
+  bash(x: number, y: number, fx: number, fy: number, reach: number, wide: number, harm: number, met: Set<string>, t: number): Outcome[] {
+    const out: Outcome[] = [];
+    for (const f of this.foes) {
+      if (f.state === "dead" || met.has(f.id) || (f.elevate ?? 0) > BASH_HIGH) continue;
+      const dx = f.x - x;
+      const dy = f.y - y;
+      const d = Math.hypot(dx, dy) || 0.001;
+      // Something big is nearer than its middle is.
+      if (d > reach + f.height * 0.2 || (d > 14 && (dx * fx + dy * fy) / d < wide)) continue;
+      met.add(f.id);
+      this.stir(f);
+      f.life -= harm;
+      f.smart = 0.16;
+      this.cues.push("hit");
+      if (this.spent(f, t)) {
+        out.push("kill");
+        continue;
+      }
+      out.push("hit");
+      this.cry(f, "hurt");
+      const heavy = f.kind === "orc" || f.kind === "gargoyle";
+      const push = (heavy ? 60 : 190) / f.size;
+      f.shoveX = (dx / d) * push;
+      f.shoveY = (dy / d) * push;
+      if (heavy || f.size > 1 || f.state === "held" || f.state === "strike" || f.firm > 0) continue;
+      f.firm = FIRM;
+      this.enter(f, "reel");
+    }
+    return out;
   }
 
   /** Whatever else it was doing, it knows about her now. */

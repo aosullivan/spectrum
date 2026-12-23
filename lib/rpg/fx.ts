@@ -9,6 +9,7 @@ import { drawText } from "@/lib/rpg/panel";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
+import type { HeroPose } from "@/lib/rpg/hero";
 import type { Mood } from "@/lib/rpg/wyrm";
 import { HORIZON, HUD_TOP, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 
@@ -22,8 +23,6 @@ export interface FightView {
   burning: boolean;
   /** The foe she is locked on to. */
   lock: string | null;
-  /** How much lightning has gathered in the staff, to 1. */
-  charge: number;
   /** Which of the two guards that hold the keep's gate shut still stand. */
   seal: readonly [boolean, boolean];
   /** The screen column she stands in. */
@@ -34,6 +33,8 @@ export interface FightView {
   fallen: number | null;
   /** Rings of flame on their way out: how far each has got, and will. */
   waves: readonly Ring[];
+  /** What the mage is doing, for his own picture. */
+  pose: HeroPose;
   /** Seconds left of the ward. */
   ward: number;
   /** The scroll cast a moment ago. */
@@ -265,6 +266,13 @@ function ballJobs(cam: CameraState, w: Ring, q: number, t: number, ground: Groun
       },
     },
   ];
+}
+
+/** Barrels going up under a roof, over whatever else is in the room. */
+export function drawBalls(s: Screen, cam: CameraState, waves: readonly Ring[], t: number): void {
+  for (const w of waves) {
+    if (w.ball) for (const job of ballJobs(cam, w, Math.min(1, w.ball.age / w.ball.lasts), t, null)) job.paint(s);
+  }
 }
 
 /** Everything that stands in the world, to be sorted in with what else does. */

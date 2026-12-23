@@ -178,7 +178,7 @@ export class Screen {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly image: ImageData;
   /** Scratch histogram for the minifying blit; reused to stay allocation-free. */
-  private readonly tally = new Uint16Array(16);
+  private readonly tally = new Uint16Array(256);
 
   constructor(ctx: CanvasRenderingContext2D) {
     this.ctx = ctx;
@@ -412,15 +412,12 @@ export class Screen {
    * decides how a shrinking sprite dies: too high and line art evaporates,
    * too low and every distant creature bloats into the same blob.
    *
-   * The histogram is sixteen wide because sprite art is sixteen colours —
-   * the ULAplus rows above them are lighting, applied to a sprite after this
-   * vote (see `blitScaled`), never authored into one. Paint a ramp index into
-   * sprite data and it would vanish here without a word: a typed array drops
-   * out-of-range writes, and the tally below only reads the ULA rows.
+   * It counts every index there is. It used to count the sixteen inks alone,
+   * which was all that art was made of; the sixteen-bit game's figures carry
+   * blends too, and each of those that won a block left a hole in the figure.
    */
   private vote(spr: Sprite, x0: number, x1: number, y0: number, y1: number): number {
     const counts = this.tally;
-    counts.fill(0);
     let opaque = 0;
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
@@ -430,17 +427,24 @@ export class Screen {
         opaque++;
       }
     }
-    const total = (x1 - x0) * (y1 - y0);
-    if (opaque * 4 < total) return T;
+    if (opaque === 0) return T;
     let best = T;
     let bestCount = 0;
-    for (let c = 0; c < 16; c++) {
-      if (counts[c] > bestCount) {
-        bestCount = counts[c];
-        best = c;
+    // Over the same few pixels again, which is fewer than there are colours,
+    // leaving the tally clear for the next.
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const c = spr.data[y * spr.w + x];
+        if (c === T) continue;
+        const n = counts[c];
+        if (n > bestCount || (n === bestCount && n > 0 && c < best)) {
+          bestCount = n;
+          best = c;
+        }
+        counts[c] = 0;
       }
     }
-    return best;
+    return opaque * 4 < (x1 - x0) * (y1 - y0) ? T : best;
   }
 
   /**

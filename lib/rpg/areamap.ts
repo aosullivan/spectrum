@@ -24,9 +24,8 @@ import {
   drawText,
   drawWindow,
   headingOf,
-  MARK_INK,
-  type MarkKind,
 } from "@/lib/rpg/panel";
+import { MARK_INK, type MarkKind } from "@/lib/rpg/dial";
 import { textWidth } from "@/lib/rpg/assets";
 import { noise } from "@/lib/rpg/dither";
 import { sixteenBit } from "@/lib/rpg/look";
@@ -188,7 +187,9 @@ export interface MapState {
   /** The places beyond the moor she has been to, by name. */
   seen: ReadonlySet<string>;
   /** What she has been asked to do; the ready are to be told to whoever asked. */
-  todo: readonly { text: string; x: number; y: number; ready: boolean }[];
+  todo: readonly { id: string; text: string; x: number; y: number; ready: boolean }[];
+  /** The one of them, or the thing besides them, that the compass points to. */
+  goal: { id: string; text: string; x: number; y: number } | null;
   /** The three stones, and which are awake. */
   stones: readonly { x: number; y: number }[];
   awake: readonly boolean[];
@@ -538,6 +539,11 @@ function drawChart(s: Screen, state: MapState): void {
     drawMark(s, px, py, mark.kind);
   }
 
+  if (state.goal && onSheet(sheet, state.goal.x, state.goal.y)) {
+    const { px, py } = plot(sheet, state.goal.x, state.goal.y);
+    drawGoal(s, Math.max(EDGE.x0 + 4, Math.min(EDGE.x1 - 4, px)), py);
+  }
+
   // Her position — an arrow if she is on a sheet, a pinned marker if she has
   // gone off the edge of all of them.
   const { cam } = state;
@@ -558,16 +564,36 @@ function drawChart(s: Screen, state: MapState): void {
   drawText(s, `${LAND_NAMES[state.sheet]}   ARROWS SHOW MORE`, VIEW.x, CAPTION_Y, 1, sixteenBit() ? W : G);
 }
 
-/** What there is to be done, under the compass. */
+/** A gold lozenge, as it is on the compass and the dial. */
+function drawGoal(s: Screen, px: number, py: number): void {
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const d = Math.abs(dx) + Math.abs(dy);
+      if (d <= 3) s.px(px + dx, py + dy, d === 3 ? K : dx + dy < 0 ? BW : BY);
+    }
+  }
+}
+
+/** What there is to be done, under the compass: what she is about first. */
 function drawTodo(s: Screen, state: MapState): void {
   const { x } = SIDE;
-  let y = 68;
-  drawText(s, "TO DO", x, y, 1, BY);
-  y += 10;
+  let y = 70;
+  if (state.goal) {
+    // The gold mark on the compass, and what it is there for.
+    drawGoal(s, x + 3, y + 3);
+    for (const text of wrapText(state.goal.text, SIDE.w - 9, 1)) {
+      drawText(s, text, x + 9, y, 1, BW);
+      y += 7;
+    }
+    y += 1;
+    drawText(s, "G   CHANGE", x + 9, y, 1, BY);
+    y += 13;
+  }
   drawText(s, "WAKE THE STONES", x, y, 1, state.awake.every(Boolean) ? BG : W);
   drawGems(s, x, y + 8, state.awake);
   y += 18;
   state.todo.forEach((job, i) => {
+    if (job.id === state.goal?.id) return;
     const lines = wrapText(job.text, SIDE.w - 9, 1);
     if (y + lines.length * 7 > CAPTION_Y - 2) return;
     drawNumber(s, x, y - 1, i + 1, job.ready);

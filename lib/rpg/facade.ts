@@ -14,9 +14,10 @@
 // beside the far end of a long wall is not painted over by its near end.
 
 import { bayer, noise } from "@/lib/rpg/dither";
-import { lowMoon } from "@/lib/rpg/look";
+import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { wallMap } from "@/lib/rpg/lowsun";
 import { BM, BW, BY, DIM0, K, M, R, RAMP_G0, RAMP_K0, Y } from "@/lib/rpg/palette";
+import { TIMBER0 } from "@/lib/rpg/sixteen";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 import type { Box, FaceDraw } from "@/lib/rpg/structures";
@@ -24,6 +25,8 @@ import type { Doorway, House } from "@/lib/rpg/village";
 
 const NEAR = 6;
 const CLEAR = -1;
+/** The seven tones of thatch and oak. */
+const oak = () => (sixteenBit() ? TIMBER0 : RAMP_G0);
 const mod = (v: number, n: number) => ((v % n) + n) % n;
 const clamp = (v: number) => Math.max(0, Math.min(0.9999, v));
 
@@ -350,9 +353,10 @@ function masonrySkin(box: Box, side: Side, length: number): Skin {
 function beam(across: number, width: number, along: number, light: number, pixel: number, sx: number, sy: number): number {
   const line = Math.max(0.7, pixel);
   if (across < line) return RAMP_K0;
-  if (width - across < line && pixel < 1.4) return rung(RAMP_K0, light * 0.62, sx, sy);
+  const fair = sixteenBit();
+  if (width - across < line && pixel < 1.4) return rung(fair ? TIMBER0 : RAMP_K0, light * 0.62, sx, sy);
   const grain = Math.sin(across * 2.6 + Math.sin(along * 0.16) * 1.5) * 0.05;
-  return rung(RAMP_K0, light * 0.27 + grain, sx, sy);
+  return rung(fair ? TIMBER0 : RAMP_K0, light * (fair ? 0.38 : 0.27) + grain, sx, sy);
 }
 
 /** Boards, nailed and hinged: a leaf, or the shut face of a small door. */
@@ -376,7 +380,7 @@ function planks(u: number, h: number, width: number, height: number, light: numb
   const tone = (hash(n, warded ? 9 : 3) % 100) / 700;
   const grain = Math.sin(u * 2.4 + Math.sin(h * 0.2 + n) * 1.8) * 0.07;
   // Oak is redder than the frame about it: the soil row, not the stone.
-  return rung(RAMP_G0, light * (0.82 + tone) + grain, sx, sy);
+  return rung(oak(), light * (0.82 + tone) + grain, sx, sy);
 }
 
 // ------------------------------------------------------------------ thatch
@@ -387,7 +391,7 @@ function thatch(x: number, down: number, light: number, pixel: number, sx: numbe
   const coat = mod(down + wave, 13) / 13;
   const straw = pixel < 1.6 ? ((hash(Math.floor(x * 0.9), Math.floor((down + wave) / 13)) % 100) / 100 - 0.5) * 0.2 : 0;
   const patch = (noise(hash, x, down * 1.6, 19) - 0.5) * 0.18;
-  return rung(RAMP_G0, light * (coat > 0.86 ? 0.52 : 0.84 + coat * 0.2) + straw + patch, sx, sy);
+  return rung(oak(), light * (coat > 0.86 ? 0.52 : 0.84 + coat * 0.2) + straw + patch, sx, sy);
 }
 
 // ------------------------------------------------------------------- houses
@@ -520,15 +524,15 @@ function houseSkin(house: House, v: View, side: Side, length: number, windows: r
     l += glow * 0.42;
 
     if (h < 7) return lamplit(ashlar(u, h + 0.3, z, l * 0.9, 3.6, seed, sx, sy), glow, false, sx, sy);
-    const oak = (ink: number) => lamplit(ink, glow, true, sx, sy);
+    const aged = (ink: number) => lamplit(ink, glow, true, sx, sy);
     if (door) {
       // The lintel oversails both jambs and is the heaviest thing on the wall.
       const du = Math.abs(u - door.at);
       if (h >= door.height && h < door.height + 6 && du < door.half + 7.5) {
-        return oak(beam(h - door.height, 6, u, l * 1.25, pixel, sx, sy));
+        return aged(beam(h - door.height, 6, u, l * 1.25, pixel, sx, sy));
       }
       if (du >= door.half && du < door.half + 5 && h < door.height) {
-        return oak(beam(du - door.half, 5, h, l * 1.25, pixel, sx, sy));
+        return aged(beam(du - door.half, 5, h, l * 1.25, pixel, sx, sy));
       }
     }
     for (const at of windows) {
@@ -537,8 +541,8 @@ function houseSkin(house: House, v: View, side: Side, length: number, windows: r
         return pane(du, h, l, house.lived, pixel, sx, sy);
       }
     }
-    if (h < 10.5) return oak(beam(h - 7, 3.5, u, l, pixel, sx, sy));
-    if (h > eave - 5 && h < eave) return oak(beam(h - eave + 5, 5, u, l, pixel, sx, sy));
+    if (h < 10.5) return aged(beam(h - 7, 3.5, u, l, pixel, sx, sy));
+    if (h > eave - 5 && h < eave) return aged(beam(h - eave + 5, 5, u, l, pixel, sx, sy));
     if (h >= eave) {
       // The gable is boarded: weather gets at it, and plaster would not last.
       const board = mod(u, 7);
@@ -550,17 +554,17 @@ function houseSkin(house: House, v: View, side: Side, length: number, windows: r
     while (i < frame.length && frame[i] < u) i++;
     const left = frame[i - 1] ?? -99;
     const right = frame[i] ?? 9999;
-    if (u - left < 2.4) return oak(beam(u - left + 2.4, 4.8, h, l, pixel, sx, sy));
-    if (right - u < 2.4) return oak(beam(2.4 - (right - u), 4.8, h, l, pixel, sx, sy));
+    if (u - left < 2.4) return aged(beam(u - left + 2.4, 4.8, h, l, pixel, sx, sy));
+    if (right - u < 2.4) return aged(beam(2.4 - (right - u), 4.8, h, l, pixel, sx, sy));
     const tall = eave > 60;
-    if (tall && h > 50 && h < 54) return oak(beam(h - 50, 4, u, l, pixel, sx, sy));
+    if (tall && h > 50 && h < 54) return aged(beam(h - 50, 4, u, l, pixel, sx, sy));
     // A curved brace in each end bay, foot at the corner.
     const end = i === 1 ? u - left : i === frame.length - 1 ? right - u : -1;
     if (end >= 0) {
       const wide = right - left;
       const lift = (eave - 16) * Math.sqrt(clamp(end / wide));
       const off = (h - 10.5 - lift) * 0.66;
-      if (Math.abs(off) < 2) return oak(beam(off + 2, 4, u, l, pixel, sx, sy));
+      if (Math.abs(off) < 2) return aged(beam(off + 2, 4, u, l, pixel, sx, sy));
     }
     // Plaster: patched, stained, and darker in the angle of every timber.
     const tuck = Math.min(u - left - 2.4, right - u - 2.4, h - 10.5, eave - 5 - h);
@@ -633,7 +637,7 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
         // The ridge: a thick roll, pegged down with crossed hazel.
         const cross = Math.abs(mod(x, 12) - 6) - down;
         const spar = Math.abs(cross) < Math.max(0.7, z / FOCAL) || down > 6 - Math.max(0.8, z / FOCAL);
-        return rung(RAMP_G0, spar ? 0.2 : light * 1.12, sx, sy);
+        return rung(oak(), spar ? 0.2 : light * 1.12, sx, sy);
       }
       return thatch(x, down, light, z / FOCAL, sx, sy);
     };
@@ -664,7 +668,7 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
           const drop = low + Math.abs(y - eaveY) * pitch - h;
           if (drop < 0 || drop > 6) return CLEAR;
           if (drop > 4) return rung(RAMP_K0, 0.16, sx, sy);
-          return rung(RAMP_G0, facing(west ? "west" : "east") * (drop < 1.2 ? 1.1 : 0.8), sx, sy);
+          return rung(oak(), facing(west ? "west" : "east") * (drop < 1.2 ? 1.1 : 0.8), sx, sy);
         };
         const job = upright(v, [outer, ya], [outer, yb], low - 6, ridge + 1, 0, edge, true);
         if (job) {
@@ -678,7 +682,7 @@ function houseFaces(out: FaceDraw[], v: View, house: House, door: Doorway | unde
       const drop = low - h;
       const rag = 4.4 + (hash(Math.floor(u / 1.6), 5) % 100) / 70;
       if (drop > rag) return CLEAR;
-      return rung(RAMP_G0, light * (drop < 1 ? 1.15 : 0.72 - drop * 0.09) + ((hash(Math.floor(u), 11) % 100) / 100 - 0.5) * 0.12, sx, sy);
+      return rung(oak(), light * (drop < 1 ? 1.15 : 0.72 - drop * 0.09) + ((hash(Math.floor(u), 11) % 100) / 100 - 0.5) * 0.12, sx, sy);
     };
     const from: [number, number] = south ? [x1 + OVER, eaveY] : [x0 - OVER, eaveY];
     const to: [number, number] = south ? [x0 - OVER, eaveY] : [x1 + OVER, eaveY];
@@ -734,7 +738,7 @@ function hutSkin(box: Box): (side: Side, length: number) => Skin {
     }
     if (box.detail === "roof") {
       const line = h < box.base + Math.max(0.8, pixel);
-      return line ? RAMP_G0 : thatch(u, box.top * 1.7 - h, light, pixel, sx, sy);
+      return line ? oak() : thatch(u, box.top * 1.7 - h, light, pixel, sx, sy);
     }
     const shade = light * (0.5 + 0.5 * Math.min(1, (box.top - h) / 12));
     // Beside the door the hut has a frame for it to hang in.

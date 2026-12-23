@@ -2,11 +2,13 @@
 // he can cast with their keys, and the dial. Chosen by the user from four
 // (2026-12-22). See panel.ts for the Spectrum's own.
 
-import { DIAL, drawCarried, drawDial, drawGems, drawText, faint, type PanelState } from "@/lib/rpg/panel";
+import { drawDial } from "@/lib/rpg/dial";
+import { drawCarried, drawGems, drawText, faint, type PanelState } from "@/lib/rpg/panel";
 import { textWidth } from "@/lib/rpg/assets";
 import { BC, BG, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
-import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, ROBE0, mixInk } from "@/lib/rpg/sixteen";
+import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, mixInk } from "@/lib/rpg/sixteen";
+import { EYES, portrait } from "@/lib/rpg/hero";
 import { drawn } from "@/lib/rpg/icons";
 import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
 
@@ -70,38 +72,27 @@ function lasting(s: Screen, x: number, y: number, w: number, p: PanelState, i: n
 
 const beat = (p: PanelState) => p.lifeforce <= 0.3 && (Math.floor(p.t * 5) & 1) === 0;
 
-/** Her hood, from the front, with nothing in it but two lights. */
+/** Him from the front, with nothing to be seen of his face but two lights. */
 function face(s: Screen, x: number, y: number, p: PanelState): void {
   well(s, x, y, 34, 36);
   const hurt = p.trail - p.lifeforce > 0.02;
   const low = beat(p);
   for (let py = 1; py < 34; py++) {
     for (let px = 1; px < 33; px++) {
-      const u = (px - 16.5) / 16;
-      const v = (py - 17) / 17;
       // Sky behind, going down to the moor.
       let ink = py < 12 ? mixInk(M, K) : py < 20 ? M : py < 25 ? mixInk(M, R) : mixInk(R, K);
       if (hurt) ink = R;
-      const hood = Math.hypot(u / 0.72, (v + 0.1) / 0.84);
-      const cloak = v > 0.32 && Math.abs(u) < 0.5 + (v - 0.32) * 0.95;
-      if (hood < 1 || cloak) {
-        const fold = Math.sin(u * 15 + v * 5) * 0.12;
-        const light = 0.62 - u * 0.42 - v * 0.26 + fold;
-        ink = ROBE0 + Math.max(0, Math.min(4, Math.floor(light * 5)));
-        if (hood > 0.93 && !cloak) ink = K;
-      }
-      const within = Math.hypot((u - 0.03) / 0.43, (v + 0.02) / 0.56);
-      if (within < 1) ink = within > 0.86 ? ROBE0 : K;
       s.px(x + px, y + py, ink);
     }
   }
+  s.blit(portrait(33, 32 / 33), x + 1, y + 1, 1);
   if ((p.t * 0.31) % 1 > 0.035) {
+    const { row, apart } = EYES;
     for (const side of [-1, 1]) {
-      const ex = x + 17 + side * 4;
-      const eye = low ? BR : BC;
-      s.rect(ex - 1, y + 16, 3, 2, eye);
-      s.px(ex, y + 16, BW);
-      s.px(ex - side * 2, y + 17, low ? R : C);
+      const ex = x + 17 + side * apart;
+      s.rect(ex - 1, y + row, 3, 2, low ? BR : BC);
+      s.px(ex, y + row, BW);
+      s.px(ex - side * 2, y + row + 1, low ? R : C);
     }
   }
   frame(s, x, y, 34, 36, hurt || low ? BR : BY);
@@ -111,13 +102,13 @@ export function drawBoard(s: Screen, p: PanelState): void {
   s.pane(0, HUD_TOP, SCREEN_W, 40, false);
   face(s, 5, 154, p);
   drawText(s, "LIFE", 43, 156, 1, W);
-  tube(s, 42, 162, 62, 9, p.lifeforce, p.trail, roundly(...lifeInks(p.lifeforce)));
+  tube(s, 42, 162, 58, 9, p.lifeforce, p.trail, roundly(...lifeInks(p.lifeforce)));
   drawText(s, "POWER", 43, 173, 1, W);
-  tube(s, 42, 179, 62, 8, p.power, p.power, roundly(BC, C));
-  drawGems(s, 85, 156, p.gems);
+  tube(s, 42, 179, 58, 8, p.power, p.power, roundly(BC, C));
+  drawGems(s, 82, 156, p.gems);
   drawCarried(s, 72, 173, p.carried);
   for (let i = 0; i < 4; i++) {
-    const x = 108 + i * 27;
+    const x = 102 + i * 26;
     const n = p.scrolls[i];
     well(s, x, 154, 25, 36);
     // One she has yet to learn is only a place in the panel, with a lid on it.
@@ -146,6 +137,5 @@ export function drawBoard(s: Screen, p: PanelState): void {
     }
     lasting(s, x + 1, 187, 23, p, i);
   }
-  well(s, DIAL.x - 2, DIAL.y - 2, DIAL.size + 4, DIAL.size + 4);
-  drawDial(s, p);
+  drawDial(s, p, { cx: 230, cy: 166, r: 20, round: true });
 }

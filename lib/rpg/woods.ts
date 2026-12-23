@@ -22,7 +22,8 @@ import {
   TREE_BIRCH, TREE_OAK, TREE_PINE_LIVE, TREE_WILLOW, TRILITHON,
 } from "@/lib/rpg/flora";
 import { BC, BG, C, G, K, W, Y } from "@/lib/rpg/palette";
-import type { Sprite } from "@/lib/rpg/screen";
+import type { Leaf } from "@/lib/rpg/lowsun";
+import { hash, type Sprite } from "@/lib/rpg/screen";
 import { sixteenBit } from "@/lib/rpg/look";
 import { sculpt, type Clay, type Figure, type Material } from "@/lib/rpg/sculpt";
 
@@ -231,14 +232,25 @@ const trilithon = tree(46 / 54, (c) => {
   c.cut(-8, 3, -5, 12).cut(-5, 12, -9, 19);
 });
 const fallen = tree(40 / 14, (c) => {
-  c.limb(-104, 72, 98, 62, 30, 36, ROCK, { ragged: 5, folds: 1.5, foldDepth: 0.16 });
-  c.cut(-40, 42, -28, 70).cut(-28, 70, -36, 98).cut(40, 34, 52, 60);
+  // One long worn block on its side: a top that takes the light and a face that does not.
+  c.drape(
+    [[60, -122, 118], [74, -130, 127], [92, -127, 130], [100, -121, 126]],
+    ROCK, { ragged: 1.2, folds: 1.2, foldDepth: 0.1, lift: -0.1, fused: true },
+  );
+  c.drape(
+    [[24, -58, 30], [28, -96, 72], [38, -117, 104], [52, -125, 120], [63, -124, 121]],
+    ROCK, { ragged: 1.4, lift: 0.16, fused: true },
+  );
+  c.cut(-46, 34, -36, 62).cut(-36, 62, -44, 96).cut(52, 44, 60, 66).cut(60, 66, 54, 82);
+  c.ball(-92, 97, 26, 9, MOSS, { ragged: 2, fused: true });
+  c.ball(88, 99, 32, 8, MOSS, { ragged: 2, fused: true });
 });
 const boulder = tree(19 / 9, (c) => {
-  c.ball(-14, 66, 66, 52, ROCK, { ragged: 5 });
-  c.ball(56, 80, 36, 28, ROCK, { ragged: 4 });
-  c.ball(-22, 26, 46, 15, MOSS, { ragged: 7, fused: true });
-  c.ball(-52, 44, 16, 9, MOSS, { ragged: 5, fused: true });
+  c.ball(-14, 66, 66, 52, ROCK, { ragged: 1.6 });
+  c.ball(56, 80, 36, 28, ROCK, { ragged: 1.4 });
+  c.cut(-30, 40, -20, 62).cut(-20, 62, -28, 84);
+  c.ball(-26, 24, 34, 9, MOSS, { ragged: 3, fused: true });
+  c.ball(-54, 40, 13, 7, MOSS, { ragged: 3, fused: true });
 });
 const dolmen = tree(11 / 7, (c) => {
   slab(c, -44, 100, 34, 13, 3, ROCK);
@@ -250,7 +262,8 @@ const log = (seed: number, broken: boolean) => tree(38 / 15, (c) => {
   const r = dice(seed);
   // A stub of branch behind, the trunk, and the sawn or torn end.
   c.limb(20, 50, 44, 8, 9, 3, BARK, { fused: true });
-  c.limb(-86, 66, 90, 70, 31, 25, BARK, { folds: 4, foldDepth: 0.34, ragged: 2.4 });
+  c.limb(-86, 66, 90, 70, 31, 25, BARK, { folds: 1.4, foldDepth: 0.09, ragged: 1.3, lift: 0.05 });
+  c.cut(-58, 62, -24, 64).cut(-6, 76, 34, 77).cut(22, 58, 58, 60);
   if (broken) for (let i = 0; i < 5; i++) c.limb(84, 50 + i * 9, 108 + r() * 14, 46 + i * 11, 6, 1, BARK, { fused: true });
   c.ball(-90, 66, 22, 31, PALE, { ragged: 1.6 });
   c.ball(-91, 66, 14, 21, BARK, { fused: true });
@@ -304,6 +317,20 @@ const WOODS = new Map<Sprite, Figure>([
   [REEDS, reeds], [DEAD_BRACKEN, bracken], [MUSHROOM_PATCH, mushrooms], [FUNGI_SHELF, shelf],
   ...FALLEN_LOGS.map((s, i) => [s, log(61 + i, i === 2)] as const),
 ]);
+
+const ROCKS: ReadonlySet<Sprite> = new Set([
+  SARSEN_TALL, MENHIR, MENHIR_LEY, STONE_LEANING, STONE_S, STONE_M, STONE_L, DOLMEN, TRILITHON, SARSEN_FALLEN, BOULDER_MOSSY,
+]);
+/** Is a bitmap one of the stones, and so grey? */
+export const isRock = (spr: Sprite): boolean => ROCKS.has(spr);
+
+/** What colour the leaf of a tree is: its own from one end of the game to the other. */
+export function leafOf(spr: Sprite, x: number, y: number): Leaf {
+  if (spr !== TREE_OAK && spr !== TREE_BIRCH && spr !== BUSH) return "green";
+  const roll = hash(Math.round(x) ^ 0x71, Math.round(y)) % 100;
+  if (spr === TREE_BIRCH) return roll < 45 ? "bloom" : roll < 75 ? "gold" : "green";
+  return roll < (spr === BUSH ? 22 : 14) ? "bloom" : roll < 40 ? "gold" : "green";
+}
 
 /** Sizes each is made at: two or three pixels of art to one of screen at most. */
 const SIZES = [12, 24, 48, 96, 192];

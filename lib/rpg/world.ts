@@ -133,7 +133,7 @@ export const CIRCLE_POS = { x: -340, y: 520 };
 const CIRCLE_R = 150;
 /** The sacred grove: still water, living ground, and the lady who rises. */
 export const GROVE_POS = { x: 500, y: 560 };
-const POOL_R = 62;
+export const POOL_R = 62;
 export const GROVE_R = 190;
 /**
  * Where things that hunt her live (see LAIRS in combat.ts), so that the ground
@@ -328,6 +328,21 @@ export function heat(wx: number, wy: number): number {
   return (fbm(hash, wx + 1300, wy - 40, 120) - 0.75) / 0.1 + 1;
 }
 
+/** How far on to a trodden way a place is, to 1. Nothing wet or alight lies across one. */
+function trodden(wx: number, wy: number): number {
+  return Math.max(0, 1 - offTrack(wx + (noise(hash, wx, wy, 17) - 0.5) * 9, wy) / (TRACK_HALF * 1.4));
+}
+
+/** Does the mire stand in water here? */
+export function isWater(wx: number, wy: number): boolean {
+  return mireness(wx, wy) > 0.5 && wetness(wx, wy) > 1 && trodden(wx, wy) < 0.2;
+}
+
+/** Is she standing in molten rock? Just inside what `groundColour` paints as it. */
+export function onLava(wx: number, wy: number): boolean {
+  return wasteness(wx, wy) > 0.5 && heat(wx, wy) > 1.05 && trodden(wx, wy) < 0.2;
+}
+
 /** Still water, which is whatever sky it lies under: the zenith at her feet, the horizon far off. */
 function stillWater(wx: number, wy: number, t: number, far: number, deep: number): number {
   const lap = noise(hash, wx + t * 5, wy * 2.4, 13) - 0.5;
@@ -484,6 +499,12 @@ const MAT_DENSITY = 1.05;
  * it scales the whole field, so detail thins into the dark on its own instead
  * of needing cutoffs.
  */
+/**
+ * What kind of ground `groundColour` was last asked about, for whoever paints
+ * it (meadow.ts). It is asked of every pixel, and worked out on the way.
+ */
+export const lie = { earth: false, strange: 0, mire: false };
+
 export function groundColour(
   wx: number,
   wy: number,
@@ -495,6 +516,9 @@ export function groundColour(
 ): number {
   const ix = Math.floor(wx);
   const iy = Math.floor(wy);
+  lie.earth = true;
+  lie.strange = 0;
+  lie.mire = false;
 
   // --- the sacred pool: black glass under the moon ---
   // Still water is not painted water. It is deliberate black — K returned
@@ -548,6 +572,8 @@ export function groundColour(
     // changing character: bright blue broken over blue. Not C — the ground
     // pass reads cyan as leyline light and lifts it out of the clash, which
     // is right for the rings above and wrong for the body of the water.
+    // The sixteen-bit game has colours enough to put the sky itself in it.
+    if (sixteenBit() && daylight()) return stillWater(wx, wy, t, far, 2);
     if (hash(ix >> 1, iy >> 1) < 85 && (ix + iy) % 2 === 0) {
       return daylight() ? BB : B;
     }
@@ -650,7 +676,10 @@ export function groundColour(
   const waste = wasteness(wx, wy);
   const fells = fellness(wy);
   const strange = Math.min(1, mire + waste + fells);
-  const trod = Math.max(0, 1 - offTrack(wx + (noise(hash, wx, wy, 17) - 0.5) * 9, wy) / (TRACK_HALF * 1.4));
+  const trod = trodden(wx, wy);
+  lie.earth = trod > 0.3 && fells < 0.5;
+  lie.strange = strange;
+  lie.mire = mire > 0.5;
   if (mire > 0.5 && trod < 0.2) {
     const wet = wetness(wx, wy);
     if (wet > 1) return stillWater(wx, wy, t, far, wet);
@@ -795,7 +824,56 @@ export function groundColour(
 
 // ------------------------------------------------------------------ features
 
+/** Two standing stones and one across them, and a way between. */
+export interface Arch {
+  x: number;
+  y: number;
+  /** The bearing you go through it on. */
+  turn: number;
+  /** From the middle of the way to the middle of either post. */
+  half: number;
+  /** Half the width of a post at its foot. */
+  girth: number;
+  height: number;
+  /** How much of the height is the stone on top. */
+  slab: number;
+}
+
+const tomb = (x: number, y: number, height: number, turn = 0): Arch => ({
+  x, y, turn, height, half: height * 0.36 + 9, girth: height * 0.09 + 3, slab: 0.27,
+});
+
+export const ARCHES: readonly Arch[] = [
+  // The henge: five in a ring, each far taller than the mage and each facing
+  // the middle, so that every one of them is a way in.
+  ...[0, 1, 2, 3, 4].map((i) => {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    return {
+      x: HENGE_POS.x + Math.sin(a) * 150,
+      y: HENGE_POS.y + Math.cos(a) * 150,
+      turn: a, half: 41, girth: 14, height: 114, slab: 0.17,
+    };
+  }),
+  { x: CIRCLE_POS.x, y: CIRCLE_POS.y, turn: 1.9, half: 27, girth: 8, height: 62, slab: 0.17 },
+  tomb(GRAVES_POS.x + 4, GRAVES_POS.y + 74, 40),
+  tomb(BARROWS_POS.x - 66, BARROWS_POS.y + 24, 38, 0.5),
+  tomb(BARROWS_POS.x + 6, BARROWS_POS.y + 48, 48),
+  tomb(BARROWS_POS.x + 78, BARROWS_POS.y + 20, 37, -0.5),
+  // The tomb at the end of the high cairn's avenue.
+  { x: CAIRN_POS.x, y: CAIRN_POS.y + 118, turn: 0, half: 38, girth: 13, height: 80, slab: 0.24 },
+];
+
+/** Where an arch's two posts stand. */
+export function archPosts(arch: Arch): { x: number; y: number }[] {
+  return [-1, 1].map((side) => ({
+    x: arch.x + Math.cos(arch.turn) * arch.half * side,
+    y: arch.y - Math.sin(arch.turn) * arch.half * side,
+  }));
+}
+
 export interface Feature {
+  /** It is one of `ARCHES`, and the low sun builds it instead of standing up a picture. */
+  arch?: Arch;
   /** More than one picture of it, and how fast they turn over. */
   frames?: readonly Sprite[];
   fps?: number;
@@ -969,7 +1047,6 @@ const PLACED: Feature[] = ([
   { x: CAMP_POS.x + 34, y: CAMP_POS.y + 14, sprite: FALLEN_LOGS[0], height: 12 },
   { x: CAMP_POS.x + 8, y: CAMP_POS.y + 44, sprite: WOODPILE, height: 13 },
   // The graves: a tomb with its mouth open, and rows of stones going over.
-  { x: GRAVES_POS.x + 4, y: GRAVES_POS.y + 74, sprite: DOLMEN, height: 40, solid: 18 },
   ...(
     [
       [-58, -44, 0, 17], [-20, -52, 1, 14], [22, -46, 2, 19], [60, -36, 0, 14],
@@ -1026,13 +1103,6 @@ const PLACED: Feature[] = ([
   { x: 178, y: 390, sprite: SARSEN_TALL, height: 68 },
 
   {
-    x: CIRCLE_POS.x,
-    y: CIRCLE_POS.y,
-    sprite: DOLMEN,
-    height: 26,
-    lod: [{ minH: 14, sprite: TRILITHON }],
-  },
-  {
     x: CIRCLE_POS.x - 34,
     y: CIRCLE_POS.y - 14,
     sprite: STONE_L,
@@ -1075,22 +1145,18 @@ const PLACED: Feature[] = ([
     lod: [{ minH: 10, sprite: SARSEN_TALL }],
   },
 
-  // The henge: five trilithons in a ring, each far taller than the mage,
-  // with outliers fallen around them. These are the one place in the world
-  // you can put your face against a rock, so they are solid: walking through
-  // a megalith is bad enough on its own, and it also puts the eye inside a
-  // sprite, where even a capped billboard is a wall of grey.
-  ...[0, 1, 2, 3, 4].map((i) => {
-    const a = (i / 5) * Math.PI * 2 + 0.3;
-    return {
-      x: HENGE_POS.x + Math.sin(a) * 150,
-      y: HENGE_POS.y + Math.cos(a) * 150,
-      sprite: TRILITHON,
-      height: 112,
-      landmark: true,
-      solid: 30,
-    };
-  }),
+  // Everything with a lintel, for the looks that have only a picture of one.
+  ...ARCHES.map((arch) => ({
+    x: arch.x,
+    y: arch.y,
+    sprite: arch.slab > 0.2 ? DOLMEN : TRILITHON,
+    height: arch.height,
+    landmark: arch.height > 70,
+    arch,
+  })),
+  // The henge's outliers stand round its ring of arches. They are solid:
+  // walking through a megalith is bad enough on its own, and it also puts the
+  // eye inside a sprite, where even a capped billboard is a wall of grey.
   // One of the six lands inside the village, so it is dropped: the ring is
   // outliers fallen around the henge, and an outlier fewer on the far side is
   // not something anyone can count.
@@ -1184,9 +1250,6 @@ const PLACED: Feature[] = ([
     height: 46 + (i % 4) * 8,
   })),
   // The barrows: three tombs in a row on the open snow.
-  { x: BARROWS_POS.x - 66, y: BARROWS_POS.y + 24, sprite: DOLMEN, height: 36, solid: 17 },
-  { x: BARROWS_POS.x + 6, y: BARROWS_POS.y + 48, sprite: DOLMEN, height: 46, solid: 21 },
-  { x: BARROWS_POS.x + 78, y: BARROWS_POS.y + 20, sprite: DOLMEN, height: 34, solid: 16 },
   { x: BARROWS_POS.x - 30, y: BARROWS_POS.y - 40, sprite: MENHIR, height: 24 },
   { x: BARROWS_POS.x + 40, y: BARROWS_POS.y - 46, sprite: STONE_LEANING, height: 20 },
   // The goblins have a fire even up here.
@@ -1202,7 +1265,6 @@ const PLACED: Feature[] = ([
       solid: 11,
     })),
   ),
-  { x: CAIRN_POS.x, y: CAIRN_POS.y + 118, sprite: DOLMEN, height: 78, solid: 36, landmark: true },
   // Stumps still standing in the cinders.
   ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({
     x: CINDER_POS.x + Math.sin(i * 0.72 + 0.3) * (64 + (i % 3) * 26),
@@ -1497,6 +1559,7 @@ const OUTDOOR_BODY_R = 10;
 const MEGALITHS: ReadonlyArray<{ x: number; y: number; solid?: number }> = [
   ...PLACED.filter((f) => f.solid !== undefined),
   ...Object.values(LEY_STONE_SPOTS).map((p) => ({ ...p, solid: 9 })),
+  ...ARCHES.flatMap((arch) => archPosts(arch).map((p) => ({ ...p, solid: arch.girth * 0.8 }))),
 ];
 
 /** Barrels, and what is in them does not like lightning (see drops.ts). */
@@ -1520,7 +1583,7 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
   [FORT_POS.x - 92, FORT_POS.y - 104, 15],
   [FORT_POS.x + 118, FORT_POS.y + 26, 15],
   [FORT_POS.x + 128, FORT_POS.y + 38, 13],
-  [SLAG_POS.x + 20, SLAG_POS.y - 40, 14],
+  [SLAG_POS.x + 62, SLAG_POS.y - 20, 14],
 ];
 
 function blocked(x: number, y: number): boolean {

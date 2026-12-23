@@ -24,7 +24,7 @@ import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
-import { HERMITAGE_BOXES, KEEP_BOXES, featuresNear } from "@/lib/rpg/world";
+import { HERMITAGE_BOXES, KEEP_BOXES, featuresNear, type Arch } from "@/lib/rpg/world";
 
 /**
  * Bearing of whatever lights the world — the moon at night, the sun by day.
@@ -145,6 +145,55 @@ function stampSprite(
   return any;
 }
 
+/** What an arch keeps the light off: two posts and what lies across them, where they stand. */
+function stampArch(mask: Uint8Array, ox: number, oy: number, arch: Arch): boolean {
+  const ux = Math.cos(arch.turn);
+  const uy = -Math.sin(arch.turn);
+  // The way the shadow falls, in the arch's own plan.
+  const lu = AX * ux + AY * uy;
+  const lv = AX * uy - AY * ux;
+  const base = arch.height * (1 - arch.slab) * REACH;
+  const long = arch.half + arch.girth * 1.35;
+  const deep = arch.girth * 0.92;
+  const [ru, rv] = [arch.girth, arch.girth * 0.8];
+  const du = lu / ru;
+  const dv = lv / rv;
+  const dd = du * du + dv * dv;
+  // As much of this tile as it could reach.
+  const round = long + arch.girth;
+  const len = arch.height * REACH;
+  const cell = (at: number, from: number) => Math.max(0, Math.min(N, Math.ceil((at - from) * RES)));
+  const i0 = cell(arch.x - round + Math.min(0, AX * len) - 1, ox);
+  const i1 = cell(arch.x + round + Math.max(0, AX * len) + 1, ox);
+  const j0 = cell(arch.y - round + Math.min(0, AY * len) - 1, oy);
+  const j1 = cell(arch.y + round + Math.max(0, AY * len) + 1, oy);
+  let any = false;
+  for (let j = j0; j < j1; j++) {
+    for (let i = i0; i < i1; i++) {
+      const dx = ox + (i + 0.5) / RES - arch.x;
+      const dy = oy + (j + 0.5) / RES - arch.y;
+      const u = dx * ux + dy * uy;
+      const v = dx * uy - dy * ux;
+      let dark = false;
+      for (const side of [-arch.half, arch.half]) {
+        const pu = (u - side) / ru;
+        const pv = v / rv;
+        const s = Math.max(0, Math.min(base, (pu * du + pv * dv) / dd));
+        dark ||= Math.hypot(pu - du * s, pv - dv * s) < 1;
+      }
+      if (!dark) {
+        const lo = Math.max(base, Math.min((u - long) / lu, (u + long) / lu), Math.min((v - deep) / lv, (v + deep) / lv));
+        const hi = Math.min(arch.height * REACH, Math.max((u - long) / lu, (u + long) / lu), Math.max((v - deep) / lv, (v + deep) / lv));
+        dark = lo < hi;
+      }
+      if (!dark) continue;
+      mask[j * N + i] = 1;
+      any = true;
+    }
+  }
+  return any;
+}
+
 function buildTile(tx: number, ty: number): Uint8Array | null {
   const ox = tx * TILE;
   const oy = ty * TILE;
@@ -155,6 +204,10 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
   const my = oy + TILE / 2;
   const reach = TILE * 0.71 + MAX_CAST;
   for (const f of featuresNear(mx, my, reach)) {
+    if (f.arch && lowSun()) {
+      if (stampArch(mask, ox, oy, f.arch)) any = true;
+      continue;
+    }
     if (Math.abs(f.x - mx) > reach || Math.abs(f.y - my) > reach) continue;
     // The nearest art a feature owns: a shadow is only ever seen close to.
     const sprite = f.lod?.[0]?.sprite ?? f.sprite;

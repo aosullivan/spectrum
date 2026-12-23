@@ -12,10 +12,10 @@ import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
 import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
 import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { DROP, ROBE0, ROBE_N, SKY, mixInk } from "@/lib/rpg/sixteen";
+import { AT_REST, HERO_TALL, drawMage, heroShade, staffTip, type HeroPose } from "@/lib/rpg/hero";
+import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
 import {
-  T,
   B,
   BC,
   BW,
@@ -35,8 +35,6 @@ import {
 } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import {
-  REFERENCE_HERO_BACK,
-  REFERENCE_HERO_STAFF,
 } from "@/lib/rpg/reference-art.generated";
 import {
   CAM_BACK,
@@ -52,7 +50,9 @@ import {
   type CameraState,
 } from "@/lib/rpg/projection";
 import { drawBoard } from "@/lib/rpg/board";
-import { chrome, drawPanel, type Blip, type DialPlan } from "@/lib/rpg/panel";
+import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/compass";
+import type { Blip, DialPlan } from "@/lib/rpg/dial";
+import { chrome, drawPanel } from "@/lib/rpg/panel";
 import {
   LIGHT_AZIMUTH,
   SHADOW_RANGE,
@@ -61,7 +61,7 @@ import {
 } from "@/lib/rpg/shadow";
 import { collectBuilding, collectVillage } from "@/lib/rpg/facade";
 import { collectFaces, collectLeaf, type FaceDraw } from "@/lib/rpg/structures";
-import { type Sprite, HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
+import { HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
 import {
   CIRCLE_POS,
   DOORWAYS,
@@ -84,6 +84,8 @@ import {
 } from "@/lib/rpg/world";
 import { CAIRN_POS, FORT_POS, RING_POS, WATCHTOWER_POS } from "@/lib/rpg/lands";
 import { RUINS } from "@/lib/rpg/ruins";
+import { sward } from "@/lib/rpg/meadow";
+import { collectArches } from "@/lib/rpg/stones";
 import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
 export type { Billboard as WorldEntity, CameraState };
@@ -776,10 +778,11 @@ function drawGround(s: Screen, cam: CameraState, t: number): number[] {
         ley.push(rowBase + sx, colour);
         continue;
       }
-      s.fb[rowBase + sx] =
+      const lit =
         LOOK.shadows && shadowReaches(z, sx, sy) && shadowAt(wx, wy)
           ? inShadow(colour)
           : colour;
+      s.fb[rowBase + sx] = lowSun() && sixteenBit() ? sward(lit, wx, wy, z, footprint, sx, sy) : lit;
     }
   }
   return ley;
@@ -853,6 +856,7 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   const gz = s.acquireGroundZ();
   const cast = LOOK.shadows;
   const low = lowSun();
+  const fair = low && sixteenBit();
   /** Ridges may climb this far into the sky before a column stops. */
   const CAP = 14;
   for (let sx = 0; sx < SCREEN_W; sx++) {
@@ -927,11 +931,11 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
           ) {
             colour = inShadow(colour);
           }
-          if (low && z > LOW_SUN_FAR && colour > RAMP_G0 + 1 && colour < RAMP_G0 + RAMP_G_N) {
+          if (low && !fair && z > LOW_SUN_FAR && colour > RAMP_G0 + 1 && colour < RAMP_G0 + RAMP_G_N) {
             // The last light rakes what is near; the far moor sinks a rung.
             colour--;
           }
-          s.fb[idx] = colour;
+          s.fb[idx] = fair ? sward(colour, swx, swy, z, z / FOCAL, sx, y) : colour;
           gz[idx] = z;
         }
         bottom = top;
@@ -949,74 +953,19 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
 
 // --------------------------------------------------------------------- hero
 
-let robed: Sprite | null = null;
-
-/**
- * The mage in five tones of cloth. The figure is line work, white with black
- * folds; here a fold is cloth in shadow, a pixel takes something from its
- * neighbours, and only the outline and the dark of the hood stay black.
- */
-function robedHero(): Sprite {
-  if (robed) return robed;
-  const { w, h, data } = REFERENCE_HERO_BACK;
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? T : data[y * w + x]);
-  const out = new Uint8Array(data);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const c = at(x, y);
-      if (c === T) continue;
-      let sum = 0;
-      let n = 0;
-      let dark = 0;
-      let open = false;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const o = at(x + dx, y + dy);
-          if (o === T) {
-            open = open || dx === 0 || dy === 0;
-            continue;
-          }
-          const k = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 1.4 : 0.7;
-          sum += (o === BW ? 1 : o === W ? 0.62 : 0.05) * k;
-          n += k;
-          if (o === K) dark++;
-        }
-      }
-      if (c === K && (open || dark >= 6)) continue;
-      // Light from the upper left, so the far side of him turns away from it.
-      const turn = 0.16 - (x / w) * 0.34 - (y / h) * 0.06;
-      const tone = Math.max(0, Math.min(0.999, sum / n + turn));
-      out[y * w + x] = ROBE0 + Math.floor(tone * ROBE_N);
-    }
-  }
-  robed = { w, h, data: out };
-  return robed;
-}
-
-/** Where the head of the staff is, with the mage standing still in column 0. */
-const STAFF_TIP = {
-  x: -((REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - 4) >> 1) + REFERENCE_HERO_BACK.w - 4 + Math.round(REFERENCE_HERO_STAFF.w * 0.55),
-  y: HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) + 6,
-};
-
 function drawHero(s: Screen, t: number, fight?: FightView): void {
   const mid = fight?.column ?? 128;
   if (fight && fight.fallen !== null) {
     // Going out: he comes apart upward, as the spirits do.
     const stage = Math.min(5, Math.floor(fight.fallen * 4.2));
     if (fight.fallen > 1.45) return;
-    const gone = spirit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, stage);
+    const gone = spirit(heroShade(), stage);
     s.blit(gone, mid - 4 - (gone.w >> 1), HUD_TOP - gone.h - 2, 1);
     return;
   }
   // Struck a moment ago, and not to be struck again just yet.
   if (fight?.blinking && Math.floor(t * 18) & 1) return;
 
-  const bob = Math.round(Math.sin(t * 2.1) * 2);
-  const overlap = 4;
-  const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const x = mid - (groupW >> 1);
-  const y = HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
   // Ley-glow pools on the ground UNDER the mage, so it goes down first —
   // drawn after, it washed over the robe.
   const glowY = HUD_TOP - 3;
@@ -1029,11 +978,13 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
       s.px(gx, gy, Math.abs(gx - mid) < 2 ? BC : C);
     }
   }
-  s.blit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, x, y, 1);
-  s.blit(REFERENCE_HERO_STAFF, x + REFERENCE_HERO_BACK.w - overlap, y, 1);
-  if (fight?.burning) drawBurning(s, mid, t);
-  if (fight) drawSpells(s, mid, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight, t);
-  if (fight) drawCharge(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.charge, t);
+  const pose = fight?.pose ?? AT_REST;
+  drawMage(s, mid, t, pose);
+  if (!fight) return;
+  const tip = staffTip(mid, t, pose);
+  if (fight.burning) drawBurning(s, mid, t);
+  drawSpells(s, mid, tip.x, tip.y, fight, t);
+  drawCharge(s, tip.x, tip.y, pose.charge, t);
 }
 
 export interface LightningState {
@@ -1044,8 +995,8 @@ export interface LightningState {
   hit: boolean;
   /** How full the charge was, to 1; a single bolt has none. */
   strength?: number;
-  /** Where it goes on to from there. */
-  forks?: readonly { x: number; y: number; height: number }[];
+  /** Whom it goes on to from there, one after another, and when it gets to each. */
+  hops?: readonly { foe: Billboard; from: number }[];
   seed: number;
   until: number;
 }
@@ -1111,6 +1062,15 @@ function strand(
   }
 }
 
+/** Eight rays from where lightning lands. */
+function spark(s: Screen, x: number, y: number, r: number, seed: number): void {
+  const turn = (hash(seed, 7) % 100) / 60;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + turn;
+    lightningLine(s, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r, i % 2 === 0 ? BW : BC);
+  }
+}
+
 /** Fine threads, a bolt, and what is laid round a bolt for a charge that has gathered. */
 const THREAD = [[0, 1, C], [0, 0, BC]] as const;
 const BOLT = [[-1, 0, C], [1, 0, BC], [0, 0, BW]] as const;
@@ -1128,6 +1088,7 @@ export function drawLightning(
   bolt: LightningState,
   /** Ground elevation, outdoors: a hill lifts what stands on it. */
   terrain: ((x: number, y: number) => number) | null = null,
+  pose: HeroPose = AT_REST,
 ): void {
   const { fx, fy } = forward(cam.yaw);
   const { ex, ey } = eyeOf(cam);
@@ -1142,15 +1103,7 @@ export function drawLightning(
   const end = place(bolt);
   if (!end) return;
 
-  const bob = Math.round(Math.sin(t * 2.1) * 2);
-  const overlap = 4;
-  const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const heroX = mageColumn(cam) - (groupW >> 1);
-  const heroY =
-    HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
-  const startX =
-    heroX + REFERENCE_HERO_BACK.w - overlap + Math.round(REFERENCE_HERO_STAFF.w * 0.55);
-  const startY = heroY + 8;
+  const { x: startX, y: startY } = staffTip(mageColumn(cam), t, pose);
 
   const { strength = 0 } = bolt;
   // A charge crackles for as long as it is seen; a bolt is over too soon to.
@@ -1163,9 +1116,18 @@ export function drawLightning(
       const oy = ((hash(seed, 823 + i) % 100) / 50 - 1) * wide * 0.6;
       strand(s, startX, startY, end.x + ox, end.y + oy, seed + i * 7 + 3, 2.6, THREAD);
     }
-    for (const f of bolt.forks ?? []) {
-      const to = place(f);
-      if (to) strand(s, end.x, end.y, to.x, to.y, seed + Math.round(f.x), 1.4, BOLT);
+    let last: { x: number; y: number } | null = end;
+    for (const [i, { foe, from }] of (bolt.hops ?? []).entries()) {
+      if (t < from) break;
+      const to = place({ x: foe.x, y: foe.y, height: (foe.elevate ?? 0) + foe.height * 0.6 });
+      if (to && last) {
+        // A thread or two that miss, the body of it, and a star where it lands.
+        strand(s, last.x, last.y, to.x, to.y + 3, seed + i * 11 + 5, 2.4, THREAD);
+        strand(s, last.x, last.y, to.x, to.y, seed + i * 11, 1.5, LAID[strength >= 0.6 ? 1 : 0]);
+        const fresh = Math.max(0, 1 - (t - from) / 0.16);
+        spark(s, to.x, to.y, 4 + Math.round(fresh * 9), seed + i);
+      }
+      last = to;
     }
     strand(s, startX, startY, end.x, end.y, seed, 1.2, LAID[Math.min(2, Math.floor(strength * 3))]);
   } else strand(s, startX, startY, end.x, end.y, seed, 1, BOLT);
@@ -1228,6 +1190,10 @@ export interface HudState {
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */
   blips: readonly Blip[];
+  /** What there is to do next and where, or null under a roof. */
+  guide: Guide | null;
+  /** Whatever is after her. */
+  after: readonly { x: number; y: number }[];
   /** Set indoors; the dial draws the room instead of the moor. */
   plan?: DialPlan;
 }
@@ -1317,7 +1283,12 @@ export function drawOverlay(
   drawHero(s, t, fight);
   if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
-  if (overlay?.hint) drawPrompt(s, overlay.hint, 5);
+  // Under a roof there is one room to look at and no north to it.
+  const open = !hud.plan;
+  // Mid-fight is no time to be told where else to go.
+  const quiet = hud.after.length > 0 || !!overlay?.dialogue || !hud.guide;
+  if (open) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
+  if (overlay?.hint) drawPrompt(s, overlay.hint, !open ? 5 : quiet ? BELOW_COMPASS : BELOW_COMPASS + 10);
   drawHud(s, hud, t);
 }
 
@@ -1406,8 +1377,8 @@ export function renderFrame(
             {
               x: cam.x,
               y: cam.y,
-              sprite: REFERENCE_HERO_BACK,
-              height: (REFERENCE_HERO_BACK.h * CAM_BACK) / FOCAL,
+              sprite: heroShade(),
+              height: (HERO_TALL * CAM_BACK) / FOCAL,
             },
           ],
     );
@@ -1425,7 +1396,7 @@ export function renderFrame(
   const faint = sixteenBit() ? mixInk(C, RAMP_G0 + 3) : C;
   for (let i = 0; i < ley.length; i += 2) s.fb[ley[i]] = ley[i + 1] === C ? faint : ley[i + 1];
   const features = featuresNear(cam.x, cam.y, 900).filter(
-    (f) => !(f.id && omit?.has(f.id)),
+    (f) => !(f.id && omit?.has(f.id)) && !(f.arch && lowSun()),
   ).map((f) =>
     // The inn has a window where its sign used to hang: up over it goes the sign.
     f.sprite === INN_SIGN && lowSun() ? { ...f, x: f.x - 1, elevate: 41 } : f,
@@ -1490,13 +1461,15 @@ export function renderFrame(
       null,
       LOOK.hills ? terrainHeight : null,
     ),
+    ...(surfaced ? collectArches(cam, LOOK.hills ? terrainHeight : null) : []),
     ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? terrainHeight : null) : []),
   ];
   jobs.sort((a, b) => b.z - a.z);
   for (const j of jobs) j.paint(s);
   if (lightning && t < lightning.until) {
-    drawLightning(s, cam, t, lightning, LOOK.hills && !platform ? terrainHeight : null);
+    drawLightning(s, cam, t, lightning, LOOK.hills && !platform ? terrainHeight : null, fight?.pose);
   }
+  if (hud.guide && !overlay?.dialogue) drawGuide(s, cam, hud.guide, t, LOOK.hills && !platform ? terrainHeight : null);
   if (fight) drawFightGlass(s, cam, fight, t);
   drawOverlay(s, hud, t, overlay, fight);
 }

@@ -1,27 +1,18 @@
 // The control panel: a compact Dragontorc-style spell strip matching the
-// Wraithlight reference frames, and in the right-hand corner the local dial —
-// a heading-up radar of the ground she is actually standing on.
+// Wraithlight reference frames, and in the right-hand corner the local map
+// (dial.ts).
 //
 // It is drawn after the attribute pass, so the full Spectrum palette remains
 // available for crisp runes and status lights.
-//
-// The dial and the AREA MAP are two instruments, not one drawn twice: the map
-// is a chart of fixed places, opened deliberately, and the dial is what is
-// near and moving, read at a glance. They share an ink vocabulary — defined
-// here, since this is the module the map already imports — so a red cross
-// means the same thing on both.
 
 import { glyph } from "@/lib/rpg/assets";
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
 import { drawn } from "@/lib/rpg/icons";
 import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
+import { B, BC, BG, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
-import { DOORWAYS, GREENWOOD_X, KEEP_BOXES, KEEP_POS, featuresNear } from "@/lib/rpg/world";
-import { HERMITAGE_BOXES } from "@/lib/rpg/hermitage";
-import { RUIN_BOXES } from "@/lib/rpg/ruins";
-import { VILLAGE_BOXES } from "@/lib/rpg/village";
+import { drawDial, type DialState } from "@/lib/rpg/dial";
 
 /**
  * The panel's own colours: the frames round things, not the things. Under the
@@ -37,42 +28,7 @@ export function chrome(): { line: number; edge: number; lit: number } {
     : { line: B, edge: C, lit: BC };
 }
 
-/** What a mark on either instrument stands for. */
-export type MarkKind = "foe" | "friend" | "item" | "way";
-
-export const MARK_INK: Record<MarkKind, number> = {
-  foe: BR,
-  friend: BC,
-  item: BY,
-  way: BG,
-};
-
-/** How far the dial sees outdoors, in world units — about two screens of moor. */
-export const RADAR_RANGE = 290;
-
-/**
- * Indoors it tightens to about a room's width: at this range a grid cell is
- * three pixels, so the keep's nine-cell hall spans the dial and she can see
- * the shape of the room she is in rather than a smudge in the middle of it.
- */
-const PLAN_RANGE = 170;
-
-export interface Blip {
-  x: number;
-  y: number;
-  kind: MarkKind;
-}
-
-/** The plan of the room she is in, when there is one. Rows run south to north. */
-export interface DialPlan {
-  readonly rows: readonly string[];
-  /** World units per cell. */
-  readonly cell: number;
-  /** Which column the ley vein runs down, where one does. */
-  readonly leyCellX?: number;
-}
-
-export interface PanelState {
+export interface PanelState extends DialState {
   /** How many of each scroll she has, in the order of their keys. */
   scrolls: readonly number[];
   /** How many of the spells she knows, from the first. */
@@ -91,12 +47,6 @@ export interface PanelState {
   power: number;
   gems: readonly boolean[];
   carried: readonly string[];
-  /** Where she stands and which way she looks. The dial is heading-up. */
-  cam: { x: number; y: number; yaw: number };
-  /** Everything near enough to be worth a mark. */
-  blips: readonly Blip[];
-  /** Set indoors; the dial draws the room instead of the moor. */
-  plan?: DialPlan;
 }
 
 export function drawText(
@@ -151,235 +101,6 @@ export function headingOf(yaw: number): string {
   const turn = Math.PI * 2;
   const a = ((yaw % turn) + turn) % turn;
   return POINTS[Math.round(a / (Math.PI / 4)) % 8];
-}
-
-// ------------------------------------------------------------------- dial
-
-/**
- * Thirty-two pixels square, inset in its own window in the corner. Both
- * origins are EVEN on purpose: every texture below is screen-anchored and
- * tested on sums of px and py, so from an odd corner a two-step scan gives an
- * odd sum at every sample and the dither silently draws nothing at all.
- */
-export const DIAL = { x: 218, y: 156, size: 32 };
-
-/**
- * Half the horizontal field of view. The renderer's focal length is 110 and
- * the screen is 256 across, so the window spans a little under a right angle.
- * The dial ticks the same wedge at its rim — enough to tell a blip she can
- * see from one at her back, without ruling an X across a 32-pixel dial.
- */
-const HALF_FOV = Math.atan(128 / 110);
-
-/** The four sides of a pixel, hoisted so a blip pass allocates nothing. */
-const CROSS = [
-  [0, -1],
-  [-1, 0],
-  [1, 0],
-  [0, 1],
-] as const;
-
-/**
- * Heading-up: the world turns under a fixed needle, so left on the dial is
- * left through the window with no mental arithmetic while something is
- * charging at you. Screen up is her forward (sin yaw, cos yaw) and screen
- * right is that turned a quarter clockwise, (cos yaw, -sin yaw).
- */
-export function drawDial(s: Screen, p: PanelState): void {
-  const { x, y, size } = DIAL;
-  const half = size / 2;
-  const cx = x + (size >> 1);
-  const cy = y + (size >> 1);
-  const range = p.plan ? PLAN_RANGE : RADAR_RANGE;
-  const sin = Math.sin(p.cam.yaw);
-  const cos = Math.cos(p.cam.yaw);
-  const perUnit = half / range;
-
-  s.rect(x, y, size, size, sixteenBit() ? DROP : K);
-
-  /** World point to dial pixel. */
-  const toDial = (wx: number, wy: number) => {
-    const rx = wx - p.cam.x;
-    const ry = wy - p.cam.y;
-    return {
-      px: cx + Math.round((rx * cos - ry * sin) * perUnit),
-      py: cy - Math.round((rx * sin + ry * cos) * perUnit),
-    };
-  };
-  const inside = (px: number, py: number) =>
-    px >= x && px < x + size && py >= y && py < y + size;
-
-  if (p.plan) drawRoom(s, p.plan, p, cx, cy, sin, cos, range);
-  else drawGround(s, p, cx, cy, sin, cos, range);
-
-  // In her own magenta: in the frame's ink these were red by day, which on
-  // this dial is what an enemy is.
-  const line = M;
-  // The edge of what she can see, ticked at the rim only. Drawn full length
-  // it ruled an X across the dial and read as two more things in the world.
-  for (let side = -1; side <= 1; side += 2) {
-    const wx = Math.sin(HALF_FOV) * side;
-    const wy = -Math.cos(HALF_FOV);
-    for (let i = half - 3; i <= half + 5; i++) {
-      const px = cx + Math.round(wx * i);
-      const py = cy + Math.round(wy * i);
-      if (inside(px, py)) s.px(px, py, line);
-    }
-  }
-
-  // Every mark is bedded on black first: a cyan friend on the ley thread, or
-  // a green way on the woodland stipple, is no mark at all.
-  for (const b of p.blips) {
-    const { px, py } = toDial(b.x, b.y);
-    const ink = MARK_INK[b.kind];
-    if (b.kind === "foe") {
-      // Threats read heavier than everything else without spending a second
-      // ink: a two-pixel block on a cleared field.
-      for (let dy = -1; dy <= 2; dy++) {
-        for (let dx = -1; dx <= 2; dx++) {
-          if (inside(px + dx, py + dy)) s.px(px + dx, py + dy, K);
-        }
-      }
-      for (let dy = 0; dy < 2; dy++) {
-        for (let dx = 0; dx < 2; dx++) {
-          if (inside(px + dx, py + dy)) s.px(px + dx, py + dy, ink);
-        }
-      }
-    } else {
-      // One pixel, cleared on its four sides only. A full field is three
-      // cells wide indoors, and rubbed out the lit way-out it stands on.
-      for (const [dx, dy] of CROSS) {
-        if (inside(px + dx, py + dy)) s.px(px + dx, py + dy, K);
-      }
-      if (inside(px, py)) s.px(px, py, ink);
-    }
-  }
-
-  // Her, at the centre, in the map's magenta — the one ink that means "you"
-  // on both instruments — with a stalk up the dial for the way she faces.
-  s.rect(cx - 1, cy - 1, 3, 3, K);
-  for (let i = 1; i <= 3; i++) s.px(cx, cy - i, BM);
-  s.px(cx, cy, BW);
-}
-
-/** Footprints of everything you can walk round, and where their doors are. */
-const BUILT = [
-  ...[...KEEP_BOXES, ...VILLAGE_BOXES, ...HERMITAGE_BOXES].filter(
-    (b) => b.base === 0 && b.w > 20 && b.d > 20 && b.detail !== "opening",
-  ),
-  ...RUIN_BOXES.filter((b) => b.base === 0),
-];
-
-/**
- * The ground about her as it actually is: every tree where it stands and every
- * building in plan, with its door lit. It used to be a green weave fixed to
- * the dial, the same one wherever she was in the wood, so nothing on it moved
- * as she walked and the village was not on it at all.
- */
-function drawGround(
-  s: Screen,
-  p: PanelState,
-  cx: number,
-  cy: number,
-  sin: number,
-  cos: number,
-  range: number,
-): void {
-  const { x, y, size } = DIAL;
-  const half = size / 2;
-  const plot = (wx: number, wy: number, ink: number) => {
-    const rx = wx - p.cam.x;
-    const ry = wy - p.cam.y;
-    const px = cx + Math.round(((rx * cos - ry * sin) * half) / range);
-    const py = cy - Math.round(((rx * sin + ry * cos) * half) / range);
-    if (px >= x && px < x + size && py >= y && py < y + size) s.px(px, py, ink);
-  };
-  for (const f of featuresNear(p.cam.x, p.cam.y, range * 1.42)) {
-    if (!f.scenery || f.height < 30) continue;
-    // The dead wood is dim all over; only living trees catch the light.
-    plot(f.x, f.y, f.x > GREENWOOD_X && f.height > 62 ? BG : G);
-  }
-  const reach = range * 1.42;
-  const near = BUILT.filter(
-    (b) =>
-      Math.abs(b.x - p.cam.x) < reach + b.w / 2 && Math.abs(b.y - p.cam.y) < reach + b.d / 2,
-  );
-  if (near.length > 0) {
-    for (let py = y; py < y + size; py++) {
-      for (let px = x; px < x + size; px++) {
-        const side = ((px - cx) / half) * range;
-        const along = ((cy - py) / half) * range;
-        const wx = p.cam.x + side * cos + along * sin;
-        const wy = p.cam.y - side * sin + along * cos;
-        if (near.some((b) => Math.abs(wx - b.x) < b.w / 2 && Math.abs(wy - b.y) < b.d / 2)) {
-          s.px(px, py, W);
-        }
-      }
-    }
-    for (const d of DOORWAYS) plot(d.x, d.y - 6, BY);
-  }
-
-  // The leyline, the road she travels, running north along world x = 0 as far
-  // as the keep. Half
-  // its pixels, so it reads as a thread laid over the ground rather than as a
-  // cyan bar cutting the dial in two.
-  const rx = -p.cam.x;
-  for (let ry = -range; ry <= Math.min(range, KEEP_POS.y - p.cam.y); ry += 3) {
-    const px = cx + Math.round(((rx * cos - ry * sin) * half) / range);
-    const py = cy - Math.round(((rx * sin + ry * cos) * half) / range);
-    if (((px + py) & 1) === 0 && px >= x && px < x + size && py >= y && py < y + size) {
-      s.px(px, py, C);
-    }
-  }
-}
-
-/**
- * The room she is standing in: floor as a dim field, stone left black, the
- * way out lit, and the ley vein down the floor she can see underfoot. Drawn
- * by asking each pixel which cell it lands in, so it turns with the heading
- * like everything else on the dial.
- */
-function drawRoom(
-  s: Screen,
-  plan: DialPlan,
-  p: PanelState,
-  cx: number,
-  cy: number,
-  sin: number,
-  cos: number,
-  range: number,
-): void {
-  const { x, y, size } = DIAL;
-  const half = size / 2;
-  for (let py = y; py < y + size; py++) {
-    for (let px = x; px < x + size; px++) {
-      const side = ((px - cx) / half) * range;
-      const along = ((cy - py) / half) * range;
-      const wx = p.cam.x + side * cos + along * sin;
-      const wy = p.cam.y - side * sin + along * cos;
-      const gx = Math.floor(wx / plan.cell);
-      const gy = Math.floor(wy / plan.cell);
-      if (gy < 0 || gy >= plan.rows.length || gx < 0) continue;
-      const ch = plan.rows[gy].charAt(gx);
-      if (ch === "" || ch === "#") {
-        // The face of a wall, where it looks onto floor.
-        const step = range / half;
-        const floor = (ox: number, oy: number) => {
-          const c = plan.rows[Math.floor((wy + oy) / plan.cell)]?.charAt(Math.floor((wx + ox) / plan.cell));
-          return c !== undefined && c !== "" && c !== "#";
-        };
-        if (floor(step, 0) || floor(-step, 0) || floor(0, step) || floor(0, -step)) s.px(px, py, W);
-        continue;
-      }
-      // The way out solid, everything else a half-tone. As slabs the floor
-      // swallowed the marks standing on it and the ley vein read as a river.
-      if (ch === "X") s.px(px, py, BY);
-      else if (sixteenBit()) s.px(px, py, gx === plan.leyCellX ? C : EDGE_DARK);
-      else if (((px + py) & 1) === 0) {
-        s.px(px, py, gx === plan.leyCellX ? C : BB);
-      }
-    }
-  }
 }
 
 // --------------------------------------------------------------- trinkets
@@ -530,5 +251,5 @@ export function drawPanel(s: Screen, p: PanelState): void {
   drawCarried(s, 191, 183, p.carried);
 
   drawWindow(s, 216, 154, 36, 36, line);
-  drawDial(s, p);
+  drawDial(s, p, { cx: 233, cy: 171, r: 15, round: false });
 }

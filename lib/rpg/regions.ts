@@ -11,11 +11,17 @@
 // live in either of them without a cycle.
 
 import { fellness, mireness, wasteness } from "@/lib/rpg/lands";
-import { LOOK, lowMoon, lowSun } from "@/lib/rpg/look";
+import { LOOK, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
   applyKey,
   DEEP_CONTRAST,
   EMBER_DUSK,
+  FAIR_EAST,
+  FAIR_GROVE,
+  FAIR_MIRE,
+  FAIR_MOOR,
+  FAIR_WASTE,
+  FAIR_WEST,
   LOW_MOON_EAST,
   LOW_MOON_FELLS,
   LOW_MOON_GROVE,
@@ -72,6 +78,17 @@ const UNDER_LOW_SUN: Weathers = {
   mire: LOW_SUN_MIRE,
   fells: LOW_SUN_FELLS,
   waste: LOW_SUN_WASTE,
+};
+
+/** And as the sixteen-bit game has them. */
+const UNDER_FAIR_SUN: Weathers = {
+  west: FAIR_WEST,
+  moor: FAIR_MOOR,
+  east: FAIR_EAST,
+  grove: FAIR_GROVE,
+  mire: FAIR_MIRE,
+  fells: LOW_SUN_FELLS,
+  waste: FAIR_WASTE,
 };
 
 /** And once it has set. */
@@ -141,7 +158,7 @@ export function paletteAt(x: number, y: number): PaletteTable {
   // The key swaps ground- and sky-row values inside the base tables, so it
   // has to land before any of them is read or blended from.
   applyKey(LOOK.key === "off" ? "off" : LOOK.key === "day" ? "day" : "night");
-  const land = lowMoon() ? UNDER_LOW_MOON : lowSun() ? UNDER_LOW_SUN : UNDER_KEY;
+  const land = lowMoon() ? UNDER_LOW_MOON : lowSun() ? (sixteenBit() ? UNDER_FAIR_SUN : UNDER_LOW_SUN) : UNDER_KEY;
   let out: PaletteTable = land.moor;
   if (x < DEAD_WOOD_X + BAND_FADE) {
     out = mix(

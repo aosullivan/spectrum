@@ -302,6 +302,44 @@ export const LOW_SUN_WASTE = lowSunTable(
   "140a10", "2c161c", "562624", "9c4426", "1c0814", "5a1424", "b83420", "ff9430",
 );
 
+// The same lands for the sixteen-bit game, which can afford to be somewhere
+// you would want to go. The light is still an hour before dark and still comes
+// from low in the north-west, but it falls on things that have colours of their
+// own: green ground under a sky that is blue before it is gold. Brown is left
+// to what is brown, which is timber and trodden earth (see sixteen.ts).
+
+const FAIR_INKS = [
+  "140c20", "3c3c90", "c83428", "b03880", "44803c", "28a8b0", "f09a30", "dccabc",
+  "1c1226", "6c6cdc", "ff5c38", "ff78b0", "a8dc54", "78f4f0", "ffd460", "fff6e4",
+];
+const FAIR_STONE = ["241c38", "5a4e6a", "b09c94", "ffecc8"];
+const fairTable = (...weather: string[]) => table(...FAIR_INKS, ...weather, ...FAIR_STONE);
+
+/** The moor: rough grass, green in the hollows and straw where the sun has it. */
+export const FAIR_MOOR = fairTable(
+  "1a1c38", "2c4444", "5c7840", "c0b450", "20306c", "6a4c98", "e87c70", "ffe08c",
+);
+/** The dead wood: russet and gold, with the shadows gone violet. */
+export const FAIR_WEST = fairTable(
+  "20143a", "4a2c4c", "9c5438", "eca848", "2a2464", "7c3c84", "f06c50", "ffd46c",
+);
+/** The greenwood: deep, wet green. */
+export const FAIR_EAST = fairTable(
+  "10203c", "1c4440", "3c7840", "a0c050", "1c3470", "50589c", "d8948c", "ffe4a0",
+);
+/** The grove: blue-green, and quiet. */
+export const FAIR_GROVE = fairTable(
+  "102440", "1c505c", "3c8878", "a8dca0", "1c2868", "5450a0", "b484b4", "fcd4b4",
+);
+/** The mire: reeds and drowned grass, under air you could wring out. */
+export const FAIR_MIRE = fairTable(
+  "0e2434", "1c4848", "4c7848", "b0b858", "1c3860", "40748c", "90b4a8", "f4eca8",
+);
+/** The burnt land: char gone purple with cold, and embers under it. */
+export const FAIR_WASTE = fairTable(
+  "180e28", "342048", "6c3448", "bc6048", "200e3c", "682050", "dc4438", "ffac48",
+);
+
 // Houses under the same sun. The soil row is timber here and the stone row is
 // limewash, which is how a room gets its own two materials without the table
 // growing. The sky row stays the hour's: it is what shows through the windows.

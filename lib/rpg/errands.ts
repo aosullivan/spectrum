@@ -96,6 +96,8 @@ export interface Errand {
   /** Who that is, for the list, and what is wanted, in a line of it. */
   who: string;
   short: string;
+  /** The same said in full, for under the compass. */
+  goal: string;
   ask: readonly string[];
   waiting: string;
   thanks: string;
@@ -107,47 +109,47 @@ export interface Errand {
 
 export const ERRANDS: readonly Errand[] = [
   {
-    id: "road", giver: "village-innkeeper", who: "INNKEEPER", short: "CLEAR THE ROAD", lair: "road",
+    id: "road", giver: "village-innkeeper", who: "INNKEEPER", short: "CLEAR THE ROAD", goal: "DRIVE THE GOBLINS OFF THE ROAD", lair: "road",
     at: { x: 122, y: 467 },
     ask: ["THREE GOBLINS HAVE A CART OF MINE ON THE ROAD, SOUTH AND WEST OF HERE. SEE THEM OFF AND I WILL FILL YOUR SATCHEL."],
     waiting: "ARE THE GOBLINS STILL ON THE ROAD? THEN SO IS MY CART.",
     thanks: "I SAW THE LIGHTNING FROM HERE. TAKE ALL THE SCROLLS YOU CAN CARRY.",
   },
   {
-    id: "camp", giver: "elf-warden", who: "WARDEN", short: "GOBLIN CAMP", lair: "camp", at: CAMP_POS,
+    id: "camp", giver: "elf-warden", who: "WARDEN", short: "GOBLIN CAMP", goal: "CLEAR OUT THE GOBLIN CAMP", lair: "camp", at: CAMP_POS,
     ask: ["THEY HAVE A CAMP NORTH OF HERE, WHERE THE MOOR MEETS THE TREES. THERE ARE BARRELS THERE THAT DO NOT LIKE LIGHTNING. PUT AN END TO IT."],
     waiting: "WE STILL SEE THEIR FIRE AT NIGHT.",
     thanks: "THEIR FIRE IS OUT. THE GREENWOOD PAYS WHAT IT OWES.",
   },
   {
-    id: "graves", giver: "hermit", who: "HERMIT", short: "QUIET THE GRAVES", lair: "graves", at: GRAVES_POS,
+    id: "graves", giver: "hermit", who: "HERMIT", short: "QUIET THE GRAVES", goal: "LAY THE GRAVES TO REST", lair: "graves", at: GRAVES_POS,
     ask: ["THE DEAD EAST OF ME HAVE STOPPED LYING DOWN. THEY CARRY SHIELDS, SO CHARGE UP BEFORE YOU STRIKE. LET THEM REST."],
     waiting: "I CAN STILL HEAR THEM WALKING ABOUT OVER THERE.",
     thanks: "QUIET AT LAST. HERE. I ONLY EVER USED THESE TO LIGHT THE FIRE.",
   },
   {
-    id: "lantern", giver: "village-wanderer", who: "VILLAGER", short: "FIND THE LANTERN", item: "LANTERN",
+    id: "lantern", giver: "village-wanderer", who: "VILLAGER", short: "FIND THE LANTERN", goal: "FIND THE LANTERN AT THE BURNT FORT", item: "LANTERN",
     at: { x: FORT_POS.x + 116, y: FORT_POS.y - 46 },
     ask: ["MY SISTER WENT EAST TO THE BURNT FORT AND CAME HOME WITHOUT HER LANTERN. IT WAS OUR MOTHER'S. WOULD YOU LOOK?"],
     waiting: "THE FORT IS FAR TO THE EAST, PAST THE HENGE. FOLLOW THE STONES WITH THE LIGHT IN THEM.",
     thanks: "YOU FOUND IT! SHE WILL NEVER HEAR THE END OF THIS. TAKE THESE, PLEASE.",
   },
   {
-    id: "bell", giver: "reedcutter", who: "REEDCUTTER", short: "FIND THE BELL", item: "BELL",
+    id: "bell", giver: "reedcutter", who: "REEDCUTTER", short: "FIND THE BELL", goal: "FIND THE BELL IN THE HOLLOW", item: "BELL",
     at: { x: HOLLOW_POS.x + 6, y: HOLLOW_POS.y - 8 },
     ask: ["I RANG A BELL TO KEEP THE SPIDERS OFF. NOW THE SPIDERS HAVE THE BELL. IT IS IN THE HOLLOW, SOUTH AND WEST OF MY FIRE."],
     waiting: "LISTEN FOR IT. SOUTH AND WEST, WHERE THE TREES CLOSE UP.",
     thanks: "THAT IS THE ONE. I SHALL RING IT ALL NIGHT. THESE ARE YOURS.",
   },
   {
-    id: "horn", giver: "lookout", who: "LOOKOUT", short: "FIND THE HORN", item: "HORN",
+    id: "horn", giver: "lookout", who: "LOOKOUT", short: "FIND THE HORN", goal: "FIND THE HORN BY THE WATCHTOWER", item: "HORN",
     at: { x: WATCHTOWER_POS.x - 8, y: WATCHTOWER_POS.y - 52 },
     ask: ["I KEPT THE WATCHTOWER, NORTH AND EAST OF HERE, UNTIL THE STATUES ON TOP OF IT MOVED. MY HORN IS AT THE FOOT OF IT."],
     waiting: "WATCH THE TOP OF THE TOWER, NOT THE DOOR.",
     thanks: "IT STILL SOUNDS! IF THE GIANT COMES DOWN NOW, THE WHOLE MOOR WILL HEAR. TAKE THESE.",
   },
   {
-    id: "raiders", giver: "soldier", who: "SOLDIER", short: "DRIVE OUT RAIDERS", lair: "raiders", at: RAIDERS_POS,
+    id: "raiders", giver: "soldier", who: "SOLDIER", short: "DRIVE OUT RAIDERS", goal: "DRIVE OUT THE RAIDERS", lair: "raiders", at: RAIDERS_POS,
     ask: ["I DIED HOLDING THIS ROAD AND I AM HOLDING IT STILL. THERE ARE RAIDERS TO THE NORTH AND EAST. I CANNOT LEAVE MY POST. YOU CAN."],
     waiting: "I HAVE STOOD HERE SIXTY YEARS. I CAN WAIT.",
     thanks: "THEN THE ROAD IS HELD. TAKE WHAT IS IN MY PACK. I DO NOT NEED IT.",
@@ -184,17 +186,22 @@ export class Errands {
     giver: string,
     cleared: ReadonlySet<string>,
     carried: readonly string[],
-  ): { lines: readonly string[]; first: boolean; settles: Errand | null } | null {
+  ): { id: string; lines: readonly string[]; first: boolean; settles: Errand | null } | null {
     const e = ERRANDS.find((q) => q.giver === giver);
     if (!e || this.at.get(e.id) === "paid") return null;
     if (met(e, cleared, carried)) {
       const known = this.at.has(e.id);
       this.at.set(e.id, "paid");
-      return { lines: [e.thanks], first: !known, settles: e };
+      return { id: e.id, lines: [e.thanks], first: !known, settles: e };
     }
     const first = !this.at.has(e.id);
     this.at.set(e.id, "asked");
-    return { lines: first ? e.ask : [e.waiting], first, settles: null };
+    return { id: e.id, lines: first ? e.ask : [e.waiting], first, settles: null };
+  }
+
+  /** Whether it has been asked of her at all. */
+  heard(id: string): boolean {
+    return this.at.has(id);
   }
 
   paid(): number {

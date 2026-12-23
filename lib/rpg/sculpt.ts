@@ -24,6 +24,8 @@ export interface Material {
   inks: readonly number[];
   /** 0 is a hard edge between tones, 1 an even blend. */
   blend?: number;
+  /** It has a tone for every step already, and is not to be given more between. */
+  whole?: boolean;
   /** Lit from inside: takes no rim and no shading by side. */
   glows?: boolean;
 }
@@ -98,6 +100,7 @@ export class Clay {
     const n = m.inks.length - 1;
     const l = Math.max(0, Math.min(0.9999, light)) * n;
     const step = Math.floor(l);
+    if (m.whole) return m.inks[Math.round(l)];
     if (this.smooth) return between(m.inks[step], m.inks[Math.min(n, step + 1)], l - step);
     const blend = m.blend ?? 0.4;
     const f = blend <= 0 ? (l - step < 0.5 ? 0 : 1) : (l - step - 0.5) / blend + 0.5;
