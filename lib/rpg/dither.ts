@@ -7,6 +7,8 @@
 // it survives the attribute pass untouched instead of losing detail to the
 // two-colour vote.
 
+import { LOOK } from "@/lib/rpg/look";
+
 /** 8x8 Bayer matrix, 0..63. Finer than the 4x4 used by walls and masonry. */
 const BAYER8 = [
   0, 32, 8, 40, 2, 34, 10, 42,
@@ -19,8 +21,16 @@ const BAYER8 = [
   63, 31, 55, 23, 61, 29, 53, 21,
 ];
 
+/**
+ * The four-wide matrix, for the sixteen-bit look: what it draws is averaged
+ * over four pixels before anyone sees it (sixteen.ts), and this one comes out
+ * of that perfectly even where the finer one leaves a grain.
+ */
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
 /** Ordered-dither threshold at a screen pixel, 0..1. */
 export function bayer(x: number, y: number): number {
+  if (LOOK.sixteen) return (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
   return BAYER8[(y & 7) * 8 + (x & 7)] / 64;
 }
 

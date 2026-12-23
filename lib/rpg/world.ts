@@ -30,14 +30,14 @@ import {
   TREE_WILLOW,
   TRILITHON,
 } from "@/lib/rpg/flora";
-import { fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
 import {
   HERMITAGE_BOXES,
   HERMITAGE_POS,
   HERMITAGE_PROPS,
   HERMITAGE_R,
 } from "@/lib/rpg/hermitage";
-import { LOOK, allSoilMat, daylight } from "@/lib/rpg/look";
+import { LOOK, allSoilMat, crispDay, daylight, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
   B,
   BB,
@@ -59,6 +59,7 @@ import { hash, type Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
 import {
   VILLAGE_BOXES,
+  HOUSES,
   VILLAGE_DOORWAYS,
   VILLAGE_POS,
   VILLAGE_PROPS,
@@ -188,10 +189,17 @@ const GROUND_RAMP_MEADOW_SHADED: Ramp = Array.from(
   (_, i) => RAMP_G0 + i,
 );
 
+/** Is the ground drawn as flat shapes rather than one long blend? */
+export function flatGround(): boolean {
+  return LOOK.crispGround && crispDay();
+}
+
 /** The ground ramp the current look shades through. */
 export function groundRamp(): Ramp {
   if (LOOK.ramps) {
     if (LOOK.shades) {
+      // Flat shapes want the four authored soils, not the blends between.
+      if (flatGround()) return sixteenBit() ? GROUND_RAMP_SOIL_SHADED : GROUND_RAMP_SOIL;
       if (LOOK.key === "meadow") return GROUND_RAMP_MEADOW_SHADED;
       if (allSoilMat()) return GROUND_RAMP_SOIL_SHADED;
       return GROUND_RAMP_SHADED;
@@ -220,6 +228,42 @@ export function groundLevel(level: number, far: number): number {
   return daylight() ? level * far + HAZE_LEVEL * (1 - far) : level * far;
 }
 
+/** How hard the seam between two flat areas is: 1 is the plain blend. */
+const SEAM = 9;
+
+/**
+ * `rampColour` with the blend squeezed into a narrow stippled seam, so each
+ * soil reads as an area with an edge rather than as a fog between two others.
+ */
+function flatColour(level: number, sx: number, sy: number): number {
+  const ramp = groundRamp();
+  if (sixteenBit()) return rampColour(ramp, level, sx, sy);
+  const l = Math.max(0, Math.min(0.99999, level)) * (ramp.length - 1);
+  const step = Math.floor(l);
+  return bayer(sx, sy) < (l - step - 0.5) * SEAM + 0.5 ? ramp[step + 1] : ramp[step];
+}
+
+/** Spacing of the grass clumps on flat ground, in world units. */
+const CLUMP = 22;
+
+/**
+ * The tuft roll for flat ground: per-pixel noise only inside a clump, and
+ * nothing between them. Returned on the same 0..999 scale as the hash it
+ * stands in for, where the bottom is a tuft, the top a scrape, and the
+ * middle plain ground.
+ */
+function clumpedTuft(wx: number, wy: number, roll: number): number {
+  const plain = 500;
+  const cx = Math.floor(wx / CLUMP);
+  const cy = Math.floor(wy / CLUMP);
+  const c = hash(cx ^ 0x4d2, cy);
+  if (c > 520) return plain;
+  const dx = wx - (cx * CLUMP + 5 + (c % 12));
+  const dy = wy - (cy * CLUMP + 5 + ((c >> 3) % 12));
+  if (dx * dx + dy * dy * 1.4 > 26) return plain;
+  return roll < 420 ? 999 : roll < 560 ? 0 : plain;
+}
+
 /**
  * Ground that is deliberately *not* the mat — a swept yard, a trodden path,
  * the margin of a sown bed. At night these return black outright, which is
@@ -230,6 +274,73 @@ export function groundLevel(level: number, far: number): number {
  */
 function bareEarth(): number {
   return daylight() ? RAMP_G0 + 2 : K;
+}
+
+/** Lamplight on the street before an occupied house, 0 to 1. */
+export function streetLamp(wx: number, wy: number): number {
+  let best = 0;
+  // Asked of every pixel of ground there is, so say no quickly.
+  if (wx < 360 || wx > 660 || wy < 940 || wy > 1150) return 0;
+  for (const h of HOUSES) {
+    if (!h.lived) continue;
+    const out = h.y - h.d / 2 - wy;
+    const across = wx - h.x;
+    if (out < -4 || out > 62 || Math.abs(across) > 66) continue;
+    best = Math.max(
+      best,
+      1 - Math.hypot((across - 12) / 46, out / 60),
+      (1 - Math.hypot((across + 33) / 15, (out - 16) / 28)) * 0.7,
+      (1 - Math.hypot((across - 33) / 15, (out - 16) / 28)) * 0.7,
+    );
+  }
+  return best;
+}
+
+/** The bit of street before a door: its flags, and whatever its lamp lights. */
+function apron(wx: number, wy: number): boolean {
+  return (
+    streetLamp(wx, wy) > 0 ||
+    HOUSES.some((h) => {
+      const out = h.y - h.d / 2 - wy;
+      return Math.abs(wx - h.x) < 17 && out > -4 && out < 60;
+    })
+  );
+}
+
+/**
+ * The village street under the low sun: earth trodden hard, with flags laid
+ * from the lane to each door. All three houses stand in their own shade and
+ * so does the street, so it starts light enough to be ground once the shadow
+ * has taken its share, and lamps and lit windows lie on it by the walls.
+ */
+function swept(wx: number, wy: number, sx: number, sy: number, footprint: number): number {
+  let level = 4.1 + (fbm(hash, wx, wy, 34) - 0.5) * 2.6;
+  for (const h of HOUSES) {
+    const face = h.y - h.d / 2;
+    const out = face - wy;
+    if (out < -4 || out > 86) continue;
+    const across = wx - h.x;
+    if (Math.abs(across) < 17) {
+      // Flags, each its own tone, sunk a little and worn along the middle.
+      const row = Math.floor(wy / 11);
+      const shift = across + 40 + (row & 1) * 7 + (hash(row, 3) % 5);
+      const col = Math.floor(shift / 14);
+      const joint = Math.max(0.9, footprint);
+      const inX = ((shift % 14) + 14) % 14;
+      const inY = ((wy % 11) + 11) % 11;
+      if (footprint < 2.5 && (inX < joint || inY < joint)) level = 3.1;
+      else level = 5.1 + (hash(col * 5 + row, 17) % 100) / 95;
+    }
+  }
+  const lamp = streetLamp(wx, wy);
+  // Lamplit ground is not shaded again (see streetLamp), so it is set down at
+  // what the shade would have left, and lifted from there.
+  if (lamp > 0) level += lamp * 4.4 - 3;
+  const l = Math.max(0, Math.min(5.99, level));
+  const i = Math.floor(l);
+  // A short seam between tones, as the rest of this ground has.
+  const up = bayer(sx, sy) < (l - i - 0.5) / 0.5 + 0.5 ? 1 : 0;
+  return RAMP_G0 + Math.min(6, i + up);
 }
 
 /**
@@ -414,7 +525,12 @@ export function groundColour(
   const yard = Math.sqrt(yx * yx + yy * yy);
   const southLane =
     Math.abs(wx - VILLAGE_POS.x) < 17 && wy > 846 && wy < VILLAGE_YARD.y;
-  if (yard < 1 - (hash(ix >> 3, iy >> 3) % 80) / 1000 || southLane) {
+  if (
+    yard < 1 - (hash(ix >> 3, iy >> 3) % 80) / 1000 ||
+    southLane ||
+    (yard < 1.6 && lowSun() && apron(wx, wy))
+  ) {
+    if (lowSun()) return swept(wx, wy, sx, sy, footprint);
     const cobble = hash(ix >> 1, iy >> 1);
     if (cobble < 95 && (ix + iy) % 3 === 0) return W;
     if ((iy & 15) === 0 && (ix & 7) < 3) return W;
@@ -517,7 +633,8 @@ export function groundColour(
   // nudge rather than a break — and because without it the ground shades too
   // smoothly to read as 8-bit. Widen the jumps and that stops being true.
   if (footprint < 3) {
-    const tuft = hash(ix, iy);
+    const roll = hash(ix, iy);
+    const tuft = flatGround() ? clumpedTuft(wx, wy, roll) : roll;
     // Nothing tufts in the dead wood. The moor's grass noise ran through the
     // band unchanged, which put green speckle across a floor whose whole
     // premise is that nothing grows on it.
@@ -585,7 +702,8 @@ export function groundColour(
     return W;
   }
 
-  return rampColour(groundRamp(), groundLevel(level, far), sx, sy);
+  const lit = groundLevel(level, far);
+  return flatGround() ? flatColour(lit, sx, sy) : rampColour(groundRamp(), lit, sx, sy);
 }
 
 // ------------------------------------------------------------------ features
@@ -608,6 +726,8 @@ export interface Feature {
    * `sprite`. Lets the keep grow a real facade as the player approaches.
    */
   lod?: ReadonlyArray<{ minH: number; sprite: Sprite }>;
+  /** Part of the land rather than a creature on it: see scenery.ts. */
+  scenery?: boolean;
 }
 
 const CHUNK = 96;
@@ -701,7 +821,7 @@ function crenellateY(
 }
 
 /** The fixed, hand-placed world: the stone circle and the henge. */
-const PLACED: Feature[] = [
+const PLACED: Feature[] = ([
   ...VILLAGE_PROPS,
   ...HERMITAGE_PROPS,
 
@@ -901,7 +1021,7 @@ const PLACED: Feature[] = [
     sprite: FLOWERS,
     height: 4 + (i % 2),
   })),
-];
+] satisfies Feature[]).map((f) => ({ ...f, scenery: true }));
 
 function chunkFeatures(cx: number, cy: number): Feature[] {
   const key = `${cx},${cy}`;
@@ -1033,6 +1153,7 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
   // open — scattered woodland inside them would stand between the player and
   // the thing they came to see. The two western places need this most: the
   // dead wood is dense enough to swallow a stone circle whole.
+  for (const f of out) f.scenery = true;
   const clear = out.filter((f) => {
     if (Math.abs(f.x) < 14 && f.y < KEEP_POS.y) return false;
     // The village needs this more than any of them. It stands east of

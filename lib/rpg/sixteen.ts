@@ -1,0 +1,310 @@
+// The sixteen-bit look: the same world as the console after next would draw it.
+//
+// The engine goes on painting palette indices, and everything that decides
+// WHAT is at a pixel is untouched. What changes is what happens between two
+// colours. The Spectrum looks stipple; a SNES had 32,768 colours, 256 of them
+// at once, and simply used the one in between. So:
+//
+//  - indices past the 63 of a table are colours worked out from it: a sky with
+//    a colour of its own for every line (HDMA), window gradients, and MIXES,
+//    the tone halfway between two inks, which is what a figure is shaded with;
+//  - `compose`, the last thing before the glass, reads the stipple still in
+//    the picture as the blend it stands for, adds the glow round lamps (colour
+//    maths), and rounds to five bits a gun, which is all the machine had.
+//
+// Nothing here runs unless `sixteenBit()` says so.
+
+import {
+  B, BB, BC, BR, BW, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
+  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, W, Y, type PaletteTable,
+} from "@/lib/rpg/palette";
+import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
+
+/** One index for each line of sky. */
+export const SKY0 = 64;
+/** One index for each line of a window forty deep; deeper ones stretch it. */
+export const PANE0 = SKY0 + HORIZON;
+export const PANE_N = 40;
+/** Window furniture and the mage's robe. */
+export const EDGE_LIGHT = PANE0 + PANE_N;
+export const EDGE_MID = EDGE_LIGHT + 1;
+export const EDGE_DARK = EDGE_LIGHT + 2;
+export const DROP = EDGE_LIGHT + 3;
+/** Five tones of cloth, shadow to light. */
+export const ROBE0 = EDGE_LIGHT + 4;
+export const ROBE_N = 5;
+const MIX0 = ROBE0 + ROBE_N;
+const MIX_END = T;
+
+// ------------------------------------------------------------------- mixes
+
+const mixA: number[] = [];
+const mixB: number[] = [];
+const mixOf = new Map<number, number>();
+
+/** The colour halfway between two inks, as an index of its own. */
+export function mixInk(a: number, b: number): number {
+  if (a === b) return a;
+  if (a === T || b === T) return a;
+  const key = Math.min(a, b) * 256 + Math.max(a, b);
+  const hit = mixOf.get(key);
+  if (hit !== undefined) return hit;
+  const at = MIX0 + mixA.length;
+  if (at >= MIX_END) return b;
+  mixA.push(a);
+  mixB.push(b);
+  mixOf.set(key, at);
+  return at;
+}
+
+/** Put an ink through a map made for the 63: a mix goes through by halves. */
+export function mapInk(map: Uint8Array, ink: number): number {
+  if (ink < MIX0) return ink < map.length ? map[ink] : ink;
+  const i = ink - MIX0;
+  return i < mixA.length ? mixInk(mapInk(map, mixA[i]), mapInk(map, mixB[i])) : ink;
+}
+
+/**
+ * Between two tones `f` of the way: the first, the one between, or the second.
+ * Flat areas with clean edges, as sprites on that machine were drawn, and no
+ * stipple anywhere.
+ */
+export function between(a: number, b: number, f: number): number {
+  return f < 0.34 ? a : f < 0.67 ? mixInk(a, b) : b;
+}
+
+// ----------------------------------------------------------------- colours
+
+const RGB = new Float32Array(256 * 3);
+
+const set = (i: number, r: number, g: number, b: number) => {
+  RGB[i * 3] = r;
+  RGB[i * 3 + 1] = g;
+  RGB[i * 3 + 2] = b;
+};
+const blend = (into: number, a: number, b: number, t: number) => {
+  for (let c = 0; c < 3; c++) RGB[into * 3 + c] = RGB[a * 3 + c] * (1 - t) + RGB[b * 3 + c] * t;
+};
+
+/** Pull colour away from grey and lift the middle: cartridge colour. */
+function richer(palette: PaletteTable, i: number): void {
+  const [r, g, b] = palette[i];
+  const grey = r * 0.3 + g * 0.59 + b * 0.11;
+  const lift = (v: number) => {
+    const full = Math.max(0, Math.min(255, grey + (v - grey) * 1.14)) / 255;
+    return 255 * Math.pow(full, 0.86);
+  };
+  set(i, lift(r), lift(g), lift(b));
+}
+
+function loadColours(palette: PaletteTable): void {
+  for (let i = 0; i < PALETTE_N; i++) richer(palette, i);
+  for (let y = 0; y < HORIZON; y++) {
+    const l = Math.pow(y / (HORIZON - 1), 1.05) * (RAMP_S_N - 1);
+    const i = Math.min(RAMP_S_N - 2, Math.floor(l));
+    blend(SKY0 + y, RAMP_S0 + i, RAMP_S0 + i + 1, l - i);
+  }
+  for (let y = 0; y < PANE_N; y++) {
+    const t = y / (PANE_N - 1);
+    set(PANE0 + y, 46 - 28 * t, 52 - 38 * t, 132 - 72 * t);
+  }
+  set(EDGE_LIGHT, 248, 244, 232);
+  set(EDGE_MID, 160, 164, 208);
+  set(EDGE_DARK, 66, 66, 120);
+  set(DROP, 10, 8, 32);
+  // White cloth in this light: its shadows take the sky, its lit side the sun.
+  blend(ROBE0 + 4, BW, BY, 0.08);
+  blend(ROBE0 + 3, BW, W, 0.55);
+  blend(ROBE0 + 2, W, BB, 0.3);
+  blend(ROBE0 + 1, W, BB, 0.62);
+  blend(ROBE0, BB, K, 0.42);
+  for (let i = 0; i < mixA.length; i++) blend(MIX0 + i, mixA[i], mixB[i], 0.5);
+}
+
+// ------------------------------------------------------- stipple into blend
+
+/** Which colours are the two halves of one stipple. */
+const KIN: Uint8Array = (() => {
+  const kin = new Uint8Array(256 * 256);
+  const pair = (a: number, b: number) => {
+    kin[a * 256 + b] = 1;
+    kin[b * 256 + a] = 1;
+  };
+  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7]]) {
+    for (let i = 0; i < n; i++) {
+      kin[(base + i) * 257] = 1;
+      if (i > 0) pair(base + i - 1, base + i);
+    }
+  }
+  // Lamplight and firelight, which are laid over a wall through the stipple.
+  const heat = [K, DIM0 + R, DIM0 + Y, Y, BY];
+  for (let i = 0; i < heat.length; i++) {
+    kin[heat[i] * 257] = 1;
+    if (i > 0) pair(heat[i - 1], heat[i]);
+  }
+  for (let i = 0; i < 7; i++) pair(DIM0 + Y, RAMP_K0 + i);
+  for (let i = 3; i < 7; i++) pair(Y, RAMP_K0 + i);
+  pair(DIM0 + R, RAMP_K0);
+  pair(DIM0 + B, K);
+  pair(R, BR);
+  pair(R, Y);
+  return kin;
+})();
+
+/**
+ * Weights over five pixels that make any pattern four wide come out even: the
+ * stipple repeats every eight, but nearly all of it is in the four.
+ */
+const TAP = [1, 2, 2, 2, 1];
+
+// ------------------------------------------------------------------- lamps
+
+const CELL = 8;
+const GW = SCREEN_W / CELL;
+const GH = HUD_TOP / CELL;
+const glow = new Float32Array(GW * GH * 3);
+const spread = new Float32Array(GW * GH * 3);
+
+/** What gives off light, and how much of a cell it must fill to count. */
+const LAMP = new Float32Array(256);
+LAMP[BC] = 1;
+LAMP[C] = 0.6;
+LAMP[Y] = 0.7;
+LAMP[BY] = 1;
+LAMP[BR] = 0.5;
+LAMP[RAMP_L0 + 5] = 0.6;
+LAMP[RAMP_L0 + 6] = 1;
+
+/** Pools of light round whatever is alight, by adding, as colour maths did. */
+function gatherGlow(fb: Uint8Array): boolean {
+  glow.fill(0);
+  let any = false;
+  for (let gy = 0; gy < GH; gy++) {
+    for (let gx = 0; gx < GW; gx++) {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = gy * CELL; y < (gy + 1) * CELL; y++) {
+        for (let x = gx * CELL; x < (gx + 1) * CELL; x++) {
+          const c = fb[y * SCREEN_W + x];
+          const l = LAMP[c];
+          if (l === 0) continue;
+          n += l;
+          r += RGB[c * 3] * l;
+          g += RGB[c * 3 + 1] * l;
+          b += RGB[c * 3 + 2] * l;
+        }
+      }
+      // A lit edge is a line and does not shine; a lamp fills its cell.
+      const full = n / (CELL * CELL) - 0.17;
+      if (full <= 0) continue;
+      any = true;
+      const k = Math.min(0.5, full) / n;
+      const at = (gy * GW + gx) * 3;
+      glow[at] = r * k;
+      glow[at + 1] = g * k;
+      glow[at + 2] = b * k;
+    }
+  }
+  if (!any) return false;
+  for (let pass = 0; pass < 2; pass++) {
+    spread.set(glow);
+    for (let gy = 0; gy < GH; gy++) {
+      for (let gx = 0; gx < GW; gx++) {
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const x = Math.max(0, Math.min(GW - 1, gx + dx));
+              const y = Math.max(0, Math.min(GH - 1, gy + dy));
+              sum += spread[(y * GW + x) * 3 + c] * (dx === 0 ? 2 : 1) * (dy === 0 ? 2 : 1);
+            }
+          }
+          glow[(gy * GW + gx) * 3 + c] = sum / 16;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/** Five bits a gun. */
+const FIVE = Uint8Array.from({ length: 512 }, (_, v) => {
+  const five = Math.min(31, Math.round((v * 31) / 255));
+  return Math.round((five * 255) / 31);
+});
+
+/**
+ * The finished picture. `under` is what lies beneath a window, where there is
+ * one: windows let a third of it through.
+ */
+export function compose(
+  fb: Uint8Array,
+  palette: PaletteTable,
+  under: Uint8Array | null,
+  out: Uint8ClampedArray,
+): void {
+  loadColours(palette);
+  const lit = gatherGlow(fb);
+  for (let y = 0; y < SCREEN_H; y++) {
+    const view = y < HUD_TOP;
+    for (let x = 0; x < SCREEN_W; x++) {
+      const i = y * SCREEN_W + x;
+      const c = fb[i];
+      let r = RGB[c * 3];
+      let g = RGB[c * 3 + 1];
+      let b = RGB[c * 3 + 2];
+      if (view && KIN[c * 257] === 1) {
+        // Nothing round it but itself is the common case, and costs nothing.
+        const inner = x > 1 && x < SCREEN_W - 2 && y > 1 && y < HUD_TOP - 2;
+        if (!inner || fb[i - 1] !== c || fb[i + 1] !== c || fb[i - SCREEN_W] !== c || fb[i + SCREEN_W] !== c) {
+          let sr = 0, sg = 0, sb = 0, n = 0;
+          const row = c * 256;
+          for (let dy = -2; dy <= 2; dy++) {
+            if (!inner && (y + dy < 0 || y + dy >= HUD_TOP)) continue;
+            const at = i + dy * SCREEN_W;
+            const wy = TAP[dy + 2];
+            for (let dx = -2; dx <= 2; dx++) {
+              if (!inner && (x + dx < 0 || x + dx >= SCREEN_W)) continue;
+              const o = fb[at + dx];
+              if (KIN[row + o] === 0) continue;
+              const w = wy * TAP[dx + 2];
+              sr += RGB[o * 3] * w;
+              sg += RGB[o * 3 + 1] * w;
+              sb += RGB[o * 3 + 2] * w;
+              n += w;
+            }
+          }
+          r = sr / n;
+          g = sg / n;
+          b = sb / n;
+        }
+      }
+      if (under && c >= PANE0 && c < PANE0 + PANE_N && under[i] !== T) {
+        const u = under[i] * 3;
+        r = r * 0.72 + RGB[u] * 0.28;
+        g = g * 0.72 + RGB[u + 1] * 0.28;
+        b = b * 0.72 + RGB[u + 2] * 0.28;
+      } else if (lit && view && c < PANE0) {
+        const fx = Math.max(0, Math.min(GW - 1.001, (x - 3.5) / CELL));
+        const fy = Math.max(0, Math.min(GH - 1.001, (y - 3.5) / CELL));
+        const gx = fx | 0;
+        const gy = fy | 0;
+        const tx = fx - gx;
+        const ty = fy - gy;
+        const a = (gy * GW + gx) * 3;
+        const d = a + GW * 3;
+        const w0 = (1 - tx) * (1 - ty);
+        const w1 = tx * (1 - ty);
+        const w2 = (1 - tx) * ty;
+        const w3 = tx * ty;
+        r += glow[a] * w0 + glow[a + 3] * w1 + glow[d] * w2 + glow[d + 3] * w3;
+        g += glow[a + 1] * w0 + glow[a + 4] * w1 + glow[d + 1] * w2 + glow[d + 4] * w3;
+        b += glow[a + 2] * w0 + glow[a + 5] * w1 + glow[d + 2] * w2 + glow[d + 5] * w3;
+      }
+      const o = i * 4;
+      out[o] = FIVE[r | 0];
+      out[o + 1] = FIVE[g | 0];
+      out[o + 2] = FIVE[b | 0];
+      out[o + 3] = 255;
+    }
+  }
+}

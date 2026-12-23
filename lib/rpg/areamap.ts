@@ -16,6 +16,7 @@
 // looking for a key in the east alcove.
 
 import {
+  chrome,
   drawText,
   drawWindow,
   headingOf,
@@ -23,8 +24,11 @@ import {
   type MarkKind,
 } from "@/lib/rpg/panel";
 import { textWidth } from "@/lib/rpg/assets";
-import { B, BC, BG, BM, BR, BW, BY, C, G, K, W, Y } from "@/lib/rpg/palette";
-import { SCREEN_H, SCREEN_W, type Screen } from "@/lib/rpg/screen";
+import { noise } from "@/lib/rpg/dither";
+import { sixteenBit } from "@/lib/rpg/look";
+import { B, BC, BG, BM, BR, BW, BY, C, G, K, RAMP_F0, RAMP_G0, RAMP_K0, W, Y } from "@/lib/rpg/palette";
+import { mixInk } from "@/lib/rpg/sixteen";
+import { SCREEN_H, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 import {
   CIRCLE_POS,
   GREENWOOD_X,
@@ -200,12 +204,13 @@ const ROSE = { x: 31, y: 46, r: 9 };
  * now nothing on screen could tell you which way east was.
  */
 function drawCompass(s: Screen, yaw: number): void {
+  const { line } = chrome();
   for (let a = 0; a < 32; a++) {
     const t = (a / 32) * Math.PI * 2;
     s.px(
       ROSE.x + Math.round(Math.sin(t) * ROSE.r),
       ROSE.y - Math.round(Math.cos(t) * ROSE.r),
-      a % 8 === 0 ? W : B,
+      a % 8 === 0 ? W : line,
     );
   }
   drawText(s, "N", ROSE.x - 2, ROSE.y - ROSE.r - 7, 1, BY);
@@ -218,7 +223,7 @@ function drawCompass(s: Screen, yaw: number): void {
   const fy = -Math.cos(yaw);
   for (let i = 0; i <= ROSE.r - 2; i++) {
     s.px(ROSE.x + Math.round(fx * i), ROSE.y + Math.round(fy * i), BM);
-    if (i > 2) s.px(ROSE.x - Math.round(fx * i), ROSE.y - Math.round(fy * i), B);
+    if (i > 2) s.px(ROSE.x - Math.round(fx * i), ROSE.y - Math.round(fy * i), line);
   }
   s.px(ROSE.x, ROSE.y, BW);
 }
@@ -236,6 +241,10 @@ function drawCompass(s: Screen, yaw: number): void {
  * and each dither silently draws nothing at all.
  */
 function drawLand(s: Screen): void {
+  if (sixteenBit()) {
+    drawPaintedLand(s);
+    return;
+  }
   const step = 2;
   const cx = VIEW.x + VIEW.w / 2;
   const cy = VIEW.y + VIEW.h / 2;
@@ -282,8 +291,44 @@ function drawLand(s: Screen): void {
   }
 }
 
+/** The land as painted country, for the sixteen-bit look: one colour a pixel. */
+function drawPaintedLand(s: Screen): void {
+  const cx = VIEW.x + VIEW.w / 2;
+  const cy = VIEW.y + VIEW.h / 2;
+  const shade = (ramp: number, level: number, px: number, py: number) => {
+    const i = Math.max(0, Math.min(5, Math.floor(level)));
+    s.px(px, py, level - i > 0.5 ? mixInk(ramp + i, ramp + i + 1) : ramp + i);
+  };
+  for (let py = EDGE.y0; py <= EDGE.y1; py++) {
+    for (let px = EDGE.x0; px <= EDGE.x1; px++) {
+      const corner = Math.min(px - EDGE.x0, EDGE.x1 - px) + Math.min(py - EDGE.y0, EDGE.y1 - py);
+      if (corner < 3) continue;
+      const wx = (CHART.x0 + CHART.x1) / 2 + (px - cx) / SCALE;
+      const wy = (CHART.y0 + CHART.y1) / 2 - (py - cy) / SCALE;
+      const relief = noise(hash, wx, wy, 210) * 2 + noise(hash, wx, wy, 70);
+      const fray = Math.sin(wy * 0.011) * 46 + Math.sin(wy * 0.031) * 22;
+      const east = Math.sin(wy * 0.009) * 40 + Math.sin(wy * 0.027) * 26;
+      const grove = Math.hypot(wx - GROVE_POS.x, wy - GROVE_POS.y);
+      const west = wx < DEAD_WOOD_X + fray;
+      const green = wx > GREENWOOD_X + east;
+      const glade =
+        Math.hypot(wx - CIRCLE_POS.x, wy - CIRCLE_POS.y) < 150 ||
+        Math.hypot(wx - HERMITAGE_POS.x, wy - HERMITAGE_POS.y) < 170 ||
+        Math.hypot(wx - HENGE_POS.x, wy - HENGE_POS.y) < 150;
+      // Trees, a crown each, lit on the one side.
+      const tx = px + ((py >> 2) & 1) * 2;
+      const crown = (tx & 3) === 1 && (py & 3) === 1 ? 1.3 : (tx & 3) === 3 || (py & 3) === 3 ? -1 : 0;
+      if (grove < 190) shade(RAMP_F0, 2.4 + crown + relief * 0.4, px, py);
+      else if (green && !glade) shade(RAMP_F0, 1.1 + crown * 0.8 + relief * 0.45, px, py);
+      else if (west && !glade) shade(RAMP_G0, 1 + crown * 0.7 + relief * 0.4, px, py);
+      else shade(RAMP_G0, 1.9 + relief * 0.8, px, py);
+    }
+  }
+}
+
 function drawChart(s: Screen, state: MapState): void {
   drawLand(s);
+  const { line } = chrome();
 
   // Corner ticks marking where the surveyed land stops. A full box would
   // fight the window frame; the corners say "edge of the chart" quietly.
@@ -294,8 +339,8 @@ function drawChart(s: Screen, state: MapState): void {
     [EDGE.x1, EDGE.y1, -1, -1],
   ] as const) {
     for (let i = 0; i < 7; i++) {
-      s.px(ex + sx * i, ey, B);
-      s.px(ex, ey + sy * i, B);
+      s.px(ex + sx * i, ey, line);
+      s.px(ex, ey + sy * i, line);
     }
   }
 
@@ -327,7 +372,7 @@ function drawChart(s: Screen, state: MapState): void {
       ly: py + 4 + p.dy,
     };
   });
-  for (const p of laid) {
+  if (!sixteenBit()) for (const p of laid) {
     s.rect(p.px - 5, p.py - 7, 11, 12, K);
     s.rect(p.lx - 2, p.ly - 1, p.width + 4, 7, K);
   }
@@ -408,6 +453,12 @@ function drawPlan(s: Screen, state: MapState, plan: RoomPlan): void {
       if (ch === "#") {
         // Stone, as a quarter-tone lattice. A half-tone reads as the subject
         // of the drawing; the room is the subject and the stone is its border.
+        if (sixteenBit()) {
+          s.rect(px, py, size, size, RAMP_K0 + 2);
+          s.rect(px, py, size, 1, RAMP_K0 + 3);
+          s.rect(px, py + size - 1, size, 1, RAMP_K0 + 1);
+          continue;
+        }
         // A square lattice, not a diagonal one — anything on a diagonal at
         // this size resolves into stripes.
         for (let y = py; y < py + size; y += 2) {
@@ -416,6 +467,7 @@ function drawPlan(s: Screen, state: MapState, plan: RoomPlan): void {
       } else {
         // Floor: a dim joint at each corner, so the room reads as flagged
         // ground rather than as a hole in the drawing.
+        if (sixteenBit()) s.rect(px, py, size, size, RAMP_G0 + 1);
         s.px(px, py, B);
         s.px(px + size - 1, py, B);
         s.px(px, py + size - 1, B);
@@ -466,10 +518,11 @@ function legendItem(
 export function drawAreaMap(s: Screen, state: MapState): void {
   s.clear();
 
-  drawWindow(s, 4, 4, SCREEN_W - 8, SCREEN_H - 8, B);
+  const { line } = chrome();
+  drawWindow(s, 4, 4, SCREEN_W - 8, SCREEN_H - 8, line);
   drawText(s, "AREA MAP", 12, 10, 2, BY);
   drawText(s, state.place, SCREEN_W - 12 - textWidth(state.place, 1), 12, 1, BG);
-  s.rect(12, 22, SCREEN_W - 24, 1, B);
+  s.rect(12, 22, SCREEN_W - 24, 1, line);
 
   if (state.plan) drawPlan(s, state, state.plan);
   else drawChart(s, state);
@@ -485,7 +538,7 @@ export function drawAreaMap(s: Screen, state: MapState): void {
     BY,
   );
 
-  s.rect(12, LEGEND_Y - 4, SCREEN_W - 24, 1, B);
+  s.rect(12, LEGEND_Y - 4, SCREEN_W - 24, 1, line);
   legendItem(s, 14, "YOU", (x) => s.rect(x, LEGEND_Y + 1, 3, 3, BM));
   if (state.plan) {
     legendItem(s, 48, "WAY OUT", (x) => s.rect(x, LEGEND_Y + 1, 3, 3, BY));

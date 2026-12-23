@@ -10,10 +10,18 @@
 // world.ts imports colour indices from palette.ts, so the region mapping cannot
 // live in either of them without a cycle.
 
-import { LOOK } from "@/lib/rpg/look";
+import { LOOK, lowMoon, lowSun } from "@/lib/rpg/look";
 import {
   applyKey,
   EMBER_DUSK,
+  LOW_MOON_EAST,
+  LOW_MOON_GROVE,
+  LOW_MOON_MOOR,
+  LOW_MOON_WEST,
+  LOW_SUN_EAST,
+  LOW_SUN_GROVE,
+  LOW_SUN_MOOR,
+  LOW_SUN_WEST,
   MOONLIT,
   PAL_TELEVISION,
   ULA_STANDARD,
@@ -25,6 +33,37 @@ import {
   GROVE_POS,
   GROVE_R,
 } from "@/lib/rpg/world";
+
+interface Weathers {
+  west: PaletteTable;
+  moor: PaletteTable;
+  east: PaletteTable;
+  grove: PaletteTable;
+}
+
+/** The regions as the day and night keys light them. */
+const UNDER_KEY: Weathers = {
+  west: EMBER_DUSK,
+  moor: ULA_STANDARD,
+  east: PAL_TELEVISION,
+  grove: MOONLIT,
+};
+
+/** The same four under the low sun, which authors its own. */
+const UNDER_LOW_SUN: Weathers = {
+  west: LOW_SUN_WEST,
+  moor: LOW_SUN_MOOR,
+  east: LOW_SUN_EAST,
+  grove: LOW_SUN_GROVE,
+};
+
+/** And once it has set. */
+const UNDER_LOW_MOON: Weathers = {
+  west: LOW_MOON_WEST,
+  moor: LOW_MOON_MOOR,
+  east: LOW_MOON_EAST,
+  grove: LOW_MOON_GROVE,
+};
 
 /** World units either side of a band edge over which one table becomes another. */
 const BAND_FADE = 130;
@@ -79,18 +118,19 @@ export function paletteAt(x: number, y: number): PaletteTable {
   // The key swaps ground- and sky-row values inside the base tables, so it
   // has to land before any of them is read or blended from.
   applyKey(LOOK.key === "off" ? "off" : LOOK.key === "day" ? "day" : "night");
-  let out: PaletteTable = ULA_STANDARD;
+  const land = lowMoon() ? UNDER_LOW_MOON : lowSun() ? UNDER_LOW_SUN : UNDER_KEY;
+  let out: PaletteTable = land.moor;
   if (x < DEAD_WOOD_X + BAND_FADE) {
     out = mix(
-      EMBER_DUSK,
-      ULA_STANDARD,
+      land.west,
+      land.moor,
       ramp(x, DEAD_WOOD_X - BAND_FADE, DEAD_WOOD_X + BAND_FADE),
       banded,
     );
   } else if (x > GREENWOOD_EDGE_X - BAND_FADE) {
     out = mix(
-      ULA_STANDARD,
-      PAL_TELEVISION,
+      land.moor,
+      land.east,
       ramp(x, GREENWOOD_EDGE_X - BAND_FADE, GREENWOOD_EDGE_X + BAND_FADE),
       banded,
     );
@@ -98,7 +138,7 @@ export function paletteAt(x: number, y: number): PaletteTable {
   const grove = Math.hypot(x - GROVE_POS.x, y - GROVE_POS.y);
   if (grove < GROVE_R + GROVE_FADE) {
     out = mix(
-      MOONLIT,
+      land.grove,
       out,
       ramp(grove, GROVE_R - GROVE_FADE, GROVE_R + GROVE_FADE),
       blended,

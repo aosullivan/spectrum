@@ -54,13 +54,20 @@ function smooth01(t: number): number {
  */
 export function terrainHeight(wx: number, wy: number): number {
   if (!LOOK.hills) return 0;
+  // Level ground first: it is asked about tens of thousands of times a frame,
+  // and round the keep and the village most of the answers are nought.
+  let factor = smooth01((Math.abs(wx) - 30) / 95);
+  if (factor === 0) return 0;
+  for (const a of APRONS) {
+    const dx = wx - a.x;
+    const dy = wy - a.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= a.r1 * a.r1) continue;
+    if (d2 <= a.r0 * a.r0) return 0;
+    factor = Math.min(factor, smooth01((Math.hypot(dx, dy) - a.r0) / (a.r1 - a.r0)));
+  }
   // Two octaves: long moor swells and short heather humps.
   const swell = (vnoise(wx, wy, 310, 0x51) - 0.5) * 2 * 46;
   const humps = (vnoise(wx, wy, 92, 0x9d) - 0.5) * 2 * 9;
-  let factor = smooth01((Math.abs(wx) - 30) / 95);
-  for (const a of APRONS) {
-    const d = Math.hypot(wx - a.x, wy - a.y);
-    factor = Math.min(factor, smooth01((d - a.r0) / (a.r1 - a.r0)));
-  }
   return (swell + humps) * factor;
 }

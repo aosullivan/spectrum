@@ -61,7 +61,7 @@ const DENIZENS: readonly Denizen[] = [
     phase: 0,
     hostile: false,
     sprite: REFERENCE_DRAGON,
-    height: 118,
+    height: 72,
     reach: 96,
     label: "GREET THE WYRM",
     interaction: {

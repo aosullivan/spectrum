@@ -46,6 +46,10 @@ import {
 } from "@/lib/rpg/render";
 import { Screen } from "@/lib/rpg/screen";
 import { RADAR_RANGE, type Blip } from "@/lib/rpg/panel";
+import { daylight, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { HALL } from "@/lib/rpg/palette";
+import type { Air, Cue } from "@/lib/rpg/sound";
+import { roomPalette } from "@/lib/rpg/parlour";
 import { paletteAt } from "@/lib/rpg/regions";
 import {
   drawAreaMap,
@@ -152,6 +156,11 @@ interface Return {
 }
 
 export class Game {
+  /**
+   * What has happened since anyone last listened. The game only says so; the
+   * page plays them (sound.ts), so the engine still runs with no browser.
+   */
+  private cues: Cue[] = [];
   private cam: CameraState = { x: 0, y: 40, yaw: 0 };
   private speed = 0;
   private t = 0;
@@ -237,6 +246,31 @@ export class Game {
     for (const w of this.wraiths) this.enemyEnergy.set(w.id, ENEMY_MAX_ENERGY);
   }
 
+  /** Hand over the sounds due and forget them. */
+  takeCues(): readonly Cue[] {
+    const due = this.cues;
+    if (due.length > 0) this.cues = [];
+    return due;
+  }
+
+  private cue(name: Cue): void {
+    // With nobody listening they must not pile up.
+    if (this.cues.length < 16) this.cues.push(name);
+  }
+
+  /** How fast she is gliding, 0 to 1, for the sound of it. */
+  glide(): number {
+    return Math.min(1, Math.abs(this.speed) / BOOST_SPEED);
+  }
+
+  /** The sound of the place she is in. */
+  air(): Air {
+    const room = this.room();
+    if (!room) return daylight() ? "wind" : "night";
+    if (room.material !== "timber") return "hall";
+    return room.props.some((p) => p.light) ? "fire" : daylight() ? "wind" : "night";
+  }
+
   update(dt: number, input: InputState): void {
     this.t += dt;
     if (this.lightning && this.t >= this.lightning.until) this.lightning = null;
@@ -250,6 +284,7 @@ export class Game {
     if (input.toggleMap) {
       input.toggleMap = false;
       this.mapOpen = !this.mapOpen;
+      this.cue("map");
       if (this.mapOpen) this.speed = 0;
     }
     if (this.mapOpen) {
@@ -261,6 +296,7 @@ export class Game {
     if (this.talk) {
       if (pressed) {
         this.talk.page++;
+        this.cue("page");
         if (this.talk.page >= this.talk.pages.length) this.talk = null;
       }
       this.speed = 0;
@@ -348,6 +384,15 @@ export class Game {
     };
   }
 
+  /**
+   * The room around her, or null under open sky. On the roof `interior` still
+   * holds the stair she climbed, for the way back down, so anything asking
+   * about light or walls has to ask here instead.
+   */
+  private room(): Interior | null {
+    return this.onRoof ? null : this.interior;
+  }
+
   private scope(): string {
     if (this.onRoof) return "roof";
     return this.interior?.id ?? "world";
@@ -357,8 +402,10 @@ export class Game {
   private tryFire(): void {
     if (this.t < this.nextFireAt) return;
     this.nextFireAt = this.t + FIRE_COOLDOWN;
+    this.cue("bolt");
 
     const { fx, fy } = forward(this.cam.yaw);
+    const room = this.room();
     const outdoorTargets: CombatTarget[] = [
       ...this.denizens.filter((d) => d.hostile).map((d) => ({
         ...d,
@@ -366,17 +413,18 @@ export class Game {
       })),
       ...this.wraiths,
     ];
-    const indoorTargets: CombatTarget[] = (this.interior?.actors ?? [])
+    const indoorTargets: CombatTarget[] = (room?.actors ?? [])
       .filter((actor) => (actor as Actor & { hostile?: boolean }).hostile)
       .map((actor) => ({
         ...actor,
         deathStyle:
           (actor as Actor & { deathStyle?: DeathStyle }).deathStyle ?? "corporeal",
       }));
-    const targets = this.interior ? indoorTargets : outdoorTargets;
-    const range = this.interior
+    // Nothing on the moor is drawn from the leads, so nothing there can be hit.
+    const targets = this.onRoof ? [] : room ? indoorTargets : outdoorTargets;
+    const range = room
       ? interiorRayRange(
-          this.interior,
+          room,
           this.cam.x,
           this.cam.y,
           this.cam.yaw,
@@ -401,7 +449,8 @@ export class Game {
 
     let endX = this.cam.x + fx * range;
     let endY = this.cam.y + fy * range;
-    let endHeight = 18;
+    // Level with her, wherever she stands: the roof is a long way up.
+    let endHeight = (this.cam.elev ?? 0) + 18;
     if (hit) {
       endX = hit.x;
       endY = hit.y;
@@ -411,6 +460,7 @@ export class Game {
         (this.enemyEnergy.get(hit.id) ?? ENEMY_MAX_ENERGY) - LIGHTNING_DAMAGE,
       );
       this.enemyEnergy.set(hit.id, energy);
+      this.cue(energy > 0 ? "hit" : hit.deathStyle === "spirit" ? "banished" : "slain");
       if (energy === 0) {
         this.enemyDeaths.set(hit.id, {
           actor: { ...hit },
@@ -446,6 +496,7 @@ export class Game {
     if (!actor?.interaction) return;
     const what = actor.interaction;
     if (what.kind === "talk" || what.kind === "bless") {
+      this.cue(what.kind);
       this.talk = {
         name: what.name,
         pages: what.lines.map((line) => wrapText(line, 224, 1)),
@@ -460,18 +511,21 @@ export class Game {
       }
     } else if (what.kind === "pickup") {
       this.taken.add(actor.id);
+      this.cue("take");
       this.carried.push(what.item);
       this.notice = { text: what.onTake, until: this.t + 3.5 };
     } else if (what.kind === "enter") {
       // Remember the doorway so "go back down" returns you to it.
       const site = SITES[what.site];
       if (!site) return;
+      this.cue("stairs");
       this.returns.push({ interior: this.interior, cam: { ...this.cam } });
       this.interior = site;
       this.cam = entryOf(site);
       this.speed = 0;
       this.transitionLock = true;
     } else if (what.kind === "roof") {
+      this.cue("stairs");
       this.returns.push({ interior: this.interior, cam: { ...this.cam } });
       this.onRoof = true;
       this.cam = roofEntry();
@@ -484,6 +538,7 @@ export class Game {
   /** Back one storey: roof to stair, stair to hall, hall or room to outdoors. */
   private leaveInterior(): void {
     const back = this.returns.pop();
+    this.cue(this.onRoof || back?.interior ? "stairs" : "doorOpen");
     if (this.onRoof) {
       this.onRoof = false;
       this.interior = back?.interior ?? TOWER_INTERIOR;
@@ -558,6 +613,8 @@ export class Game {
       const next = wants
         ? Math.min(1, open + dt / DOOR_OPEN_TIME)
         : Math.max(0, open - dt / DOOR_SHUT_TIME);
+      if (wants && open === 0) this.cue("doorOpen");
+      if (!wants && open > 0 && next <= 0) this.cue("doorShut");
       if (next <= 0) this.doors.delete(door.id);
       else this.doors.set(door.id, next);
     }
@@ -702,8 +759,12 @@ export class Game {
     // A room with its own light paints in its own table. Otherwise indoors
     // the camera is in room coordinates, so a building takes the palette of
     // the ground it stands on rather than of the origin.
-    const ground = this.interior ? this.doorstep : this.cam;
-    screen.palette = this.interior?.palette ?? paletteAt(ground.x, ground.y);
+    const room = this.room();
+    const ground = room ? this.doorstep : this.cam;
+    const house = room?.material === "timber" && lowSun() && !this.mapOpen;
+    screen.palette = house
+      ? roomPalette(room)
+      : (sixteenBit() && room && room.material !== "timber" ? HALL : room?.palette) ?? paletteAt(ground.x, ground.y);
     const overlay = this.overlay();
     // The haloed actor is the one the key would act on — the same test the
     // prompt uses, so the two can never disagree about what you are near.
