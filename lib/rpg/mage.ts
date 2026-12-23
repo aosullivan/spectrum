@@ -70,6 +70,9 @@ export class Mage {
   private side = 0;
   private shoveX = 0;
   private shoveY = 0;
+  /** How much of that is a step she took into a swing, and not a blow. */
+  stepX = 0;
+  stepY = 0;
   private wait = 0;
   private cooling = 0;
   /** The key has been down since a bolt went. */
@@ -85,7 +88,7 @@ export class Mage {
 
   /** Stop where she is: a conversation, a map, a doorway. */
   still(): void {
-    this.speed = this.side = this.shoveX = this.shoveY = this.held = this.charge = this.shotAsked = 0;
+    this.speed = this.side = this.shoveX = this.shoveY = this.stepX = this.stepY = this.held = this.charge = this.shotAsked = 0;
     this.gathering = false;
   }
 
@@ -119,6 +122,8 @@ export class Mage {
     const keep = Math.max(0, 1 - dt * 8);
     this.shoveX = Math.abs(this.shoveX) < 3 ? 0 : this.shoveX * keep;
     this.shoveY = Math.abs(this.shoveY) < 3 ? 0 : this.shoveY * keep;
+    this.stepX *= keep;
+    this.stepY *= keep;
     return { x, y };
   }
 
@@ -126,6 +131,8 @@ export class Mage {
   lunge(yaw: number): void {
     this.shoveX += Math.sin(yaw) * LUNGE;
     this.shoveY += Math.cos(yaw) * LUNGE;
+    this.stepX += Math.sin(yaw) * LUNGE;
+    this.stepY += Math.cos(yaw) * LUNGE;
   }
 
   /** How fast she is going over the ground, of her fastest. */
@@ -199,6 +206,7 @@ export class Mage {
     const n = Math.hypot(awayX, awayY) || 1;
     this.shoveX = (awayX / n) * THROWN;
     this.shoveY = (awayY / n) * THROWN;
+    this.stepX = this.stepY = 0;
     // Some of what she had gathered is jarred out of the staff.
     this.speed = this.side = 0;
     this.charge *= JARRED;

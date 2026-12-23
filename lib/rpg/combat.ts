@@ -158,6 +158,10 @@ export const KINDS: Record<Kind, Temper> = {
 /**
  * Who lives where. Each race keeps to the ground that suits it, and the lairs
  * stand far enough apart that a fight at one is not a fight at the next.
+ *
+ * What the six great ones can take and how hard they hit was settled by playing
+ * them thousands of times over, and the results are in docs/rpg-design.md.
+ * Anything that gives the mage more to hit with wants them played again.
  */
 const LAIRS: Readonly<Record<string, ReadonlyArray<{
   kind: Kind; x: number; y: number; h: number; phase: number;
@@ -234,7 +238,7 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
   ],
   carrion: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ kind: "raven" as const, ...CARRION_POS, h: 13 + (i % 2), phase: i * 0.9 })),
   brood: [
-    { kind: "spider", x: RING_POS.x, y: RING_POS.y - 6, h: 38, phase: 0, life: 40, might: 2, size: 1.6 },
+    { kind: "spider", x: RING_POS.x, y: RING_POS.y - 6, h: 38, phase: 0, life: 48, might: 2.1, size: 1.6 },
     { kind: "spider", x: RING_POS.x - 52, y: RING_POS.y - 26, h: 14, phase: 1.4 },
     { kind: "spider", x: RING_POS.x + 54, y: RING_POS.y - 18, h: 14, phase: 3.3 },
   ],
@@ -255,7 +259,7 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "gargoyle", x: WATCHTOWER_POS.x + 20, y: WATCHTOWER_POS.y + 18, h: 24, phase: 2.7, perch: WATCHTOWER_TOP },
   ],
   giant: [
-    { kind: "orc", x: CAIRN_POS.x, y: CAIRN_POS.y - 8, h: 50, phase: 0, life: 46, might: 1.15, size: 1.5 },
+    { kind: "orc", x: CAIRN_POS.x, y: CAIRN_POS.y - 8, h: 50, phase: 0, life: 56, might: 1.15, size: 1.5 },
   ],
 
   // ---- the burnt land
@@ -277,7 +281,7 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "orc", x: SLAG_POS.x + 34, y: SLAG_POS.y + 18, h: 26, phase: 3.6 },
   ],
   king: [
-    { kind: "ghoul", x: FORT_POS.x, y: FORT_POS.y + 18, h: 42, phase: 0, life: 24, might: 1.15, size: 1.45 },
+    { kind: "ghoul", x: FORT_POS.x, y: FORT_POS.y + 18, h: 42, phase: 0, life: 40, might: 1.3, size: 1.45 },
     { kind: "ghoul", x: FORT_POS.x - 56, y: FORT_POS.y - 20, h: 23, phase: 1.8 },
     { kind: "ghoul", x: FORT_POS.x + 56, y: FORT_POS.y - 16, h: 23, phase: 4.1 },
   ],
@@ -325,7 +329,7 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "wraith", ...placeIn("keep", 372, 572), z: -168, h: 26, phase: 3.4 },
   ],
   gaoler: [
-    { kind: "orc", ...placeIn("keep", 368, 770), z: -168, h: 46, phase: 0, life: 32, might: 0.72, size: 1.45 },
+    { kind: "orc", ...placeIn("keep", 368, 770), z: -168, h: 46, phase: 0, life: 38, might: 0.85, size: 1.45 },
     { kind: "goblin", ...placeIn("keep", 318, 730), z: -168, h: 19, phase: 1.6 },
     { kind: "goblin", ...placeIn("keep", 418, 730), z: -168, h: 18, phase: 3.7 },
   ],
@@ -337,7 +341,7 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "gargoyle", ...placeIn("loft", 300, 284), z: 132, h: 25, phase: 2.9 },
   ],
   crown: [
-    { kind: "gargoyle", ...placeIn("summit", 200, 252), z: 0, h: 46, phase: 0, life: 28, might: 0.72, size: 1.4 },
+    { kind: "gargoyle", ...placeIn("summit", 200, 252), z: 0, h: 46, phase: 0, life: 46, might: 0.84, size: 1.4 },
   ],
 
   // ---- the underworld
@@ -351,7 +355,7 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "wraith", ...placeIn("under", 560, 560), z: 0, h: 26, phase: 3.9 },
   ],
   queen: [
-    { kind: "wraith", ...placeIn("under", 360, 726), z: 54, h: 50, phase: 0, life: 38, might: 0.85, size: 1.25 },
+    { kind: "wraith", ...placeIn("under", 360, 726), z: 54, h: 50, phase: 0, life: 51, might: 1.25, size: 1.25 },
     { kind: "ghoul", ...placeIn("under", 284, 690), z: 54, h: 23, might: 0.6, life: 5, phase: 1.9 },
     { kind: "ghoul", ...placeIn("under", 436, 690), z: 54, h: 23, might: 0.6, life: 5, phase: 4.6 },
   ],
@@ -526,6 +530,9 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
   return KINDS[f.kind].lock * f.size ** 1.5;
 }
 
+/** How far off the middle of it can be for a staff this long to meet it: something big is nearer than that. */
+export const staffMeets = (f: { height: number }, reach: number) => reach + f.height * 0.2;
+
 /** What she is to the things hunting her. */
 export interface Quarry {
   x: number;
@@ -536,6 +543,9 @@ export interface Quarry {
   /** How she is moving, in units a second: they aim at where she will be. */
   vx: number;
   vy: number;
+  /** How much of that is only a step into a swing of the staff. */
+  stepX: number;
+  stepY: number;
   /** On ground they will not cross into, or under a roof. */
   safe: boolean;
   /** How high the floor under her is. */
@@ -970,9 +980,13 @@ export class Fray {
             // Aimed where she will be if she goes on round it as she is going,
             // so sliding steadily one way is no answer; stopping, or turning
             // back, once the aim is fixed always is.
+            // A great one is not taken in by a step into a swing, which is over
+            // in a moment: it threw their blows wide, and swinging was a dodge.
+            const vx = f.size > 1 ? her.vx - her.stepX : her.vx;
+            const vy = f.size > 1 ? her.vy - her.stepY : her.vy;
             const until = left + (f.throws ? THROW_TIME : FLIGHT[f.kind] * d);
-            const round = Math.max(-1.3, Math.min(1.3, ((her.vy * ux - her.vx * uy) / d) * until));
-            const far = Math.max(12, d + (her.vx * ux + her.vy * uy) * until);
+            const round = Math.max(-1.3, Math.min(1.3, ((vy * ux - vx * uy) / d) * until));
+            const far = Math.max(12, d + (vx * ux + vy * uy) * until);
             f.aimX = ux * Math.cos(round) - uy * Math.sin(round);
             f.aimY = uy * Math.cos(round) + ux * Math.sin(round);
             const leap = f.throws ? Math.min(far, THROW_TO + 40) : Math.min(far, k.reach * f.size + 30);
@@ -1386,8 +1400,7 @@ export class Fray {
       const dx = f.x - x;
       const dy = f.y - y;
       const d = Math.hypot(dx, dy) || 0.001;
-      // Something big is nearer than its middle is.
-      if (d > reach + f.height * 0.2 || (d > 14 && (dx * fx + dy * fy) / d < wide)) continue;
+      if (d > staffMeets(f, reach) || (d > 14 && (dx * fx + dy * fy) / d < wide)) continue;
       if (!this.clear(f, x, y, z + 18)) continue;
       met.add(f.id);
       this.stir(f);

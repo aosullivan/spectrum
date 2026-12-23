@@ -274,26 +274,48 @@ timber houses still use `interior.ts`.
 - **The sky lord** wants the first coal back, which the dead queen has. For it he will
   catch the mage when he falls: once, and again after he next wakes or touches a
   waystone.
-- **How hard the six bosses are** (2026-12-23), as the share of fights won with no scrolls,
-  counting those fought to an end. "Any" is four kinds of simulated player, 48 tries each;
-  "slow" is the one that reacts slowly, which is nearest to a person. "Before" is without
-  what came with the other half: the charged bolt that jumps on, the kinder aim, and the
-  staff swung when power is out.
+- **How hard the six bosses are** (settled 2026-12-23), as the share of fights won with no
+  scrolls, counting those fought to an end. "Any" is four kinds of simulated player, 160
+  tries each from the same starts; "slow" is the one that reacts slowly, which is nearest
+  to a person. "Before" is without what came with the other half (the staff, the charge
+  that jumps on, the kinder aim); "with it" is with that and the bosses as they had been.
 
-  | Boss | Any, before | Any, now | Slow, before | Slow, now |
-  |---|---|---|---|---|
-  | The Gaoler | 59% | 94% | 54% | 92% |
-  | The tower's warden | 77% | 84% | 74% | 100% |
-  | The Pale Queen | 64% | 87% | 85% | 94% |
-  | The brood mother | 70% | 86% | 81% | 97% |
-  | The giant | 70% | 89% | 90% | 93% |
-  | The burnt king | 61% | 96% | 79% | 98% |
+  | Boss | Any, before | With it | Any, now | Slow, before | With it | Slow, now | Bolts it takes | Blows he can take |
+  |---|---|---|---|---|---|---|---|---|
+  | The Gaoler | 56% | 94% | 68% | 51% | 82% | 53% | 38 | 4 |
+  | The tower's warden | 69% | 82% | 57% | 57% | 99% | 69% | 46 | 5 |
+  | The Pale Queen | 65% | 87% | 72% | 78% | 96% | 75% | 51 | 5 |
+  | The brood mother | 73% | 87% | 76% | 94% | 98% | 80% | 48 | 4 |
+  | The giant | 71% | 88% | 69% | 92% | 96% | 77% | 56 | 3 |
+  | The burnt king | 60% | 97% | 66% | 76% | 98% | 70% | 40 | 4 |
 
-  Turned off one at a time, the staff was worth about 8 points of the 22 and the jump to
-  other foes and the kinder aim about 1 each. What makes the rest is not known.
-- **The three under the moor and in the sand**, by the slow player, 48 tries each: the bull
-  100%, the one under the sand 100%, the three trolls together 63%. The trolls are three at
-  once and the hardest fight there is.
+  The slow player's average went from 75% to 95% and is 71% now. It is that on average and
+  not boss by boss: they were 51 to 94 and are 53 to 80, so the warden is a little easier
+  than it first was and the giant and the brood mother harder.
+
+  **What had made them easy**, one thing at a time:
+  - *The step into a swing of the staff.* Foes aim at where he is going, and the step threw
+    their blows wide; and step after step took him in under a great one's arm, where he
+    could circle and not be touched. Somebody who only held `A` and tapped went from
+    beating the giant 6 times in 100 to 58. The six now leave the step out of their aim
+    (`Quarry.stepX`), and he steps only as near to them as the staff needs (`swingStaff`).
+    Taking the step away altogether was tried and was wrong: they stand about 72 off and
+    the staff reaches 57, so he swung at nothing.
+  - *The staff's damage, and the charge going on from a guard to his master.* Both are
+    wanted, so they were met with `life` and `might` in `LAIRS`.
+
+  Warnings, and the moment the aim is fixed, are as they were. Holding `A` still beats the
+  Gaoler 39 times in 100 and the queen 52. Ordinary lairs did not change at all: every
+  result is the same as it was, and simulated players win nearly all of them.
+
+  To play them again, have the simulated player kept on the tower's top. If it can slide
+  down the stair the warden goes home, half the fights never end, and what is left flatters.
+  Played again on the joined game with all the later places in it (160 tries each, the slow
+  player): Gaoler 55%, warden 69%, queen 80%, brood mother 84%, giant 76%, king 76%.
+- **The three under the moor and in the sand** kept the life and strength they had, by the
+  slow player, 160 tries each: the bull 99%, the one under the sand 100%, the three trolls
+  together 56%. The trolls are three at once and the hardest fight there is. They also leave
+  a step into a swing out of their aim, being great ones, and it made no odds to them.
 - **Tried and taken out:** a quarter more life for the big ones and half harm from the staff.
   It put the giant at 55% for the slow player, from 93%, and did nothing to the warden.
 - **Indoors there is nowhere he can walk to and not walk back from**, and nothing he cannot

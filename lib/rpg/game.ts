@@ -3,7 +3,7 @@
 // animation frame.
 
 import { makeDenizens, roam, type Denizen } from "@/lib/rpg/denizens";
-import { Fray, UNDER, fixedFor, isHunting, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
+import { Fray, UNDER, fixedFor, isHunting, staffMeets, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
 import { Mage, TURN_RATE } from "@/lib/rpg/mage";
 import {
   BLAST_HARM,
@@ -433,7 +433,7 @@ export class Game {
   /** When a shield last turned a bolt of hers. */
   private baffled = -9;
   /** How she is moving over the ground, smoothed: what they aim by. */
-  private going = { x: 0, y: 0 };
+  private going = { x: 0, y: 0, stepX: 0, stepY: 0 };
   /** Seconds since anything was after her. */
   private calm = QUIET;
   /** Seconds, at its worst, until the desert sky next comes down, and how often it has. */
@@ -844,6 +844,7 @@ export class Game {
         this.mage.mercy = Math.max(this.mage.mercy, 1);
       }
     }
+    const { stepX, stepY } = this.mage;
     const go = this.mage.move(dt, this.cam.yaw, input, across, this.interior !== null);
     const nextX = this.cam.x + go.x;
     const nextY = this.cam.y + go.y;
@@ -867,6 +868,8 @@ export class Game {
     const k = Math.min(1, dt * 9);
     this.going.x += ((moved.x - this.cam.x) / dt - this.going.x) * k;
     this.going.y += ((moved.y - this.cam.y) / dt - this.going.y) * k;
+    this.going.stepX += (stepX - this.going.stepX) * k;
+    this.going.stepY += (stepY - this.going.stepY) * k;
     this.cam.x = moved.x;
     this.cam.y = moved.y;
 
@@ -905,7 +908,7 @@ export class Game {
     this.climbing = { rope, down, q: 0, fromX: this.cam.x, fromY: this.cam.y };
     this.lock = null;
     this.mage.still();
-    this.going = { x: 0, y: 0 };
+    this.going = { x: 0, y: 0, stepX: 0, stepY: 0 };
     this.cue("rope");
   }
 
@@ -1036,7 +1039,7 @@ export class Game {
     const was = whichRealm(this.cam.x);
     this.cam = landing(to);
     this.mage.still();
-    this.going = { x: 0, y: 0 };
+    this.going = { x: 0, y: 0, stepX: 0, stepY: 0 };
     this.lock = null;
     this.lightning = null;
     this.links = [];
@@ -1127,6 +1130,7 @@ export class Game {
     if (open && alive && !this.realm()) this.storm(dt, at);
     const blows = this.fray.update(dt, this.t, {
       x: at.x, y: at.y, fx, fy, vx: this.going.x, vy: this.going.y,
+      stepX: this.going.stepX, stepY: this.going.stepY,
       safe: !open || !alive || this.climbing !== null || (this.provoked <= 0 && sheltered(at.x, at.y)),
       z: open ? (this.cam.elev ?? 0) : 0,
     });
@@ -1600,6 +1604,7 @@ export class Game {
     const { fx, fy } = forward(this.cam.yaw);
     const up = this.stands() ?? 0;
     let near = Infinity;
+    let arm = 0;
     for (const f of this.fray.foes) {
       if (f.state === "dead") continue;
       const dx = f.x - this.cam.x;
@@ -1607,9 +1612,13 @@ export class Game {
       const d = Math.hypot(dx, dy) || 1;
       // Not off the edge of one floor at something on another.
       if (d >= SWING.lunges || Math.abs(f.z - up) > LUNGE_STEP || !this.fray.clear(f, this.cam.x, this.cam.y, up + 18)) continue;
-      if ((dx * fx + dy * fy) / d > SWING.wide) near = Math.min(near, d);
+      if (d >= near || (dx * fx + dy * fy) / d <= SWING.wide) continue;
+      near = d;
+      // Only as near to a great one as the staff needs. Step after step took her
+      // in under its arm, where nothing it did could touch her.
+      arm = f.size > 1 ? staffMeets(f, SWING.reach) - 4 : SWING.reach * 0.8;
     }
-    if (near > SWING.reach * 0.8 && near < SWING.lunges) this.mage.lunge(this.cam.yaw);
+    if (near > arm && near < SWING.lunges) this.mage.lunge(this.cam.yaw);
   }
 
   /** The staff on its way round, and whatever it meets. */
