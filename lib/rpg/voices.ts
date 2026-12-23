@@ -296,6 +296,26 @@ const SCORES: Record<Kind, Record<Mood, Score>> = {
       ],
     },
   },
+  // An old man calling up a stair, and a bell that nobody is ringing.
+  lamplighter: {
+    call: {
+      gain: 0.32,
+      parts: [
+        { say: "throat", len: 1.05, hz: [147, 175, 165, 131], mouth: [OO, AH, OO], rough: 0.2, breath: 0.35, attack: 0.16, release: 0.3 },
+        { say: "throat", at: 0.05, len: 1.05, hz: [221, 262, 248, 196], mouth: [OO, UH, OO], breath: 0.5, vol: 0.4, attack: 0.25, release: 0.35 },
+        { say: "bones", at: 0.7, len: 0.5, hz: [1320, 1300], knocks: 3, bunch: 1, vol: 0.35 },
+      ],
+    },
+    rage: { gain: 0.26, parts: [{ say: "throat", len: 0.55, hz: [165, 247, 208], mouth: [OO, AH], rough: 0.3, breath: 0.3, attack: 0.06, release: 0.12 }] },
+    hurt: { gain: 0.24, parts: [{ say: "throat", len: 0.24, hz: [294, 196], mouth: [AH, OO], rough: 0.2, breath: 0.45, attack: 0.01, release: 0.14 }] },
+    die: {
+      gain: 0.34,
+      parts: [
+        { say: "throat", len: 1.5, hz: [196, 220, 262, 330], mouth: [AH, OO, OO], breath: 0.45, attack: 0.08, release: 0.6 },
+        { say: "hiss", len: 1.3, hz: [600, 2800], vol: 0.3, attack: 0.4, release: 0.5 },
+      ],
+    },
+  },
 };
 
 interface Line {
@@ -460,6 +480,24 @@ const SPEAKERS: Partial<Record<Kind, Speaker>> = {
       die: [
         { say: "S AE N D", len: 0.95, hz: [200, 150, 90] }, // Sand.
         { say: "L EH T . G OW", len: 0.95, hz: [220, 170, 110] }, // Let go.
+      ],
+    },
+  },
+  lamplighter: {
+    size: 1.06, rough: 0.22, breath: 0.4, under: 1.01,
+    lines: {
+      call: [
+        { say: "N AA T . F AO R . Y UW", len: 1.35, hz: [131, 165, 147, 117] }, // Not for you.
+        { say: "DH AH . L AY T . IH Z . N AA T . Y AO R Z", len: 1.8, hz: [131, 175, 156, 165, 117] }, // The light is not yours.
+      ],
+      rage: [
+        { say: "P UH T . IH T . AW T", len: 0.95, hz: [147, 196, 233, 147] }, // Put it out!
+        { say: "D AA R K", len: 0.75, hz: [165, 220, 139] }, // Dark.
+        { say: "SH IY . IH Z . N AA T . HH IY R", len: 1.25, hz: [147, 208, 185, 131] }, // She is not here.
+      ],
+      hurt: [{ say: "T UW . B R AY T", len: 0.7, hz: [220, 277, 175] }], // Too bright!
+      die: [
+        { say: "L IY V . IH T . L IH T", len: 1.7, hz: [165, 196, 220, 262] }, // Leave it lit.
       ],
     },
   },

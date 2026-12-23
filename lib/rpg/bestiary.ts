@@ -2,7 +2,7 @@
 // String bitmaps, one char per pixel, '.' transparent — the agreed format.
 
 import { B, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { REFERENCE_BRUTE, REFERENCE_GOBLIN } from "@/lib/rpg/reference-art.generated";
+import { REFERENCE_BRUTE, REFERENCE_GOBLIN, REFERENCE_WRAITH } from "@/lib/rpg/reference-art.generated";
 import { sprite, type Sprite } from "@/lib/rpg/screen";
 
 /**
@@ -540,3 +540,4 @@ export const NPC_WITCH: Sprite = { ...REFERENCE_GOBLIN };
 export const NPC_NOMAD: Sprite = { ...REFERENCE_GOBLIN };
 export const CAT: Sprite = { ...REFERENCE_GOBLIN };
 export const DEVIL: Sprite = { ...REFERENCE_GOBLIN };
+export const LAMPLIGHTER: Sprite = { ...REFERENCE_WRAITH };

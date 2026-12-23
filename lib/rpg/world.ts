@@ -34,6 +34,8 @@ import {
   TRILITHON,
 } from "@/lib/rpg/flora";
 import { bayer, fbm, noise, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { CROSSINGS, alongBrink, barred, lookAt, nearBorder, walled } from "@/lib/rpg/borders";
+import { brink, molten, stillWater, underfoot } from "@/lib/rpg/brink";
 import {
   HEARTH,
   HEARTH_ALT,
@@ -71,6 +73,15 @@ import {
   mireness,
   offTrack,
   wasteness,
+  onPitch,
+  BAND_POS,
+  FROST_POS,
+  GALLOWS_POS,
+  REEDS_POS,
+  SOUTHROAD_POS,
+  STATUES_POS,
+  THICKET_POS,
+  WATCHERS_POS,
 } from "@/lib/rpg/lands";
 import { LOOK, allSoilMat, crispDay, daylight, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
@@ -78,9 +89,7 @@ import {
   BB,
   BC,
   BG,
-  BR,
   BW,
-  BY,
   C,
   E,
   G,
@@ -89,8 +98,6 @@ import {
   RAMP_G0,
   RAMP_G_N,
   RAMP_L0,
-  RAMP_S0,
-  RAMP_S_N,
   W,
   Y,
 } from "@/lib/rpg/palette";
@@ -111,6 +118,7 @@ import {
 
 import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { FOUNTAIN, TOWN, TOWN_BOXES, TOWN_DOORWAYS, inTown, pavedAt, townLamp } from "@/lib/rpg/town";
+import { CLIFF_DOORWAY, onCliff, rockOnMoor } from "@/lib/rpg/cliffrock";
 import { CLEFT_DOORWAY, CRAG_BOXES, SPURS } from "@/lib/rpg/crag";
 import { DARK_BOXES, FANGS, TOWER_DOORWAY } from "@/lib/rpg/darktower";
 import { HOVEL_DOORWAY, HUT_BOXES, HUT_POSTS } from "@/lib/rpg/witchhut";
@@ -339,7 +347,7 @@ export function wetness(wx: number, wy: number): number {
 /** And how near a place in the burnt land is to where it is still alight. */
 export function heat(wx: number, wy: number): number {
   // Nobody could have lived, or fought, on top of it.
-  for (const p of [LASTPOST_POS, RAIDERS_POS, FORT_POS]) {
+  for (const p of [LASTPOST_POS, RAIDERS_POS, FORT_POS, STATUES_POS]) {
     if (Math.abs(wx - p.x) < 170 && Math.abs(wy - p.y) < 170) return 0;
   }
   return (fbm(hash, wx + 1300, wy - 40, 120) - 0.75) / 0.1 + 1;
@@ -359,13 +367,6 @@ export function isWater(wx: number, wy: number): boolean {
 /** Is she standing in molten rock? Just inside what `groundColour` paints as it. */
 export function onLava(wx: number, wy: number): boolean {
   return wasteness(wx, wy) > 0.5 && heat(wx, wy) > 1.05 && trodden(wx, wy) < 0.2;
-}
-
-/** Still water, which is whatever sky it lies under: the zenith at her feet, the horizon far off. */
-function stillWater(wx: number, wy: number, t: number, far: number, deep: number): number {
-  const lap = noise(hash, wx + t * 5, wy * 2.4, 13) - 0.5;
-  const sky = (1 - far) * 7.5 + lap * 1.5 + (deep < 1.12 ? 1.4 : 0);
-  return RAMP_S0 + 1 + Math.max(0, Math.min(RAMP_S_N - 2, Math.round(sky)));
 }
 
 /** Lamplight on the street before an occupied house, 0 to 1. */
@@ -591,6 +592,12 @@ export function groundColour(
   lie.mire = false;
   lie.green = 0;
 
+  const over = brink(wx, wy, footprint, t, sx, sy, far);
+  if (over >= 0) {
+    lie.earth = underfoot.earth;
+    return over;
+  }
+
   // --- the sacred pool: black glass under the moon ---
   // Still water is not painted water. It is deliberate black — K returned
   // here passes through every look untouched, unlike the mat's darkness,
@@ -767,12 +774,7 @@ export function groundColour(
   if (wet < 1) return stillWater(wx, wy, t, far, wet > 0.86 ? 1.05 : 2);
   lie.green = Math.max(0, Math.min(1, (3.3 - wet) / 1.1));
   const hot = waste > 0.5 && trod < 0.2 ? heat(wx, wy) : 0;
-  if (hot > 1) {
-    // Dark plates adrift on it, slowly, and the light coming up between them.
-    const plate = noise(hash, wx + t * 1.6, wy - t, 17) * 0.75 + noise(hash, wx, wy + t * 2, 6) * 0.25;
-    const glow = 1 - Math.abs(plate - 0.5) * 5 + Math.min(0.35, (hot - 1) * 0.5);
-    return glow > 1.1 ? BY : glow > 0.8 ? Y : glow > 0.42 ? BR : glow > 0.05 ? R : RAMP_G0 + 1;
-  }
+  if (hot > 1) return molten(wx, wy, t, hot);
 
   // --- the mat: two octaves of noise dithered into a ramp ---
   let level = (fbm(hash, wx, wy, 90) * 0.62 + fbm(hash, wx, wy, 26) * 0.38) * MAT_DENSITY;
@@ -1311,6 +1313,14 @@ const PLACED: Feature[] = ([
   ...PLANTED,
 
   // ---- beyond the moor (lands.ts)
+  // A pair of lit stones at each end of every way across, to be steered by.
+  ...CROSSINGS.flatMap((c) =>
+    [c.near, c.far].flatMap((end) => {
+      const long = Math.hypot(c.far.x - c.near.x, c.far.y - c.near.y);
+      const [ox, oy] = [((c.far.y - c.near.y) / long) * (c.w + 8), (-(c.far.x - c.near.x) / long) * (c.w + 8)];
+      return [-1, 1].map((s) => ({ x: end.x + ox * s, y: end.y + oy * s, sprite: MENHIR_LEY, height: 38 }));
+    }),
+  ),
   ...WAYMARKS.map((p, i) => ({ ...p, ...(landAt(p.x, p.y) === "desert" ? { sprite: POST } : { sprite: MENHIR_LEY }), height: 26 + (i % 3) * 5 })),
   ...DESERT_THINGS,
   { x: OASIS_POS.x - 8, y: OASIS_POS.y - 10, sprite: HEARTH, frames: [HEARTH, HEARTH_ALT], fps: 5, height: 12 },
@@ -1348,6 +1358,22 @@ const PLACED: Feature[] = ([
   // The goblins have a fire even up here.
   ...campfire(SNOWCAMP_POS),
   ...campfire(RAIDERS_POS),
+  // Beside the long bare stretches, whoever has taken to waiting there.
+  ...campfire(BAND_POS),
+  ...campfire(SOUTHROAD_POS),
+  ...[0, 1, 2, 3, 4].map((i) => ({
+    x: THICKET_POS.x + Math.sin(i * 1.26 + 0.5) * (66 + (i % 2) * 16),
+    y: THICKET_POS.y + Math.cos(i * 1.26 + 0.5) * (66 + (i % 3) * 10),
+    sprite: TREE_BONE_FAR,
+    lod: [{ minH: 20, sprite: i & 1 ? TREE_GNARLED_A : TREE_GNARLED_C }],
+    height: 48 + (i % 3) * 9,
+  })),
+  { x: GALLOWS_POS.x + 4, y: GALLOWS_POS.y + 16, sprite: TREE_DEAD_PINE, height: 76 },
+  ...rows(GALLOWS_POS, [[-48, -6, 0, 15], [-20, 30, 2, 17], [40, -12, 1, 14], [58, 26, 0, 13]]),
+  ...rows(WATCHERS_POS, [[-46, 0, 2, 58], [42, -14, 0, 40], [4, 46, 2, 50]]),
+  ...rows(REEDS_POS, [[-50, -14, 1, 14], [-8, 30, 0, 16], [46, -4, 2, 15]]),
+  ...rows(FROST_POS, [[-56, 8, 0, 16], [-20, 38, 2, 20], [22, 34, 1, 17], [58, 2, 0, 15]]),
+  ...rows(STATUES_POS, [[-70, 24, 2, 44], [0, 52, 2, 52], [70, 20, 2, 40]]),
   // The high cairn: a way up to it between stones, and the tomb at the end.
   ...[-250, -170, -90].flatMap((y, i) =>
     [-1, 1].map((side) => ({
@@ -1373,8 +1399,17 @@ function standsClear(f: Feature): boolean {
   if (f.height > 30 && Math.hypot((f.x + 520) / 235, (f.y - 420) / 165) < 1) return false;
   return (
     offTrack(f.x, f.y) > TRACK_HALF + 9 &&
+    !onPitch(f.x, f.y) &&
+    offBrink(f.x, f.y, f.height) &&
     !PLACES_BEYOND.some((p) => Math.abs(f.x - p.x) < p.open && Math.hypot(f.x - p.x, f.y - p.y) < p.open)
   );
+}
+
+/** Nothing grows on a bridge, or out of the water, or where it would hide the way over. */
+function offBrink(x: number, y: number, height: number): boolean {
+  if (!nearBorder(x, y)) return true;
+  const { free, on } = lookAt(x, y);
+  return on === null && free > (height > 20 ? 16 : 7);
 }
 
 /** What grows, or did, in the lands beyond the moor. */
@@ -1588,7 +1623,7 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     // place with no clearing at all, so the wood grew through the houses,
     // stood in the doorways and closed over the lane. Trees inside the
     // village are authored below, not rolled for.
-    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34)) return false;
+    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34) || onCliff(f.x, f.y, 34)) return false;
     if (Math.hypot(f.x - GROVE_POS.x, f.y - GROVE_POS.y) < GROVE_R) return false;
     if (Math.hypot(f.x - HENGE_POS.x, f.y - HENGE_POS.y) < HENGE_R) return false;
     if (Math.hypot(f.x - CIRCLE_POS.x, f.y - CIRCLE_POS.y) < CIRCLE_R) return false;
@@ -1658,6 +1693,7 @@ export const DOORWAYS: readonly Doorway[] = [
   TOWER_DOORWAY,
   CLEFT_DOORWAY,
   HOVEL_DOORWAY,
+  CLIFF_DOORWAY,
 ];
 
 /**
@@ -1710,6 +1746,9 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
   [RAIDERS_POS.x - 44, RAIDERS_POS.y + 18, 15],
   [RAIDERS_POS.x - 34, RAIDERS_POS.y + 30, 13],
   [RAIDERS_POS.x + 46, RAIDERS_POS.y - 26, 15],
+  [BAND_POS.x - 36, BAND_POS.y + 22, 15],
+  [SOUTHROAD_POS.x + 40, SOUTHROAD_POS.y - 22, 15],
+  [SOUTHROAD_POS.x + 51, SOUTHROAD_POS.y - 12, 13],
   [FORT_POS.x - 92, FORT_POS.y - 104, 15],
   [FORT_POS.x + 118, FORT_POS.y + 26, 15],
   [FORT_POS.x + 128, FORT_POS.y + 38, 13],
@@ -1719,9 +1758,19 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
 ];
 
 function blocked(x: number, y: number): boolean {
+  return built(x, y) || barred(x, y);
+}
+
+/** Whatever would stop a thing thrown. */
+export function stopsBolts(x: number, y: number): boolean {
+  return built(x, y) || walled(x, y);
+}
+
+function built(x: number, y: number): boolean {
   // Only the handful of authored megaliths are solid; the scattered woodland
   // stays walk-through, or the greenwood becomes a maze of invisible posts.
   return (
+    rockOnMoor(x, y, OUTDOOR_BODY_R - 1) ||
     WORLD_COLLIDERS.some(
       (box) =>
         Math.abs(x - box.x) < box.w / 2 + OUTDOOR_BODY_R &&
@@ -1765,6 +1814,10 @@ export function resolveMove(
 ): { x: number; y: number } {
   // Whatever is already inside a wall can always walk out of it.
   if (!blocked(toX, toY) || blocked(fromX, fromY)) return { x: toX, y: toY };
+  if (barred(toX, toY)) {
+    const at = alongBrink(fromX, fromY, toX, toY);
+    return built(at.x, at.y) ? { x: fromX, y: fromY } : at;
+  }
   if (!blocked(toX, fromY)) return { x: toX, y: fromY };
   if (!blocked(fromX, toY)) return { x: fromX, y: toY };
   return { x: fromX, y: fromY };

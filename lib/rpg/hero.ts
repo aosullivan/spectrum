@@ -22,7 +22,11 @@ export interface HeroPose {
   climb?: number | null;
   /** How many pixels of him have gone into the ground. */
   sunk?: number;
+  /** It is lamplight that he has in the staff now. */
+  gilt?: boolean;
 }
+/** The two inks of the light in the staff, dim and bright. */
+export const staffLight = (gilt?: boolean): readonly [number, number] => (gilt ? [Y, BY] : [C, BC]);
 export const AT_REST: HeroPose = { charge: 0, swing: null, loosed: null, pace: 0 };
 
 interface Cloth {
@@ -240,7 +244,8 @@ function rod(s: Screen, [x0, y0]: readonly [number, number], [x1, y1]: readonly 
   }
 }
 
-function staff(s: Screen, h: Held): void {
+function staff(s: Screen, h: Held, gilt?: boolean): void {
+  const [dim, bright] = staffLight(gilt);
   const smooth = sixteenBit();
   const [dark, pale, light] = smooth ? [HIDE0, HIDE0 + 1, TRIM0 + 2] : [K, Y, BY];
   const dx = h.tip[0] - h.foot[0];
@@ -264,13 +269,14 @@ function staff(s: Screen, h: Held): void {
     for (let x = -3; x <= 3; x++) {
       const d = Math.abs(x) * 1.25 + Math.abs(y);
       if (d > 4.4 || ty + y < 0 || ty + y >= HUD_TOP) continue;
-      s.px(tx + x, ty + y, d > 3.4 ? C : x < 0 && y < 1 && d < 2.6 ? BW : BC);
+      s.px(tx + x, ty + y, d > 3.4 ? dim : x < 0 && y < 1 && d < 2.6 ? BW : bright);
     }
   }
 }
 
 /** The light the head of the staff leaves behind it as it is swung. */
 function streak(s: Screen, mid: number, t: number, p: HeroPose): void {
+  const [dim, bright] = staffLight(p.gilt);
   const at = p.swing ?? 0;
   const N = 110;
   for (let i = 0; i < N; i++) {
@@ -287,7 +293,7 @@ function streak(s: Screen, mid: number, t: number, p: HeroPose): void {
       const x = Math.round(h.hand[0] + ax * q + (ax / len) * 2);
       const y = Math.round(h.hand[1] + ay * q + (ay / len) * 2);
       if (y < 0 || y >= HUD_TOP) continue;
-      s.px(x, y, k < wide * 0.3 && back < 0.6 ? BW : k < wide * 0.65 ? BC : C);
+      s.px(x, y, k < wide * 0.3 && back < 0.6 ? BW : k < wide * 0.65 ? bright : dim);
     }
   }
 }
@@ -299,7 +305,7 @@ export function drawMage(s: Screen, mid: number, t: number, p: HeroPose): void {
     const y = HUD_TOP - 9 - art.h + Math.round(Math.abs(Math.sin(p.climb * Math.PI * 2)) * 3);
     s.blit(art, mid - (art.w >> 1), y, 1);
     // The staff goes across his back.
-    staff(s, { hand: [mid, y + 40], tip: [mid + 23, y + 17], foot: [mid - 19, y + 66] });
+    staff(s, { hand: [mid, y + 40], tip: [mid + 23, y + 17], foot: [mid - 19, y + 66] }, p.gilt);
     return;
   }
   const h = held(mid, t, p);
@@ -315,7 +321,7 @@ export function drawMage(s: Screen, mid: number, t: number, p: HeroPose): void {
   if (beyond) staff(s, h);
   s.blit(art, x, y, 1);
   if (beyond) return;
-  staff(s, h);
+  staff(s, h, p.gilt);
   // The fingers close over it.
   const [hx, hy] = [Math.round(h.hand[0]), Math.round(h.hand[1])];
   const [skin, shade] = sixteenBit() ? [TRIM0 + 2, HIDE0 + 1] : [W, Y];

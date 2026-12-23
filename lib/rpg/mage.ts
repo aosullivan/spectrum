@@ -63,8 +63,10 @@ export class Mage {
   mercy = 0;
   /** Seconds left of nothing being able to touch her, but for the wyrm. */
   ward = 0;
-  /** What she has been given, as shares of what she began with. `shade` is of what fire does to her. */
-  readonly gifts = { power: 1, hide: 1, staff: 1, pace: 1, shade: 1 };
+  /** What she has been given, as shares of what she began with. `shade` is of what fire does to her, `thrift` of what a charge costs. */
+  readonly gifts = { power: 1, hide: 1, staff: 1, pace: 1, shade: 1, thrift: 1 };
+  /** What the going leaves of her pace: less than 1 in deep water. */
+  drag = 1;
   /** Seconds left of having just been struck, for the screen to show. */
   smart = 0;
   private side = 0;
@@ -109,7 +111,7 @@ export class Mage {
    * is the caller's business.
    */
   move(dt: number, yaw: number, held: Held, across: number, indoors: boolean): { x: number; y: number } {
-    const scale = (indoors ? INDOOR_SCALE : 1) * this.gifts.pace * (this.charge > 0 ? CHARGING_SLOWS : 1);
+    const scale = (indoors ? INDOOR_SCALE : 1) * this.gifts.pace * this.drag * (this.charge > 0 ? CHARGING_SLOWS : 1);
     const reach = (now: number, want: number, by: number) =>
       now < want ? Math.min(want, now + by * dt) : Math.max(want, now - by * dt);
     const along = held.forward ? (held.boost ? BOOST_SPEED : GLIDE_SPEED) : held.back ? -REVERSE_SPEED : 0;
@@ -174,14 +176,15 @@ export class Mage {
     // With nothing left to spend it still gathers, but slowly: a key held down
     // and nothing coming of it is only ever taken for a fault.
     const pace = (dt * this.gifts.staff) / CHARGE_TIME;
-    const paid = Math.min(1 - this.charge, pace, this.power / CHARGE_COST);
+    const cost = CHARGE_COST * this.gifts.thrift;
+    const paid = Math.min(1 - this.charge, pace, this.power / cost);
     const more = Math.max(paid, Math.min(1 - this.charge, pace * DRY));
     this.charge += more;
     if (1 - this.charge < 1e-6) {
       this.charge = 1;
       this.cues.push("ready");
     }
-    this.power = Math.max(0, this.power - paid * CHARGE_COST);
+    this.power = Math.max(0, this.power - paid * cost);
     this.wait = POWER_WAIT;
     return 0;
   }
@@ -241,6 +244,11 @@ export class Mage {
     this.charge *= JARRED;
     this.cues.push(this.life > 0 ? "hurt" : "fall");
     return true;
+  }
+
+  /** Life going a little at a time, but never past `least`. */
+  wear(harm: number, least: number): void {
+    this.life = Math.max(Math.min(this.life, least), this.life - harm);
   }
 
   /** Everything back that she can have. */

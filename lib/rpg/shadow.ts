@@ -17,7 +17,7 @@
 // built once per tile and kept. Things that walk are tested per pixel
 // instead — there are only ever a handful of them near enough to matter.
 
-import { lowSun } from "@/lib/rpg/look";
+import { LIGHT_AZIMUTH, lowSun } from "@/lib/rpg/look";
 import { stillOf } from "@/lib/rpg/redrawn";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -25,6 +25,7 @@ import type { Box } from "@/lib/rpg/structures";
 import { shadeOfBoughs } from "@/lib/rpg/enchanted";
 import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
+import { CLIFF_CASTS } from "@/lib/rpg/cliffrock";
 import { CRAG_BOXES } from "@/lib/rpg/crag";
 import { DARK_BOXES } from "@/lib/rpg/darktower";
 import { HUT_BOXES } from "@/lib/rpg/witchhut";
@@ -32,12 +33,6 @@ import { TOWN_BOXES } from "@/lib/rpg/town";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
 import { HERMITAGE_BOXES, KEEP_BOXES, featuresNear, type Arch } from "@/lib/rpg/world";
 
-/**
- * Bearing of whatever lights the world — the moon at night, the sun by day.
- * One bearing for both, so the sky, the masonry and the shadows cannot
- * disagree about where the light is.
- */
-export const LIGHT_AZIMUTH = -0.72;
 
 /** Unit vector pointing AWAY from the light: the way a shadow falls. */
 const AX = -Math.sin(LIGHT_AZIMUTH);
@@ -249,7 +244,7 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
     }
   }
 
-  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...HUT_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
+  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...CLIFF_CASTS, ...HUT_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
   for (const b of masonry) {
     if (b.bx1 < ox || b.bx0 > ox + TILE || b.by1 < oy || b.by0 > oy + TILE) continue;
     for (let j = 0; j < N; j++) {

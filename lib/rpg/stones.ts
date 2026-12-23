@@ -7,13 +7,12 @@
 // way through opens and closes as you walk round, and the lintel goes by
 // overhead.
 
-import { bayer, noise } from "@/lib/rpg/dither";
-import { sixteenBit } from "@/lib/rpg/look";
-import { BW, DIM0, K, RAMP_F0, W } from "@/lib/rpg/palette";
+import { LIGHT_AZIMUTH } from "@/lib/rpg/look";
+import { noise } from "@/lib/rpg/dither";
+import { RAMP_F0 } from "@/lib/rpg/palette";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
-import { LIGHT_AZIMUTH } from "@/lib/rpg/shadow";
-import { STONE0, STONE_N } from "@/lib/rpg/sixteen";
+import { stone } from "@/lib/rpg/sixteen";
 import type { FaceDraw } from "@/lib/rpg/structures";
 import { ARCHES, archPosts, type Arch } from "@/lib/rpg/world";
 
@@ -21,17 +20,6 @@ const NEAR = 7;
 const FAR = 1500;
 const SUN_X = Math.sin(LIGHT_AZIMUTH);
 const SUN_Y = Math.cos(LIGHT_AZIMUTH);
-
-/** Shadow to sunlit edge. The Spectrum has no grey ladder, only its whites. */
-const SPECTRUM = [K, DIM0 + W, DIM0 + W, W, W, BW, BW] as const;
-
-/** A tone of stone, 0 to 1, with a short seam between one and the next. */
-function stone(level: number, sx: number, sy: number): number {
-  const l = Math.max(0, Math.min(0.9999, level)) * (STONE_N - 1);
-  const i = Math.floor(l);
-  const step = bayer(sx, sy) < (l - i - 0.5) / 0.7 + 0.5 ? i + 1 : i;
-  return sixteenBit() ? STONE0 + step : SPECTRUM[step];
-}
 
 /**
  * How light a place on a stone is. (nx, ny) is the way it faces; `u` and `h`

@@ -1,11 +1,13 @@
 // The AREA MAP, opened with M. Modal — the world stops while she reads it —
 // and it shows one of two things depending on where she is standing.
 //
-// Outdoors it is a chart in four sheets, one to a land, all to one scale and
-// laid edge to edge as the lands are. It opens at the sheet she is on, and the
-// arrows turn to the others. Places on the moor are all named; those beyond it
-// are a question mark until she has been there. Down the side is the compass,
-// and what she has been asked to do, numbered as it is on the chart.
+// Outdoors it is a chart in five sheets, one to a land, all to one scale, and
+// each takes in what lies round its land and where that can be crossed. It
+// opens at the sheet she is on, and the arrows turn to the others. Places on
+// the moor are all named; those beyond it are a question mark until she has
+// been there. A sheet slides along with her: she is always well inside it.
+// Down the side is the compass, and what she has been asked to do, numbered as
+// it is on the chart.
 //
 // Indoors it is the plan of the room she is in. The outdoor chart plotted
 // with a room coordinate is nonsense — it pinned her to a corner and reported
@@ -18,8 +20,9 @@
 
 import { wrapText } from "@/lib/rpg/interact";
 import { FOREST_POS, FOREST_R, GLADE_R } from "@/lib/rpg/boughs";
-import { TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
+import { CROSSINGS, lieAt, nearBorder, routeTo, storminess, type Step } from "@/lib/rpg/borders";
 import { LAND_NAMES, PLACES_BEYOND, TRACKS, fromPool, landAt, type Land } from "@/lib/rpg/lands";
 import { RUINS } from "@/lib/rpg/ruins";
 import { terrainHeight } from "@/lib/rpg/terrain";
@@ -35,7 +38,7 @@ import { textWidth } from "@/lib/rpg/assets";
 import { noise } from "@/lib/rpg/dither";
 import { sixteenBit } from "@/lib/rpg/look";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, R, RAMP_F0, RAMP_G0, RAMP_K0, RAMP_L0, RAMP_S0, W, Y } from "@/lib/rpg/palette";
-import { MAP, mixInk } from "@/lib/rpg/sixteen";
+import { DROP, MAP, TIMBER0, mixInk, stone } from "@/lib/rpg/sixteen";
 import { SCREEN_H, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 import {
   CIRCLE_POS,
@@ -50,30 +53,31 @@ import {
   wetness,
 } from "@/lib/rpg/world";
 
-/** The five sheets, and where each lies from the moor's. */
+/** The five sheets, and which way each is from the moor's. */
 interface Sheet {
   x0: number;
   y0: number;
   col: number;
   row: number;
 }
-const WIDE = 3115;
-const TALL = 2870;
+/**
+ * As much as gets the whole of the moor on to one, with the river, the fire,
+ * the mountains and the gorge round it, and what they are crossed by. The
+ * others are to the same scale, and take in some of the moor beside them.
+ */
+const WIDE = 4410;
+const TALL = 4052;
 const SHEETS: Readonly<Record<Land, Sheet>> = {
-  moor: { x0: -1365, y0: -105, col: 0, row: 0 },
-  mire: { x0: -1365 - WIDE, y0: -105, col: -1, row: 0 },
-  waste: { x0: -1365 + WIDE, y0: -105, col: 1, row: 0 },
-  fells: { x0: -1365, y0: -105 + TALL, col: 0, row: 1 },
-  desert: { x0: -1365, y0: -105 - TALL, col: 0, row: -1 },
+  moor: { x0: -1978, y0: -851, col: 0, row: 0 },
+  mire: { x0: -4560, y0: -560, col: -1, row: 0 },
+  waste: { x0: 550, y0: -440, col: 1, row: 0 },
+  fells: { x0: -2055, y0: 1700, col: 0, row: 1 },
+  desert: { x0: -1955, y0: -3170, col: 0, row: -1 },
 };
 const LANDS = Object.keys(SHEETS) as Land[];
 
-/** The sheet a place is on, or would be if it went on that far. */
-export function sheetAt(x: number, y: number): Land {
-  if (y > SHEETS.fells.y0) return "fells";
-  if (y < SHEETS.moor.y0) return "desert";
-  return x < SHEETS.moor.x0 ? "mire" : x > SHEETS.waste.x0 ? "waste" : "moor";
-}
+/** The sheet for a place is the one for the land it is in. */
+export const sheetAt: (x: number, y: number) => Land = landAt;
 
 /** The next sheet that way, if there is one. */
 export function sheetBeside(from: Land, right: number, up: number): Land | null {
@@ -132,41 +136,48 @@ function unplot(sheet: Sheet, px: number, py: number): { wx: number; wy: number 
 const onSheet = (sheet: Sheet, x: number, y: number) =>
   x >= sheet.x0 && x <= sheet.x0 + WIDE && y >= sheet.y0 && y <= sheet.y0 + TALL;
 
-/** `side` is which side of its mark a place's name goes, so none runs off the paper. */
+/** How far in from the edge of the paper she is kept. */
+const MARGIN = 330;
+/** The open sheet as it lies: where it always does, or if she is on it, slid along until she is well in from every side. */
+function lying(state: MapState): Sheet {
+  const sheet = SHEETS[state.sheet];
+  const { x, y } = state.cam;
+  if (sheetAt(x, y) !== state.sheet) return sheet;
+  const slid = (at: number, from: number, size: number) => Math.min(at - MARGIN, Math.max(at + MARGIN - size, from));
+  return { ...sheet, x0: slid(x, sheet.x0, WIDE), y0: slid(y, sheet.y0, TALL) };
+}
+
 interface Place {
   pos: { x: number; y: number };
   name: string;
-  side: 1 | -1;
-  dy: number;
   built: boolean;
+  /** Not on it until she has come across it: nobody has told her of this one. */
+  found?: true;
 }
-const PLACES: Readonly<Record<Land, readonly Place[]>> = {
-  moor: [
-    { pos: KEEP_POS, name: "THE KEEP", side: 1, dy: 0, built: true },
-    { pos: VILLAGE_POS, name: "VILLAGE", side: 1, dy: -8, built: true },
-    { pos: HENGE_POS, name: "THE HENGE", side: -1, dy: 0, built: false },
-    { pos: TOWN_POS, name: "THE TOWN", side: -1, dy: -20, built: true },
-    { pos: TOWER_POS, name: "BLACK TOWER", side: 1, dy: -9, built: true },
-    { pos: HERMITAGE_POS, name: "THE HERMITAGE", side: -1, dy: -16, built: true },
-    { pos: GROVE_POS, name: "GROVE", side: 1, dy: 0, built: false },
-    { pos: CIRCLE_POS, name: "STONE CIRCLE", side: -1, dy: 0, built: false },
-    { pos: FOREST_POS, name: "ENCHANTED FOREST", side: 1, dy: -15, built: false },
-  ],
-  mire: beyond("mire"),
-  fells: beyond("fells"),
-  waste: beyond("waste"),
-  desert: beyond("desert"),
-};
-function beyond(land: Land): readonly Place[] {
-  const { x0, y0 } = SHEETS[land];
-  return PLACES_BEYOND.filter((p) => sheetAt(p.x, p.y) === land).map((p) => ({
-    pos: p,
-    name: p.name,
-    side: p.x > x0 + WIDE / 2 ? -1 : 1,
-    // Up out of the way of the caption, and of the arrow to the next sheet.
-    dy: p.y < y0 + 90 ? -18 : 0,
-    built: RUINS.some((r) => r.x === p.x && r.y === p.y),
-  }));
+const ON_THE_MOOR: readonly Place[] = [
+  { pos: KEEP_POS, name: "THE KEEP", built: true },
+  { pos: VILLAGE_POS, name: "VILLAGE", built: true },
+  { pos: HENGE_POS, name: "THE HENGE", built: false },
+  { pos: TOWN_POS, name: "THE TOWN", built: true },
+  { pos: TOWER_POS, name: "BLACK TOWER", built: true },
+  { pos: HERMITAGE_POS, name: "THE HERMITAGE", built: true },
+  { pos: GROVE_POS, name: "GROVE", built: false },
+  { pos: CIRCLE_POS, name: "STONE CIRCLE", built: false },
+  { pos: FOREST_POS, name: "ENCHANTED FOREST", built: false },
+  { pos: CLIFF_POS, name: "THE CLIFF", built: false, found: true },
+];
+/** The rest: a question mark until she has been there. */
+const FURTHER: readonly Place[] = PLACES_BEYOND.filter((p) => !ON_THE_MOOR.some((m) => m.pos.x === p.x && m.pos.y === p.y)).map((p) => ({
+  pos: p,
+  name: p.name,
+  built: RUINS.some((r) => r.x === p.x && r.y === p.y),
+}));
+/** The places on a sheet, as it lies, but for any there is not the room to mark. */
+function placesOn(sheet: Sheet): readonly Place[] {
+  return [...ON_THE_MOOR, ...FURTHER].filter(({ pos }) => {
+    const { px, py } = plot(sheet, pos.x, pos.y);
+    return px >= EDGE.x0 + 3 && px <= EDGE.x1 - 3 && py >= EDGE.y0 + 5 && py <= EDGE.y1 - 3;
+  });
 }
 
 /** What a mark on the map stands for. Places are drawn separately. */
@@ -281,7 +292,7 @@ const ROSE = { x: SIDE.x + 36, y: 44, r: 9 };
  * it — the Seer will tell you there is a key in the east alcove, and until
  * now nothing on screen could tell you which way east was.
  */
-function drawCompass(s: Screen, yaw: number): void {
+function drawCompass(s: Screen, yaw: number, to: number | null): void {
   const { line } = chrome();
   for (let a = 0; a < 32; a++) {
     const t = (a / 32) * Math.PI * 2;
@@ -304,6 +315,20 @@ function drawCompass(s: Screen, yaw: number): void {
     if (i > 2) s.px(ROSE.x - Math.round(fx * i), ROSE.y - Math.round(fy * i), line);
   }
   s.px(ROSE.x, ROSE.y, BW);
+  // And on the rim, in the gold of the mark on the strip, the way to go.
+  if (to !== null) drawGoal(s, ROSE.x + Math.round(Math.sin(to) * ROSE.r), ROSE.y - Math.round(Math.cos(to) * ROSE.r));
+}
+
+/** What there is to go by on the way there, the thing itself last. */
+const stepsTo = (state: MapState): Step[] => (state.plan ? [state.goal!] : routeTo(state.cam, state.goal!));
+
+/** The way from her to what she is about, or null if she is there, or it cannot be told from in here. */
+function wayTo(state: MapState): number | null {
+  if (!state.goal?.shown) return null;
+  const [next] = stepsTo(state);
+  const dx = next.x - state.cam.x;
+  const dy = next.y - state.cam.y;
+  return Math.hypot(dx, dy) > 30 ? Math.atan2(dx, dy) : null;
 }
 
 // -------------------------------------------------------------------- chart
@@ -327,6 +352,7 @@ function drawLand(s: Screen, sheet: Sheet): void {
   for (let py = EDGE.y0 + (EDGE.y0 & 1); py < EDGE.y1; py += step) {
     for (let px = EDGE.x0 + (EDGE.x0 & 1); px < EDGE.x1; px += step) {
       const { wx, wy } = unplot(sheet, px, py);
+      if (drawBrink(s, px, py, wx, wy)) continue;
       const land = landAt(wx, wy);
       if (land !== "moor") {
         // Water, snow and embers, each no thicker than the woods are.
@@ -396,6 +422,54 @@ function forested(wx: number, wy: number): number {
 }
 
 /** The land as painted country, for the sixteen-bit look: one colour a pixel. */
+/**
+ * Whatever cannot be crossed there, or false if it is only land. A mountain has
+ * the sun on the one side of it, as they do on any old map.
+ */
+function drawBrink(s: Screen, px: number, py: number, wx: number, wy: number): boolean {
+  if (storminess(wx, wy) > 0) {
+    const gust = Math.sin(px * 0.5 + Math.sin(py * 0.9) * 2.2) + storminess(wx, wy);
+    if (sixteenBit()) s.px(px, py, RAMP_G0 + (gust > 0.7 ? 5 : gust > -0.2 ? 4 : 3));
+    else if (gust > 0.4 && (px + py) % 4 === 0) s.px(px, py, Y);
+    return true;
+  }
+  if (!nearBorder(wx, wy)) return false;
+  const { free, what, nx, ny, add } = lieAt(wx, wy);
+  if (free > 0) return false;
+  const rich = sixteenBit();
+  if (what === "sea") {
+    const out = -free;
+    const [dark, light] = MAP.water;
+    if (rich) s.px(px, py, out < 26 ? mixInk(light, BW) : out < 70 || (px + py * 3) % 11 === 0 ? light : out < 150 ? mixInk(dark, light) : dark);
+    else if (out < 26 || (px * 3 + py) % 12 === 0) s.px(px, py, BB);
+    else if ((px + py) % 4 === 0) s.px(px, py, B);
+  } else if (what === "river") s.px(px, py, rich ? mixInk(MAP.water[1], BW) : BB);
+  else if (what === "fire") s.px(px, py, (px + py) % 3 === 0 ? Y : BR);
+  else if (what === "gorge") s.px(px, py, rich ? (free < -20 ? DROP : TIMBER0 + 2) : free < -20 ? K : Y);
+  else if (free > -150) {
+    const sun = nx * -0.66 + ny * 0.75;
+    const snow = add > 118 && sun > -0.5;
+    if (rich) s.px(px, py, snow ? (sun > 0.1 ? BW : stone(0.8, px, py)) : stone(0.34 + sun * 0.24, px, py));
+    else if (snow || (sun > 0 && (px + py) % 2 === 0)) s.px(px, py, snow ? BW : W);
+  }
+  return true;
+}
+
+/** Where they can be. Two strokes, the way it goes over. */
+function drawCrossings(s: Screen, sheet: Sheet): void {
+  for (const c of CROSSINGS) {
+    const { px, py } = plot(sheet, (c.near.x + c.far.x) / 2, (c.near.y + c.far.y) / 2);
+    if (px < EDGE.x0 + 4 || px > EDGE.x1 - 4 || py < EDGE.y0 + 4 || py > EDGE.y1 - 4) continue;
+    const along = Math.abs(c.far.x - c.near.x) > Math.abs(c.far.y - c.near.y);
+    const half = c.what === "pass" ? 6 : 3;
+    const [w, h] = along ? [half * 2 + 1, 3] : [3, half * 2 + 1];
+    s.rect(px - (w >> 1), py - (h >> 1), w, h, K);
+    if (along) for (const dy of [-2, 2]) s.rect(px - half, py + dy, w, 1, BW);
+    else for (const dx of [-2, 2]) s.rect(px + dx, py - half, 1, h, BW);
+    s.rect(along ? px - half : px, along ? py : py - half, along ? w : 1, along ? 1 : h, Y);
+  }
+}
+
 function drawPaintedLand(s: Screen, sheet: Sheet): void {
   const shade = (ramp: number, level: number, px: number, py: number) => {
     const i = Math.max(0, Math.min(5, Math.floor(level)));
@@ -406,6 +480,7 @@ function drawPaintedLand(s: Screen, sheet: Sheet): void {
       const corner = Math.min(px - EDGE.x0, EDGE.x1 - px) + Math.min(py - EDGE.y0, EDGE.y1 - py);
       if (corner < 3) continue;
       const { wx, wy } = unplot(sheet, px, py);
+      if (drawBrink(s, px, py, wx, wy)) continue;
       const relief = noise(hash, wx, wy, 210) * 2 + noise(hash, wx, wy, 70);
       const fray = Math.sin(wy * 0.011) * 46 + Math.sin(wy * 0.031) * 22;
       const east = Math.sin(wy * 0.009) * 40 + Math.sin(wy * 0.027) * 26;
@@ -419,7 +494,7 @@ function drawPaintedLand(s: Screen, sheet: Sheet): void {
       // Trees, a crown each, lit on the one side.
       const tx = px + ((py >> 2) & 1) * 2;
       const crown = (tx & 3) === 1 && (py & 3) === 1 ? 1.3 : (tx & 3) === 3 || (py & 3) === 3 ? -1 : 0;
-      const land = landAt(wx + fray * 0.5, wy + Math.sin(wx * 0.013) * 30);
+      const land = landAt(wx, wy);
       const wood = noise(hash, wx, wy, 130);
       if (land === "mire" && wetness(wx, wy) > 1) s.px(px, py, RAMP_S0 + (wetness(wx, wy) > 1.5 ? 3 : 4));
       else if (land === "mire") shade(RAMP_G0, 1.6 + crown * 0.5 + relief * 0.5, px, py);
@@ -452,12 +527,12 @@ function drawPaintedLand(s: Screen, sheet: Sheet): void {
 
 /** Something written on the chart, on a bed of its own so that it can be read. */
 function label(s: Screen, text: string, x: number, y: number, ink: number): void {
-  if (!sixteenBit()) s.rect(x - 2, y - 1, textWidth(text, 1) + 4, 7, K);
+  s.rect(x - 2, y - 1, textWidth(text, 1) + 4, 7, sixteenBit() ? DROP : K);
   drawText(s, text, x, y, 1, ink);
 }
 
 /** An arrow at each edge that has another sheet over it, and whose that is. */
-function drawNeighbours(s: Screen, from: Land): void {
+function drawNeighbours(s: Screen, from: Land, sheet: Sheet, taken: Box[]): void {
   const head = (x: number, y: number, dx: number, dy: number) => {
     for (let i = 0; i < 4; i++) {
       for (let j = -i; j <= i; j++) s.px(x - dx * i + dy * j, y - dy * i + dx * j, BY);
@@ -466,28 +541,49 @@ function drawNeighbours(s: Screen, from: Land): void {
   // Short, or it would go over where she begins.
   const name = (land: Land) => (land === "desert" ? "THE DESERT" : LAND_NAMES[land]);
   // Low on the moor's sides, where there is nothing else written.
-  const y = EDGE.y1 - 16;
-  const west = sheetBeside(from, -1, 0);
-  if (west) {
-    head(EDGE.x0 + 2, y + 2, -1, 0);
-    label(s, name(west), EDGE.x0 + 9, y, BY);
+  const low = EDGE.y1 - 16;
+  for (const side of [-1, 1] as const) {
+    const land = sheetBeside(from, side, 0);
+    if (!land) continue;
+    const w = textWidth(name(land), 1);
+    const x = side < 0 ? EDGE.x0 + 9 : EDGE.x1 - 8 - w;
+    const at = roomFor([low, low - 12, low - 24, low - 36, low - 48, low - 60].map((y) => ({ x: x - 7, y, w: w + 14, h: 6 })), taken);
+    head(side < 0 ? EDGE.x0 + 2 : EDGE.x1 - 2, at.y + 2, side, 0);
+    label(s, name(land), x, at.y, BY);
   }
-  const east = sheetBeside(from, 1, 0);
-  if (east) {
-    head(EDGE.x1 - 2, y + 2, 1, 0);
-    label(s, name(east), EDGE.x1 - 8 - textWidth(name(east), 1), y, BY);
-  }
-  const north = sheetBeside(from, 0, 1);
-  if (north) {
-    head(EDGE.x0 + 12, EDGE.y0 + 3, 0, -1);
-    label(s, name(north), EDGE.x0 + 19, EDGE.y0 + 3, BY);
-  }
-  const south = sheetBeside(from, 0, -1);
-  if (south) {
-    head(EDGE.x0 + 12, EDGE.y1 - 3, 0, 1);
-    label(s, name(south), EDGE.x0 + 19, EDGE.y1 - 7, BY);
+  for (const side of [1, -1] as const) {
+    const land = sheetBeside(from, 0, side);
+    // Slid far enough along, it is some other land that is over the edge.
+    if (!land || sheetAt(sheet.x0 + WIDE / 2, SHEETS[land].y0 + TALL / 2) !== land) continue;
+    const w = textWidth(name(land), 1);
+    const y = side > 0 ? EDGE.y0 + 3 : EDGE.y1 - 7;
+    const at = roomFor([EDGE.x0 + 8, EDGE.x1 - w - 16, (EDGE.x0 + EDGE.x1 - w) >> 1].map((x) => ({ x, y, w: w + 11, h: 6 })), taken);
+    head(at.x + 4, side > 0 ? EDGE.y0 + 3 : EDGE.y1 - 3, 0, -side);
+    label(s, name(land), at.x + 11, y, BY);
   }
 }
+
+/** A piece of the chart with something on it. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+/** The first of these with nothing on it, or the one with least; and that is then taken. */
+function roomFor(where: readonly Box[], taken: Box[], worse: (box: Box) => number = () => 0): Box {
+  const over = (a: Box, b: Box) =>
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  let best = where[0];
+  let least = Infinity;
+  for (const box of where) {
+    const n = taken.reduce((sum, t) => sum + over(box, t), worse(box));
+    if (n < least) [best, least] = [box, n];
+  }
+  taken.push(best);
+  return best;
+}
+const around = (px: number, py: number, r: number): Box => ({ x: px - r, y: py - r, w: r * 2 + 1, h: r * 2 + 1 });
 
 /** The number of a thing to be done, on the chart and against it in the list. */
 function drawNumber(s: Screen, x: number, y: number, n: number, ready: boolean): void {
@@ -504,8 +600,9 @@ function drawNumber(s: Screen, x: number, y: number, n: number, ready: boolean):
  */
 function jobsOn(state: MapState): { y: number; listed: { job: Job; lines: readonly string[] }[]; bare: Job[]; left: number } {
   const others = state.todo.filter((job) => job.id !== state.goal?.id);
-  const here = others.filter((job) => state.plan || onSheet(SHEETS[state.sheet], job.x, job.y));
-  const y = TODO_Y + (state.goal ? wrapText(state.goal.text, SIDE.w - 9, 1).length * 7 + 13 : 0) + 10;
+  const sheet = lying(state);
+  const here = others.filter((job) => state.plan || onSheet(sheet, job.x, job.y));
+  const y = TODO_Y + (state.goal ? goalLines(state).length * 7 + 13 : 0) + 10;
   const listed: { job: Job; lines: readonly string[] }[] = [];
   const bare: Job[] = [];
   let at = y;
@@ -521,10 +618,28 @@ function jobsOn(state: MapState): { y: number; listed: { job: Job; lines: readon
   return { y, listed, bare, left: others.length - listed.length };
 }
 type Job = MapState["todo"][number];
+
+const WORDS: Readonly<Record<string, string>> = {
+  N: "NORTH", NE: "NORTH EAST", E: "EAST", SE: "SOUTH EAST", S: "SOUTH", SW: "SOUTH WEST", W: "WEST", NW: "NORTH WEST",
+};
+/** What she is about, and in words which way that is. */
+function goalLines(state: MapState): readonly { text: string; ink: number }[] {
+  const { goal } = state;
+  if (!goal) return [];
+  const lines = wrapText(goal.text, SIDE.w - 9, 1).map((text) => ({ text, ink: BW }));
+  if (!goal.shown) return lines;
+  const to = wayTo(state);
+  const [{ over }] = stepsTo(state);
+  return [
+    ...lines,
+    { text: to === null ? "CLOSE BY" : `GO ${WORDS[headingOf(to)]}`, ink: BG },
+    ...(over ? wrapText(`BY ${over.name}`, SIDE.w - 9, 1).map((text) => ({ text, ink: BG })) : []),
+  ];
+}
 const TODO_Y = 70;
 
 function drawChart(s: Screen, state: MapState): void {
-  const sheet = SHEETS[state.sheet];
+  const sheet = lying(state);
   drawLand(s, sheet);
   const { line } = chrome();
 
@@ -558,40 +673,75 @@ function drawChart(s: Screen, state: MapState): void {
       }
     }
   }
-  if (state.sheet === "moor") {
-    for (let wy = sheet.y0; wy <= KEEP_POS.y; wy += 4) {
+  if (onSheet(sheet, 0, sheet.y0) && sheet.y0 < KEEP_POS.y) {
+    for (let wy = Math.max(sheet.y0, SHEETS.moor.y0 - MARGIN); wy <= KEEP_POS.y; wy += 4) {
       dot(0, wy, BC);
       if (wy % 40 < 4) dot(14, wy, C);
     }
   }
 
-  drawNeighbours(s, state.sheet);
+  drawCrossings(s, sheet);
 
   // Places, and their names. Mark and name both sit on cleared paper — white
   // line-work laid straight over the woodland dither is unreadable at this
   // size — and every clearing is cut before anything is written into any of
   // them, because interleaved one place's mark erases the middle of its
   // neighbour's name.
-  const laid = PLACES[state.sheet].map((p) => {
-    const { px, py } = plot(sheet, p.pos.x, p.pos.y);
-    const known = state.sheet === "moor" || state.seen.has(p.name);
-    const name = known ? p.name : "?";
-    const width = textWidth(name, 1);
-    return {
-      ...p, px, py, width, name, known,
-      lx: p.side > 0 ? Math.min(px + 6, EDGE.x1 - 1 - width) : Math.max(px - 6 - width, EDGE.x0 + 1),
-      ly: py + 4 + p.dy,
-    };
+  const found = placesOn(sheet).filter((p) => !p.found || state.seen.has(p.name)).map((p) => {
+    const known = ON_THE_MOOR.includes(p) || state.seen.has(p.name);
+    // What is only over the river from the land this is of is marked, and not named.
+    return { ...p, ...plot(sheet, p.pos.x, p.pos.y), known, named: known && landAt(p.pos.x, p.pos.y) === state.sheet };
   });
+  // What must not be written over: the places, her, and where she is going.
+  const taken: Box[] = found.map((p) => around(p.px, p.py, 4));
+  for (const c of CROSSINGS) {
+    const { px, py } = plot(sheet, (c.near.x + c.far.x) / 2, (c.near.y + c.far.y) / 2);
+    taken.push(around(px, py, 4));
+  }
+  const { cam, goal } = state;
+  const her = pin(sheet, cam.x, cam.y);
+  const here = sheetAt(cam.x, cam.y) === state.sheet;
+  taken.push(around(her.px, her.py, 6));
+  const legs = goal?.shown ? legsOn(sheet, here ? her : null, cam, stepsTo(state)) : [];
+  const to = !goal?.shown ? null : here ? legs[legs.length - 1][1] : pin(sheet, goal.x, goal.y);
+  if (to) {
+    // Both of them off the same side: one below the other.
+    if (!here && to.off && Math.hypot(to.px - her.px, to.py - her.py) < 14) {
+      if (Math.abs(Math.sin(her.yaw)) > 0.7) to.py = her.py + (her.py > VIEW.y + VIEW.h / 2 ? -14 : 14);
+      else to.px = her.px + (her.px > VIEW.x + VIEW.w / 2 ? -14 : 14);
+    }
+    taken.push(around(to.px, to.py, 5));
+  }
+  for (const mark of state.marks) {
+    if (!onSheet(sheet, mark.x, mark.y)) continue;
+    const { px, py } = plot(sheet, mark.x, mark.y);
+    taken.push(around(px, py, 2));
+  }
+  // Beside its mark, or over it, or under: wherever there is room. The long
+  // ones go down first, there being fewer places for them.
+  const laid = [...found].sort((a, b) => b.name.length - a.name.length).map((p) => {
+    const w = textWidth(p.name, 1);
+    const { px, py } = p;
+    if (!p.named) return { ...p, lx: 0, ly: 0, w };
+    const at = roomFor(
+      [[px + 7, py - 3], [px - 6 - w, py - 3], [px + 6, py + 3], [px - 5 - w, py + 3], [px + 6, py - 9], [px - 5 - w, py - 9], [px - (w >> 1), py + 6], [px - (w >> 1), py - 13], [px - 4, py + 7], [px + 5 - w, py + 7], [px - 4, py - 13], [px + 5 - w, py - 13], [px - 4, py + 13], [px + 5 - w, py + 13]]
+        .map(([x, y]) => ({ x: x - 1, y: y - 1, w: w + 2, h: 8 }))
+        .filter((b) => b.x > EDGE.x0 && b.x + b.w < EDGE.x1 && b.y > EDGE.y0 && b.y + b.h < EDGE.y1),
+      taken,
+      // Up against the mark of some other place it would be read as that one's.
+      (b) => found.filter((o) => o.pos !== p.pos && o.px > b.x - 9 && o.px < b.x + b.w + 9 && o.py > b.y - 5 && o.py < b.y + b.h + 5).length * 40,
+    );
+    return { ...p, lx: at.x + 1, ly: at.y + 1, w };
+  });
+  drawNeighbours(s, state.sheet, sheet, taken);
   if (!sixteenBit()) for (const p of laid) {
     s.rect(p.px - 5, p.py - 7, 11, 12, K);
-    if (p.known) s.rect(p.lx - 2, p.ly - 1, p.width + 4, 7, K);
+    if (p.named) s.rect(p.lx - 2, p.ly - 1, p.w + 4, 7, K);
   }
   for (const p of laid) {
-    if (p.known) {
-      drawPlaceMark(s, p.px, p.py, p.built);
-      drawText(s, p.name, p.lx, p.ly, 1, BW);
-    } else drawText(s, "?", p.px - 1, p.py - 3, 1, BW);
+    if (p.known) drawPlaceMark(s, p.px, p.py, p.built);
+    else drawText(s, "?", p.px - 1, p.py - 3, 1, BW);
+    if (p.named) drawText(s, p.name, p.lx, p.ly, 1, BW);
   }
 
   state.stones.forEach((p, i) => {
@@ -617,29 +767,111 @@ function drawChart(s: Screen, state: MapState): void {
     drawMark(s, px, py, mark.kind);
   }
 
-  if (state.goal?.shown && onSheet(sheet, state.goal.x, state.goal.y)) {
-    const { px, py } = plot(sheet, state.goal.x, state.goal.y);
-    drawGoal(s, Math.max(EDGE.x0 + 4, Math.min(EDGE.x1 - 4, px)), py);
+  // The way there from here, in gold, by whatever has to be crossed, to the
+  // goal or to the edge it is over.
+  if (to) {
+    let left = here ? 10 : 0;
+    for (const [a, b] of legs) {
+      const far = Math.hypot(b.px - a.px, b.py - a.py);
+      for (; left < far; left += 5) {
+        const x = Math.round(a.px + ((b.px - a.px) * left) / far);
+        const y = Math.round(a.py + ((b.py - a.py) * left) / far);
+        if (Math.hypot(x - to.px, y - to.py) < 6) continue;
+        s.rect(x - 1, y - 1, 4, 4, K);
+        s.rect(x, y, 2, 2, BY);
+        taken.push({ x: x - 1, y: y - 1, w: 4, h: 4 });
+      }
+      left -= far;
+    }
+    if (to.off) drawArrow(s, to.px, to.py, to.yaw, BY);
+    else drawGoal(s, to.px, to.py);
   }
 
-  // Her position — an arrow if she is on a sheet, a pinned marker if she has
-  // gone off the edge of all of them.
-  const { cam } = state;
-  if (sheetAt(cam.x, cam.y) === state.sheet) {
-    const clampedX = Math.max(sheet.x0, Math.min(sheet.x0 + WIDE, cam.x));
-    const clampedY = Math.max(sheet.y0, Math.min(sheet.y0 + TALL, cam.y));
-    const off = clampedX !== cam.x || clampedY !== cam.y;
-    const { px, py } = plot(sheet, clampedX, clampedY);
-    // Magenta: nothing else that size on the chart uses it, so she never
-    // disappears into the white of a place mark or the green of the grove.
-    drawHero(s, px, py, cam.yaw, off ? BY : BM);
-    if (off) {
-      const away = Math.round(Math.hypot(cam.x - clampedX, cam.y - clampedY));
-      drawText(s, `${away} BEYOND THE CHART`, VIEW.x, CAPTION_Y, 1, BY);
-      return;
+  // And her: which way she faces, or if this is not her sheet, which way she is.
+  // Magenta, which nothing else on the chart is, and always the same.
+  drawArrow(s, her.px, her.py, here ? cam.yaw : her.yaw, BM);
+  const w = textWidth("YOU", 1);
+  const { px, py } = her;
+  const name = roomFor(
+    [[px + 9, py - 3], [px - 8 - w, py - 3], [px - (w >> 1), py - 14], [px - (w >> 1), py + 9], [px + 7, py - 11], [px + 7, py + 6], [px - 6 - w, py - 11], [px - 6 - w, py + 6]]
+      .map(([x, y]) => ({ x: x - 1, y: y - 1, w: w + 2, h: 8 }))
+      .filter((b) => b.x >= EDGE.x0 && b.x + b.w <= EDGE.x1 && b.y >= EDGE.y0 && b.y + b.h <= EDGE.y1),
+    taken,
+  );
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    drawText(s, "YOU", name.x + 1 + ox, name.y + 1 + oy, 1, sixteenBit() ? DROP : K);
+  }
+  drawText(s, "YOU", name.x + 1, name.y + 1, 1, BM);
+  drawText(s, `${LAND_NAMES[state.sheet]}   ARROWS SHOW MORE`, VIEW.x, CAPTION_Y, 1, sixteenBit() ? W : G);
+}
+
+/** Where on the chart a thing is; or, if it is over the edge, where on that edge. */
+interface Pin {
+  px: number;
+  py: number;
+  off: boolean;
+  /** And if so which way from there, as she would face it. */
+  yaw: number;
+}
+function pin(sheet: Sheet, x: number, y: number, from?: Pin): Pin {
+  const at = plot(sheet, x, y);
+  const [x0, x1, y0, y1] = [EDGE.x0 + 4, EDGE.x1 - 4, EDGE.y0 + 4, EDGE.y1 - 4];
+  let { px, py } = at;
+  if (from && !onSheet(sheet, x, y)) {
+    // On the straight line there, so that the dots do lead to it.
+    const [dx, dy] = [at.px - from.px, at.py - from.py];
+    const kx = dx ? ((dx > 0 ? x1 : x0) - from.px) / dx : Infinity;
+    const ky = dy ? ((dy > 0 ? y1 : y0) - from.py) / dy : Infinity;
+    const k = Math.max(0, Math.min(kx, ky, 1));
+    [px, py] = [from.px + dx * k, from.py + dy * k];
+  }
+  px = Math.round(Math.max(x0, Math.min(x1, px)));
+  py = Math.round(Math.max(y0, Math.min(y1, py)));
+  return { px, py, off: !onSheet(sheet, x, y), yaw: Math.atan2(at.px - px, py - at.py) };
+}
+
+/** As much of the way there as is on this sheet, a leg at a time: from her, if she is on it. */
+function legsOn(sheet: Sheet, her: Pin | null, from: { x: number; y: number }, by: readonly Step[]): [Pin, Pin][] {
+  const legs: [Pin, Pin][] = [];
+  if (her) {
+    let at = her;
+    for (const step of by) {
+      const next = pin(sheet, step.x, step.y, at);
+      legs.push([at, next]);
+      at = next;
+      if (next.off) break;
+    }
+    return legs;
+  }
+  let was = from;
+  for (const step of by) {
+    const [a, b] = [onSheet(sheet, was.x, was.y), onSheet(sheet, step.x, step.y)];
+    if (a) {
+      const start = pin(sheet, was.x, was.y);
+      legs.push([start, pin(sheet, step.x, step.y, start)]);
+    } else if (b) {
+      const end = pin(sheet, step.x, step.y);
+      legs.push([pin(sheet, was.x, was.y, end), end]);
+    }
+    was = step;
+  }
+  return legs;
+}
+
+/** An arrowhead with a notch in the tail, as she is on the dial, but turned any way. */
+function drawArrow(s: Screen, px: number, py: number, yaw: number, ink: number): void {
+  const [fx, fy] = [Math.sin(yaw), -Math.cos(yaw)];
+  const inside = (x: number, y: number) => {
+    const along = x * fx + y * fy;
+    const side = Math.abs(y * fx - x * fy);
+    return along > -4.6 && along < 5.4 && side < (5.4 - along) * 0.46 && side > (-1.6 - along) * 1.1;
+  };
+  for (let y = -7; y <= 7; y++) {
+    for (let x = -7; x <= 7; x++) {
+      if (inside(x, y)) s.px(px + x, py + y, x * -fy + y * fx < -0.5 ? BW : ink);
+      else if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) s.px(px + x, py + y, K);
     }
   }
-  drawText(s, `${LAND_NAMES[state.sheet]}   ARROWS SHOW MORE`, VIEW.x, CAPTION_Y, 1, sixteenBit() ? W : G);
 }
 
 /** A gold lozenge, as it is on the compass and the dial. */
@@ -659,8 +891,8 @@ function drawTodo(s: Screen, state: MapState): void {
   if (state.goal) {
     // The gold mark on the compass, and what it is there for.
     drawGoal(s, x + 3, y + 3);
-    for (const text of wrapText(state.goal.text, SIDE.w - 9, 1)) {
-      drawText(s, text, x + 9, y, 1, BW);
+    for (const { text, ink } of goalLines(state)) {
+      drawText(s, text, x + 9, y, 1, ink);
       y += 7;
     }
     y += 1;
@@ -839,7 +1071,7 @@ export function drawAreaMap(s: Screen, state: MapState): void {
   if (state.plan) drawPlan(s, state, state.plan);
   else drawChart(s, state);
 
-  drawCompass(s, state.cam.yaw);
+  drawCompass(s, state.cam.yaw, wayTo(state));
   drawTodo(s, state);
   drawKeep(s, state.told);
   const facing = `FACING ${headingOf(state.cam.yaw)}`;

@@ -27,7 +27,7 @@ import {
   type Spot,
 } from "@/lib/rpg/lands";
 import { floorIn, placeIn, realmAt } from "@/lib/rpg/realms";
-import { GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP, TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_STONE_POS, GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP, TOWER_POS } from "@/lib/rpg/thresholds";
 import { CAMP_POS, CIRCLE_POS, GRAVES_POS, ROOKERY_POS } from "@/lib/rpg/world";
 
 // --------------------------------------------------------------- the stones
@@ -68,6 +68,7 @@ export const TITLES: Readonly<Record<string, string>> = {
   trolls: "THE TROLLS",
   bull: "THE BULL",
   mouth: "THE ONE UNDER THE SAND",
+  lamplighter: "THE LAMPLIGHTER",
 };
 /** And what there is to be said with one of them out of the way. */
 export const WITH_THEM_GONE: Readonly<Record<string, string>> = {
@@ -75,6 +76,7 @@ export const WITH_THEM_GONE: Readonly<Record<string, string>> = {
   crown: "   LOOK UP",
   queen: "   TAKE THE COAL",
   bull: "   TAKE THE THREAD",
+  lamplighter: "   TAKE THE LAMP",
 };
 
 /** The stones themselves, as they stand: dark, or with the light back in them. */
@@ -92,27 +94,34 @@ export function stoneActors(awake: readonly boolean[]): Actor[] {
 export interface Waystone extends Spot {
   id: string;
   name: string;
+  /** What the place it is at is called, among those she has seen (lands.ts). */
+  by?: string;
 }
 export const WAYSTONES: readonly Waystone[] = [
   { id: "way-circle", name: "THE STONE CIRCLE", x: CIRCLE_POS.x + 96, y: CIRCLE_POS.y - 62 },
-  { id: "way-mire", name: "THE REEDCUTTER'S FIRE", x: REEDCUTTER_POS.x + 34, y: REEDCUTTER_POS.y - 52 },
-  { id: "way-fells", name: "THE LOOKOUT", x: LOOKOUT_POS.x - 46, y: LOOKOUT_POS.y + 26 },
-  { id: "way-waste", name: "THE LAST POST", x: LASTPOST_POS.x - 40, y: LASTPOST_POS.y + 34 },
-  { id: "way-desert", name: "THE OASIS", x: OASIS_POS.x + 24, y: OASIS_POS.y + 60 },
-  { id: "way-town", name: "THE TOWN SQUARE", x: 1084, y: 104 },
-  { id: "way-tower", name: "THE BLACK TOWER", x: TOWER_POS.x + 74, y: TOWER_POS.y - 176 },
+  { id: "way-mire", name: "THE REEDCUTTER'S FIRE", by: "THE REEDCUTTER", x: REEDCUTTER_POS.x + 34, y: REEDCUTTER_POS.y - 52 },
+  { id: "way-fells", name: "THE LOOKOUT", by: "THE LOOKOUT", x: LOOKOUT_POS.x - 46, y: LOOKOUT_POS.y + 26 },
+  { id: "way-waste", name: "THE LAST POST", by: "THE LAST POST", x: LASTPOST_POS.x - 40, y: LASTPOST_POS.y + 34 },
+  { id: "way-desert", name: "THE OASIS", by: "THE OASIS", x: OASIS_POS.x + 24, y: OASIS_POS.y + 60 },
+  { id: "way-town", name: "THE TOWN SQUARE", by: "THE TOWN", x: 1084, y: 104 },
+  { id: "way-tower", name: "THE BLACK TOWER", by: "THE BLACK TOWER", x: TOWER_POS.x + 74, y: TOWER_POS.y - 176 },
   { id: "way-under", name: "THE UNDERWORLD", ...placeIn("under", 408, 104) },
 ];
 
-/** All but the one she would wake at anyway have something to be done to them. */
-export function waystoneActors(at: string): Actor[] {
+/**
+ * The one she would wake at is the one she can travel from, if she has been to
+ * any other. `known` is how many she has.
+ */
+export function waystoneActors(at: string, known = 1): Actor[] {
   const underfoot = ({ x, y }: Spot) => {
     const r = realmAt(x);
     return r ? floorIn(r, x, y) : undefined;
   };
   return WAYSTONES.map((w) => ({
     id: w.id, x: w.x, y: w.y, stands: underfoot(w), sprite: WAYSTONE, height: 28, reach: 34, glow: w.id === at,
-    label: "WAKE HERE IF YOU FALL", interaction: w.id === at ? undefined : { kind: "waystone" },
+    ...(w.id !== at
+      ? { label: "WAKE HERE IF YOU FALL", interaction: { kind: "waystone" } }
+      : { label: "TRAVEL TO ANOTHER BLUE FIRE", interaction: known > 1 ? { kind: "travel" } : undefined }),
   }));
 }
 
@@ -151,7 +160,8 @@ export const ERRANDS: readonly Errand[] = [
     at: { x: 150, y: 821 },
     ask: ["THREE GOBLINS HAVE A CART OF MINE ON THE ROAD, SOUTH AND WEST OF HERE. SEE THEM OFF AND I WILL FILL YOUR SATCHEL."],
     waiting: "ARE THE GOBLINS STILL ON THE ROAD? THEN SO IS MY CART.",
-    thanks: "I SAW THE LIGHTNING FROM HERE. TAKE ALL THE SCROLLS YOU CAN CARRY.",
+    thanks: "I SAW THE LIGHTNING FROM HERE. TAKE SOME SCROLLS, AND THIS CLOAK. IT IS THE WARMEST I HAVE, AND THERE IS SNOW NORTH OF THE KEEP.",
+    gives: "A WARM CLOAK   SNOW CANNOT CHILL YOU",
   },
   {
     id: "camp", giver: "elf-warden", who: "WARDEN", short: "GOBLIN CAMP", goal: "CLEAR OUT THE GOBLIN CAMP", lair: "camp", at: CAMP_POS,
@@ -190,7 +200,8 @@ export const ERRANDS: readonly Errand[] = [
     id: "raiders", giver: "soldier", who: "SOLDIER", short: "DRIVE OUT RAIDERS", goal: "DRIVE OUT THE RAIDERS", lair: "raiders", at: RAIDERS_POS,
     ask: ["I DIED HOLDING THIS ROAD AND I AM HOLDING IT STILL. THERE ARE RAIDERS TO THE NORTH AND EAST. I CANNOT LEAVE MY POST. YOU CAN."],
     waiting: "I HAVE STOOD HERE SIXTY YEARS. I CAN WAIT.",
-    thanks: "THEN THE ROAD IS HELD. TAKE WHAT IS IN MY PACK. I DO NOT NEED IT.",
+    thanks: "THEN THE ROAD IS HELD. TAKE WHAT IS IN MY PACK, AND MY BOOTS. FIRE NEVER GOT THROUGH THEM, AND I AM DONE WALKING.",
+    gives: "FIREPROOF BOOTS   WALK ON BURNING GROUND",
   },
   {
     id: "rookery", giver: "reeve", who: "REEVE", short: "CLEAR THE ROOKERY", goal: "CLEAR THE DEAD PINES BY THE TOWN", lair: "rookery", at: ROOKERY_POS,
@@ -263,7 +274,7 @@ export const ERRANDS: readonly Errand[] = [
     thanks: "LOOK AT IT. IT LOOKS BACK. NOW THEN. THERE IS ONE THING LEFT, AND IT IS THE THING THAT KNOCKED IT DOWN.",
   },
   {
-    id: "mouth", giver: "nomad", who: "NOMAD", short: "THE DEVIL'S MOUTH", goal: "KILL THE ONE UNDER THE SAND", lair: "mouth", at: MOUTH_POS, gives: "A CLOAK OF SHADE   FIRE HURTS YOU LESS",
+    id: "mouth", giver: "nomad", who: "NOMAD", short: "THE DEVIL'S MOUTH", goal: "KILL THE ONE UNDER THE SAND", lair: "mouth", at: MOUTH_POS, gives: "A CLOAK OF SHADE   FROM FIRE AND HEAT",
     ask: [
       "DUE SOUTH THE SAND HAS TEETH. THE FIRE NEVER STOPS THERE, AND THE BIGGEST OF THEM SITS IN THE MIDDLE OF IT WITH ITS MOUTH OPEN.",
       "IT IS SLOW COMING UP. WHEN THE SAND BOILS, BE SOMEWHERE ELSE.",
@@ -384,6 +395,18 @@ const THINGS: Readonly<Record<string, { sprite: Sprite; says: string }>> = {
   BELL: { sprite: ITEM_BELL, says: "A HAND BELL. IT IS THE REEDCUTTER'S." },
   "SUN MASK": { sprite: ITEM_MASK, says: "A FACE OF BEATEN GOLD, AND IT IS WARM. THE NOMAD WILL WANT THIS." },
   HORN: { sprite: ITEM_HORN, says: "A WATCHMAN'S HORN. THE LOOKOUT WILL WANT IT BACK." },
+};
+
+/** By the cliff, for anybody who comes across it and wonders. */
+export const CLIFF_STONE: Actor = {
+  id: "cliff-stone", ...CLIFF_STONE_POS, sprite: MENHIR, height: 40, reach: 40, scenery: true, label: "READ THE STONE",
+  interaction: {
+    kind: "talk", name: "CUT IN THE STONE",
+    lines: [
+      "THE LAMPLIGHTER GOES UP AT DUSK, TO SET A LIGHT FOR SOMEBODY WHO DID NOT COME HOME.",
+      "HE GOES IN ON THE SOUTH SIDE, WHERE THE IVY IS THICKEST. HE HAS BEEN DEAD A HUNDRED YEARS. HE STILL GOES UP.",
+    ],
+  },
 };
 
 /** The things people have lost, lying where they lost them. */

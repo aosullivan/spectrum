@@ -34,6 +34,7 @@ const PROGRAMME: Readonly<Record<Scene, readonly TuneId[]>> = {
   maze: ["turning", "feet"],
   chasm: ["above", "ley"],
   hovel: ["pot"],
+  cliff: ["above", "high"],
   // The wood it is in has the same, and nothing stops on the ladder.
   boughs: ["heath", "above", "ley"],
 

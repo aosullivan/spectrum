@@ -3,6 +3,7 @@
 // keep their footing. Height is a pure function of world position — the same
 // determinism rule as the rest of the terrain.
 
+import { CROSSINGS, lieAt } from "@/lib/rpg/borders";
 import { FOREST_POS, REACH } from "@/lib/rpg/boughs";
 import { HERMITAGE_POS, HERMITAGE_R } from "@/lib/rpg/hermitage";
 import {
@@ -18,7 +19,7 @@ import {
   fellness,
   mireness,
 } from "@/lib/rpg/lands";
-import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLEFT_POS, CLIFF_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { LOOK } from "@/lib/rpg/look";
 import { hash } from "@/lib/rpg/screen";
@@ -64,10 +65,13 @@ const APRONS: ReadonlyArray<{ x: number; y: number; r0: number; r1: number }> = 
   { x: TOWER_POS.x, y: TOWER_POS.y, r0: 210, r1: 380 },
   { x: CLEFT_POS.x, y: CLEFT_POS.y - 10, r0: 180, r1: 320 },
   { x: HOVEL_POS.x, y: HOVEL_POS.y - 20, r0: 120, r1: 230 },
+  { x: CLIFF_POS.x, y: CLIFF_POS.y, r0: 300, r1: 430 },
   { x: OASIS_POS.x + 20, y: OASIS_POS.y - 10, r0: 120, r1: 250 },
   { x: BONES_POS.x, y: BONES_POS.y, r0: 130, r1: 250 },
   { x: TEMPLE_POS.x, y: TEMPLE_POS.y, r0: 220, r1: 350 },
   { x: MOUTH_POS.x, y: MOUTH_POS.y, r0: 165, r1: 290 },
+  // So that a bridge is seen before he is on it.
+  ...CROSSINGS.map((c) => ({ x: (c.near.x + c.far.x) / 2, y: (c.near.y + c.far.y) / 2, r0: 100, r1: 270 })),
   // All of what is over it is drawn from ground at nought, so it is all level.
   { ...FOREST_POS, r0: REACH, r1: REACH + 170 },
 ];
@@ -95,6 +99,12 @@ function smooth01(t: number): number {
  */
 export function terrainHeight(wx: number, wy: number): number {
   if (!LOOK.hills) return 0;
+  const { keep, add } = lieAt(wx, wy);
+  return keep === 0 ? add : rolling(wx, wy) * keep + add;
+}
+
+/** That, but for the river banks and the mountains and whatever else lies between the lands. */
+function rolling(wx: number, wy: number): number {
   // Level ground first: it is asked about tens of thousands of times a frame,
   // and round the keep and the village most of the answers are nought.
   const desert = desertness(wy);

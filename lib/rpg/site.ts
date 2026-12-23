@@ -10,12 +10,16 @@ import type { Inks } from "@/lib/rpg/skins";
 
 export type RealmId =
   | "keep" | "tower" | "loft" | "summit" | "under" | "heavens" | "roof"
-  | "gulch" | "trolls" | "maze" | "chasm" | "hovel" | "boughs";
+  | "gulch" | "trolls" | "maze" | "chasm" | "hovel" | "cliff" | "boughs";
 
-/** Where a way goes: into another such place, or out of doors. */
+/**
+ * Where a way goes: into another such place, or out of doors. `flush` is when
+ * the two lie over one another there, and she is not to know that she has gone
+ * from one to the other: she comes out exactly where she was, and as she was.
+ */
 export type Passage =
-  | { kind: "realm"; id: RealmId; x: number; y: number; yaw: number }
-  | { kind: "moor"; x: number; y: number; yaw: number };
+  | { kind: "realm"; id: RealmId; x: number; y: number; yaw: number; flush?: true }
+  | { kind: "moor"; x: number; y: number; yaw: number; flush?: true };
 
 /** Walk into the box and she is through it. */
 export interface Way {
@@ -42,6 +46,20 @@ export interface Rope {
   topY: number;
 }
 
+/** That it stands up on the moor, which is to be seen all round it. */
+export interface Aloft {
+  /** Where on the moor its south-west corner is, and how far up its nought is. */
+  x: number;
+  y: number;
+  up: number;
+  /** What of the moor is not to be drawn, being this. */
+  omit?: string;
+  /** Or it is part of the moor, which draws it from up here as it does from below. */
+  part?: boolean;
+  /** The moor's map does for it, and it has none of its own. */
+  mapless?: boolean;
+}
+
 /** A place, in its own coordinates: its south-west corner is nought. */
 export interface Plan {
   chamber: Chamber;
@@ -54,6 +72,8 @@ export interface Plan {
   /** How far off the light is half gone; nought for never. */
   haze: number;
   beyond: Beyond;
+  /** Up on the moor, and where; asked for when it is wanted, since the moor is built of places too. */
+  over?: () => Aloft;
   /** Open to the sky, or without a bottom: what is all round it. */
   round?: Beyond;
   /** How deep what floats goes down before it stops. */

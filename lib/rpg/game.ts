@@ -3,7 +3,7 @@
 // animation frame.
 
 import { makeDenizens, roam, type Denizen } from "@/lib/rpg/denizens";
-import { Fray, UNDER, fixedFor, isHunting, staffMeets, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
+import { Fray, STRAY, UNDER, fixedFor, isHunting, staffMeets, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
 import { Mage, TURN_RATE } from "@/lib/rpg/mage";
 import {
   BLAST_HARM,
@@ -25,13 +25,16 @@ import {
   TITLES,
   WITH_THEM_GONE,
   WAYSTONES,
+  CLIFF_STONE,
   lostThings,
   stoneActors,
   waystoneActors,
+  type Waystone,
 } from "@/lib/rpg/errands";
 import { fury } from "@/lib/rpg/desert";
-import { LAND_NAMES, LASTPOST_POS, LOOKOUT_POS, OASIS_POS, PLACES_BEYOND, REEDCUTTER_POS, desertness, landAt, type Land } from "@/lib/rpg/lands";
-import { TOWN_POS, inTown } from "@/lib/rpg/town";
+import { LAMP_HIGH, lampId, lampOf, type Lamp } from "@/lib/rpg/lamplight";
+import { LAND_NAMES, PLACES_BEYOND, desertness, landAt, type Land } from "@/lib/rpg/lands";
+import { inTown } from "@/lib/rpg/town";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
 import { goalOf, goalsFrom, type Goal, type Progress } from "@/lib/rpg/goals";
 import {
@@ -50,13 +53,15 @@ import {
   resolveInteriorMove,
   type Interior,
 } from "@/lib/rpg/interior";
-import { clearOf, floorAt, resolveMove, unstuck } from "@/lib/rpg/footing";
-import { FOREST_POS, LADDER } from "@/lib/rpg/boughs";
+import { ashoreFrom, crossingAt, lengthOf, routeTo, storminess } from "@/lib/rpg/borders";
+import { LADDER } from "@/lib/rpg/boughs";
 import { inForest } from "@/lib/rpg/enchanted";
-import { ROPE } from "@/lib/rpg/props";
-import { LADDER_FOOT } from "@/lib/rpg/thresholds";
-import { drawPlace, fromMoor, overMoor, upInTheTrees } from "@/lib/rpg/place";
-import { WAYS_IN, landing, overhead, planOf, realm, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
+import { clearOf, floorAt, inSight, resolveMove, unstuck } from "@/lib/rpg/footing";
+import { drawPlace, upInTheTrees } from "@/lib/rpg/place";
+import { CLIFF_CULL } from "@/lib/rpg/cliffrock";
+import { LAMP_DARK, LAMP_LIT, ROPE } from "@/lib/rpg/props";
+import { CLIFF_POS, LADDER_FOOT } from "@/lib/rpg/thresholds";
+import { WAYS_IN, landing, offMoor, onMoor, overhead, planOf, realm, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
 import type { Passage, RealmId, Rope } from "@/lib/rpg/site";
 import {
   bearingOf,
@@ -84,6 +89,8 @@ import { BARREL, inVillageClearing } from "@/lib/rpg/village";
 import { BC, C, type PaletteTable } from "@/lib/rpg/palette";
 import type { Scene } from "@/lib/rpg/score";
 import type { Air, Cue, Motion } from "@/lib/rpg/sound";
+import { COLD_HARM, COLD_LEAVES, Toil, goingAt } from "@/lib/rpg/toil";
+import { sheltered } from "@/lib/rpg/shelter";
 import { readSaved, type Keeper, type Saved } from "@/lib/rpg/saved";
 import type { Cry } from "@/lib/rpg/voices";
 import { roomPalette } from "@/lib/rpg/parlour";
@@ -221,6 +228,8 @@ interface Aim {
   keg: Keg | null;
   /** A barrel in somebody's house, which is only furniture. */
   cask?: Billboard;
+  /** A lamp with no light in it. */
+  lamp?: Lamp;
   wyrm: boolean;
   x: number;
   y: number;
@@ -269,8 +278,19 @@ const FALL_TIME = 3;
 /** No nearer than this to where she saved does a thing she had killed come back. */
 const CAMP_CLEAR = 200;
 /** Where she wakes: by the stone circle, clear of the stones, facing the road. */
+/** How hard the storm blows at its worst, in units a second: faster than anybody runs. */
+const GALE = 330;
+/** How near she has to come to a blue fire to know it again. */
+const FIRE_FOUND = 95;
 const WAKING: CameraState = { x: CIRCLE_POS.x + 78, y: CIRCLE_POS.y - 96, yaw: 1.9 };
 
+/**
+ * What the Lamplighter kept, and what a charge costs whoever has it, of what it
+ * did. Not a tap: at anything off that it comes back as fast as it is spent, and
+ * the great ones are much the easier for it.
+ */
+const LAMP = "undying-lamp";
+const THRIFT = 0.8;
 /** What each of the stones gives her when it wakes, as a share of what she had. */
 const BOONS = { power: 1.4, hide: 0.72, staff: 1.4 } as const;
 /** What a scale off the wyrm turns of a blow, on top of that. */
@@ -295,30 +315,6 @@ interface Climb extends Rope {
 const LADDER_ACTOR: Actor = {
   ...LADDER_FOOT, id: "ladder-foot", sprite: ROPE, height: 0, reach: 34, label: "CLIMB THE LADDER", interaction: { kind: "ladder" },
 };
-
-/**
- * Ground nothing hostile will follow her on to: the stones, the hermit's
- * clearing, the village, the pool, the elves' stand and the place she began.
- */
-const SHELTER: ReadonlyArray<{ x: number; y: number; r: number }> = [
-  { ...CIRCLE_POS, r: 150 },
-  { ...HERMITAGE_POS, r: 160 },
-  { ...VILLAGE_POS, r: 205 },
-  { ...TOWN_POS, r: 262 },
-  { ...GROVE_POS, r: 175 },
-  { x: 550, y: 240, r: 95 },
-  { x: 0, y: 40, r: 110 },
-  { ...REEDCUTTER_POS, r: 120 },
-  { ...LOOKOUT_POS, r: 120 },
-  { ...LASTPOST_POS, r: 115 },
-  { ...OASIS_POS, r: 150 },
-  { ...FOREST_POS, r: 330 },
-];
-function sheltered(x: number, y: number): boolean {
-  const r = realmAt(x);
-  if (r) return r.safe?.(x - r.ox, y) ?? false;
-  return SHELTER.some((s) => (x - s.x) ** 2 + (y - s.y) ** 2 < s.r * s.r);
-}
 
 const HINTS: ReadonlyArray<readonly [string, string]> = [
   ["fire", "SPACE   LOOSE A BOLT"],
@@ -419,8 +415,8 @@ export class Game {
   /** The last waystone she touched, which is where she wakes. */
   private waystone = WAYSTONES[0].id;
   /** What stands or lies about outdoors that she can do something with. */
-  private readonly lost = lostThings();
-  private standing: Actor[] = [...stoneActors(this.awake), ...waystoneActors(this.waystone)];
+  private readonly lost = [...lostThings(), CLIFF_STONE];
+  private standing: Actor[];
   /** What she has set herself to do, by its id in goals.ts. */
   private goal: string | null = null;
   /** The lair that is awake, as of the last frame. */
@@ -439,6 +435,13 @@ export class Game {
   private word: { text: string; until: number } | null = null;
   /** The light has saved her once, and will not again until she has rested at a stone. */
   private risen = false;
+  /** The blue fires she has come to, by id. */
+  private readonly fires = new Set<string>([WAYSTONES[0].id]);
+  /** She is choosing which of them to go to: how far down the list she is. */
+  private journey: { at: number } | null = null;
+  /** What the country takes out of her, and what she has been given against it. */
+  private readonly toil = new Toil();
+  private readonly kit = { cloak: false, shade: false, boots: false };
   /** She is standing in molten rock, and the seconds until it bites again. */
   private inLava = false;
   private sear = 0;
@@ -452,6 +455,8 @@ export class Game {
   private down = 0;
   /** When a shield last turned a bolt of hers. */
   private baffled = -9;
+  /** The last time a bolt went through somebody. */
+  private missed = -9;
   /** How she is moving over the ground, smoothed: what they aim by. */
   private going = { x: 0, y: 0, stepX: 0, stepY: 0 };
   /** Seconds since anything was after her. */
@@ -491,6 +496,9 @@ export class Game {
     cam: this.cam,
     guide: null,
     after: [],
+    breath: 1,
+    spent: false,
+    chill: 0,
     blips: this.dialBlips,
   };
 
@@ -534,8 +542,14 @@ export class Game {
   /** `keeper` is where the game is written down; with none, it is not. */
   constructor(keeper?: Keeper) {
     this.keeper = keeper;
+    this.standing = this.stones();
     const was = readSaved(keeper?.read() ?? null);
     if (was) this.resume(was);
+  }
+
+  /** The three stones, and the blue fires, as they are now. */
+  private stones(): Actor[] {
+    return [...stoneActors(this.awake), ...waystoneActors(this.waystone, this.fires.size)];
   }
 
   /** Everything that is to be there when she comes back. */
@@ -559,6 +573,7 @@ export class Game {
       carried: [...this.carried],
       learned: [...this.learned],
       goal: this.goal ?? undefined,
+      fires: [...this.fires],
     };
   }
 
@@ -576,16 +591,22 @@ export class Game {
     this.carried.push(...was.carried);
     this.errands.resume(was.errands);
     this.goal = was.goal ?? null;
+    // What was written before they were counted says only where else she had been.
+    for (const w of WAYSTONES) {
+      if (w.id === this.waystone || (was.fires ? was.fires.includes(w.id) : w.by && was.seen.includes(w.by))) this.fires.add(w.id);
+    }
     const dead = new Set(was.dead);
     this.fray.resume(was.beaten, dead, this.t);
     was.awake.forEach((lit, i) => {
       if (lit && i < 3) this.awake[i] = true;
     });
     this.count();
-    this.standing = [...stoneActors(this.awake), ...waystoneActors(this.waystone)];
+    this.standing = this.stones();
     this.settleHere(Infinity);
     // Places have been altered since some of these were written.
     this.cam = this.standingAt({ ...unstuck(this.cam.x, this.cam.y), yaw: this.cam.yaw });
+    // There is a river now where there was a field.
+    if (whichRealm(this.cam.x) === null) this.cam = { ...this.cam, ...ashoreFrom(this.cam.x, this.cam.y) };
     this.camp = { cam: { x: this.cam.x, y: this.cam.y, yaw: this.cam.yaw }, dead };
     this.word = { text: moved ? "THE LAND HAS GROWN SINCE YOU SAVED" : "YOU ARE BACK WHERE YOU SAVED", until: this.t + 4 };
   }
@@ -693,7 +714,10 @@ export class Game {
   }
 
   private progress(): Progress {
-    return { errands: this.errands, awake: this.awake, denizens: this.denizens, beaten: (pack) => this.fray.done(pack) };
+    return {
+      errands: this.errands, awake: this.awake, denizens: this.denizens, beaten: (pack) => this.fray.done(pack),
+      seen: (place) => this.seen.has(place), taken: (id) => this.taken.has(id),
+    };
   }
 
   /** What there is to do next, which stays so until it is done. */
@@ -702,6 +726,12 @@ export class Game {
     const goal = goalOf(this.progress(), this.goal, x, y);
     this.goal = goal?.id ?? null;
     return goal;
+  }
+
+  /** The same out of doors, by whatever has to be crossed on the way. */
+  private byWay(goal: Goal): Goal {
+    const by = routeTo(this.cam, goal);
+    return by.length > 1 ? { ...goal, via: by[0], far: lengthOf(this.cam, by) } : goal;
   }
 
   /**
@@ -800,6 +830,12 @@ export class Game {
       return;
     }
 
+    if (this.journey) {
+      this.choose(LEAVES[leaf][1], pressed, input.toggleMap);
+      input.toggleMap = false;
+      return;
+    }
+
     // The map is modal: opening it stops the world, as the spellbook does.
     if (input.toggleMap) {
       input.toggleMap = false;
@@ -870,7 +906,20 @@ export class Game {
       }
     }
     const { stepX, stepY } = this.mage;
-    const go = this.mage.move(dt, this.cam.yaw, input, across, this.interior !== null);
+    const wild = !this.interior && !this.realm();
+    const pelted = wild ? storminess(this.cam.x, this.cam.y) : 0;
+    const bound = input.forward || across !== 0;
+    const boost = this.toil.step(dt, wild ? goingAt(this.cam.x, this.cam.y) : "fire", input.boost && bound, this.hunted(), this.kit);
+    this.mage.drag = this.toil.drag;
+    const go = this.mage.move(dt, this.cam.yaw, { ...input, boost }, across, this.interior !== null);
+    // Nobody goes far into the storm. It blows them out again.
+    go.y += GALE * pelted * dt;
+    if (pelted > 0.08) this.word = { text: "THE STORM TURNS YOU BACK", until: this.t + 0.5 };
+    else if (!this.word || this.t >= this.word.until) {
+      const text = this.toil.says(this.t);
+      if (text) this.word = { text, until: this.t + 4 };
+    }
+    if (this.toil.bitten) this.mage.wear(COLD_HARM * dt, COLD_LEAVES);
     const nextX = this.cam.x + go.x;
     const nextY = this.cam.y + go.y;
     let moved = this.interior
@@ -906,6 +955,7 @@ export class Game {
     this.swingDoors(dt);
     this.settleHere(dt);
     this.checkDoorways();
+    this.findFires();
     const open = !this.interior;
     this.mage.tick(dt, open && this.onLey());
     const shot = grip ? 0 : this.mage.trigger(dt, fired, input.charge);
@@ -941,7 +991,7 @@ export class Game {
    */
   private takeLadder(): void {
     const r = this.realm();
-    if (r) Object.assign(this.cam, overMoor(r, this.cam));
+    if (r) Object.assign(this.cam, onMoor(r, this.cam));
     this.takeHold({ x: LADDER.x, y: LADDER.footY, topY: LADDER.topY, low: 0, high: LADDER.high, down: r !== null, into: r ? undefined : "boughs" });
   }
 
@@ -976,7 +1026,7 @@ export class Game {
     this.fight(dt, true);
     if (on.q >= 1) {
       this.climbing = null;
-      if (on.into) Object.assign(this.cam, fromMoor(realm(on.into), this.cam));
+      if (on.into) Object.assign(this.cam, offMoor(realm(on.into), this.cam));
       this.cam.elev = floorAt(this.cam.x, this.cam.y);
     }
   }
@@ -1028,14 +1078,13 @@ export class Game {
   /** In a realm that has a plan of its own to be shown, and is not simply up above the moor. */
   private indoorsPlan(): Realm | null {
     const r = this.realm();
-    return r && !overMoor(r, this.cam) ? r : null;
+    return r && !r.over?.().mapless ? r : null;
   }
 
   /** Where she would be put on a map of the moor. */
   private above(): { x: number; y: number } {
     if (this.interior) return this.doorstep;
-    const r = this.realm();
-    return (r && overMoor(r, this.cam)) ?? overhead(this.cam.x, this.cam.y);
+    return overhead(this.cam.x, this.cam.y);
   }
 
   private aboveXY(): [number, number] {
@@ -1048,7 +1097,11 @@ export class Game {
   }
 
   /** Whether one of the things that change a place for good has been done. */
-  private readonly changed = (id: string): boolean => (id === "sky-stair" ? this.fray.done("crown") : this.taken.has(id));
+  private readonly changed = (id: string): boolean => {
+    const lamp = lampOf(id);
+    if (lamp >= 0) return this.fray.lamps.all[lamp].burning;
+    return id === "sky-stair" ? this.fray.done("crown") : id === "cliff-dawn" ? this.fray.done("lamplighter") : this.taken.has(id);
+  };
 
   /** Whatever is on the move in the stone about her goes on moving. */
   private settleHere(dt: number): void {
@@ -1073,6 +1126,15 @@ export class Game {
   /** Go through into wherever `to` comes out. */
   private pass(to: Passage): void {
     const was = whichRealm(this.cam.x);
+    if (to.flush) {
+      const r = realm(to.kind === "realm" ? to.id : was!);
+      const at = to.kind === "realm" ? offMoor(r, this.cam) : onMoor(r, this.cam);
+      this.cam = { ...at, yaw: this.cam.yaw, elev: floorAt(at.x, at.y) };
+      this.lock = null;
+      this.transitionLock = true;
+      this.settleHere(Infinity);
+      return;
+    }
     this.cam = landing(to);
     this.mage.still();
     this.going = { x: 0, y: 0, stepX: 0, stepY: 0 };
@@ -1119,7 +1181,8 @@ export class Game {
       !foe ||
       this.interior !== null ||
       Math.hypot(foe.x - this.cam.x, foe.y - this.cam.y) > LOCK_KEEPS;
-    if (!gone && foe.state !== "dead") return foe;
+    // With no light on him there is nothing to keep her eyes on, for as long as that is.
+    if (!gone && foe.state !== "dead") return foe.faint ? null : foe;
     // One down: turn to whoever else is after her, if anyone is.
     this.lock = gone ? null : (this.nextFoe(true)?.id ?? null);
     return null;
@@ -1136,7 +1199,7 @@ export class Game {
     let best: Foe | null = null;
     let least = Infinity;
     for (const f of this.fray.foes) {
-      if (f.state === "dead" || (huntingOnly && !isHunting(f))) continue;
+      if (f.state === "dead" || f.faint || (huntingOnly && !isHunting(f))) continue;
       const dx = f.x - this.cam.x;
       const dy = f.y - this.cam.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1171,8 +1234,9 @@ export class Game {
       z: open ? (this.cam.elev ?? 0) : 0,
     });
     const stirred = this.fray.stirred();
-    if (stirred && stirred !== this.stirred && TITLES[stirred]) {
-      this.word = { text: TITLES[stirred], until: this.t + 3 };
+    const title = stirred === STRAY ? this.fray.strayed()?.title : TITLES[stirred ?? ""];
+    if (title && stirred !== this.stirred) {
+      this.word = { text: title, until: this.t + 3 };
       this.jolt = Math.max(this.jolt, 0.5);
     }
     this.stirred = stirred;
@@ -1184,6 +1248,7 @@ export class Game {
     if (open && alive) {
       for (const b of blows) {
         if (!this.mage.struck(b.harm * (b.fire ? this.mage.gifts.shade : 1), this.cam.x - b.fromX, this.cam.y - b.fromY)) continue;
+        if (b.drains) this.mage.power = Math.max(0, this.mage.power - b.drains);
         this.pause = STOP.hurt;
         this.jolt = 1;
         if (this.mage.life <= 0) {
@@ -1195,7 +1260,7 @@ export class Game {
     this.burn(dt, open && !this.realm() && alive && this.down <= 0);
     if (alive && this.down <= 0) {
       this.calm = this.hunted() ? 0 : this.calm + dt;
-      if (this.calm > QUIET) {
+      if (this.calm > QUIET && !this.toil.bitten && !this.toil.parched) {
         const well = !open || this.onLey() || sheltered(this.cam.x, this.cam.y) || this.awake.every(Boolean);
         this.mage.mend((well ? LEY_MENDS : REST_MENDS) * dt);
       }
@@ -1346,6 +1411,12 @@ export class Game {
   private gather(): void {
     for (const e of this.fray.ended) {
       const at = clearOf(e.x, e.y, this.cam);
+      if (e.pack === STRAY) {
+        // It had no lair to clear, so nothing is learnt from it; but it was carrying something.
+        this.satchel.leaveOne(at.x, at.y, this.t);
+        this.say(`${this.fray.strayed()?.name ?? "IT"} IS DEAD`);
+        continue;
+      }
       this.satchel.leave(e.pack, at.x, at.y);
       this.cleared.add(e.pack);
       const learnt = this.satchel.learn(this.cleared.size);
@@ -1394,7 +1465,7 @@ export class Game {
     const { x, y } = this.cam;
     const r = this.realm();
     // The moor's sort is worked out from where it is, and the realms are not on it.
-    const molten = r ? r.chamber.skin[r.chamber.at(x - r.ox, y)] === LAVA : onLava(x, y);
+    const molten = r ? r.chamber.skin[r.chamber.at(x - r.ox, y)] === LAVA : !this.kit.boots && onLava(x, y);
     this.inLava = this.down <= 0 && molten;
     this.sear = Math.max(0, this.sear - dt);
     if (!this.inLava) return;
@@ -1444,6 +1515,8 @@ export class Game {
     this.cam = this.camp ? this.standingAt(this.camp.cam) : this.byWaystone();
     this.settleHere(Infinity);
     this.mage.restore();
+    this.toil.rest();
+    this.journey = null;
     this.risen = false;
     // What she had cleared from about where she wakes does not wake with her.
     if (this.camp) this.fray.resume([], this.fray.near(this.cam.x, this.cam.y, CAMP_CLEAR, this.camp.dead), this.t);
@@ -1509,6 +1582,10 @@ export class Game {
         return { fx, fy, foe: null, keg, wyrm: false, x: keg.x, y: keg.y, height: keg.height * 0.6 };
       }
     }
+    const lamp = r?.id === "cliff" && !(foe && foe === at) ? this.lampAlong(view, fx, fy, reach, up) : null;
+    if (lamp && (!met || lamp.line < met.at.line - 1)) {
+      return { fx, fy, foe: null, keg: null, lamp: lamp.lamp, wyrm: false, x: lamp.lamp.x, y: lamp.lamp.y, height: floorAt(lamp.lamp.x, lamp.lamp.y) + LAMP_HIGH * 0.74 };
+    }
     if (foe) return { fx, fy, foe, keg: null, wyrm: false, ...heart(foe) };
     if (wyrm) return { fx, fy, foe, keg: null, wyrm: true, x: wyrm.x, y: wyrm.y, height: WYRM.heart };
     const inside = room?.props.find((p) => {
@@ -1525,6 +1602,29 @@ export class Game {
     };
   }
 
+  /** The dark lamp most nearly in the way of a bolt. */
+  private lampAlong(view: CameraState, fx: number, fy: number, reach: number, up: number): { lamp: Lamp; line: number } | null {
+    let best: { lamp: Lamp; line: number } | null = null;
+    for (const lamp of this.fray.lamps.all) {
+      if (lamp.burning) continue;
+      const { along, off, line } = bearingOf(view, fx, fy, lamp.x, lamp.y);
+      if (along < 4 || along > reach || off > forgives(LAMP_HIGH, along) || line >= (best?.line ?? Infinity)) continue;
+      if (inSight(this.cam.x, this.cam.y, up, lamp.x, lamp.y, floorAt(lamp.x, lamp.y) + LAMP_HIGH * 0.74)) best = { lamp, line };
+    }
+    return best;
+  }
+
+  /** Whether that went through somebody who was not all there. */
+  private wasted(at: Aim): void {
+    if (at.foe || at.lamp) return;
+    const through = this.fray.foes.some((f) => {
+      if (!f.faint || !isHunting(f)) return false;
+      const { along, off } = bearingOf({ ...this.cam, aside: this.aside }, at.fx, at.fy, f.x, f.y);
+      return along > 4 && along < BOLT_RANGE && off < forgives(f.height, along);
+    });
+    if (through) this.missed = this.t;
+  }
+
   /** Let go a bolt, into the first thing it meets. */
   private loose(): void {
     this.cue("bolt");
@@ -1538,12 +1638,14 @@ export class Game {
       this.pause = outcome === "kill" ? STOP.kill : outcome === "hit" ? STOP.quick : 0;
       this.provoke();
     } else if (at.keg) this.burst(at.keg);
+    else if (at.lamp) this.fray.kindle(at.lamp);
     else if (at.cask) this.breakCask(at.cask);
     else if (at.wyrm) this.glance(at);
+    this.wasted(at);
     this.loosedAt = this.t;
     this.lightning = {
       x: at.x, y: at.y, height: at.height,
-      hit: outcome === "hit" || outcome === "kill" || at.keg !== null || at.cask !== undefined,
+      hit: outcome === "hit" || outcome === "kill" || at.keg !== null || at.cask !== undefined || at.lamp !== undefined,
       seed: ++this.shotSeed,
       until: this.t + 0.15,
     };
@@ -1563,7 +1665,7 @@ export class Game {
     this.cue(full > 0.3 ? "strike" : "bolt");
     if (full > 0.5 && this.fray.hunted()) this.learned.add("charge");
     let at = this.along(BOLT_RANGE);
-    if (!at.foe && !at.keg && !at.wyrm && full >= SEEKS_FROM) {
+    if (!at.foe && !at.keg && !at.lamp && !at.wyrm && full >= SEEKS_FROM) {
       const foe = this.inView(BOLT_RANGE);
       if (foe) at = { ...at, foe, ...heart(foe) };
     }
@@ -1586,14 +1688,16 @@ export class Game {
       this.pause = killed ? STOP.kill : STOP.strike * full;
       this.provoke();
     } else if (at.keg) this.burst(at.keg);
+    else if (at.lamp) this.fray.kindle(at.lamp);
     else if (at.cask) this.breakCask(at.cask);
     else if (at.wyrm) this.glance(at);
+    this.wasted(at);
     this.jolt = Math.max(this.jolt, full * 0.6);
     if (full >= 1) this.flare = Math.max(this.flare, 0.35);
     this.loosedAt = this.t;
     this.lightning = {
       x: at.x, y: at.y, height: at.height,
-      hit: at.foe !== null || at.keg !== null || at.cask !== undefined,
+      hit: at.foe !== null || at.keg !== null || at.cask !== undefined || at.lamp !== undefined,
       strength: full,
       hops: hops.map((foe, i) => ({ foe, from: this.t + HOP_TIME * (i + 1) })),
       seed: ++this.shotSeed,
@@ -1609,7 +1713,7 @@ export class Game {
     let best: Foe | null = null;
     let near = reach;
     for (const f of this.fray.foes) {
-      if (!isHunting(f)) continue;
+      if (!isHunting(f) || f.faint) continue;
       const { along, off } = bearingOf({ ...this.cam, aside: this.aside }, fx, fy, f.x, f.y);
       const d = Math.hypot(f.x - this.cam.x, f.y - this.cam.y);
       if (d >= near || along < 0 || off > along + 12 || !this.fray.clear(f, this.cam.x, this.cam.y, up)) continue;
@@ -1647,7 +1751,7 @@ export class Game {
     let near = Infinity;
     let arm = 0;
     for (const f of this.fray.foes) {
-      if (f.state === "dead") continue;
+      if (f.state === "dead" || f.faint) continue;
       const dx = f.x - this.cam.x;
       const dy = f.y - this.cam.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1687,6 +1791,7 @@ export class Game {
       this.provoke();
     }
     for (const keg of this.drops.kegs) if (keg.gone === null && within(keg.x, keg.y)) this.burst(keg);
+    for (const lamp of this.fray.lamps.all) if (within(lamp.x, lamp.y)) this.fray.kindle(lamp);
   }
 
   /** It is no use on the wyrm. That is not the same as going unnoticed. */
@@ -1729,6 +1834,10 @@ export class Game {
     if (this.errands.done("egg")) gifts.hide *= SCALE_HIDE;
     if (this.errands.done("star")) gifts.pace = STAR_SHOES;
     if (this.errands.done("mouth")) gifts.shade = SHADE;
+    this.kit.cloak = this.errands.done("road");
+    this.kit.shade = this.errands.done("mouth");
+    this.kit.boots = this.errands.done("raiders");
+    gifts.thrift = this.taken.has(LAMP) ? THRIFT : 1;
   }
 
   /** Lay her hand on one of the three. */
@@ -1740,7 +1849,7 @@ export class Game {
       return;
     }
     this.awake[which] = true;
-    this.standing = [...stoneActors(this.awake), ...waystoneActors(this.waystone)];
+    this.standing = this.stones();
     this.count();
     this.mage.life = this.mage.power = 1;
     this.cue("bless");
@@ -1762,7 +1871,7 @@ export class Game {
     const r = this.realm();
     const up = this.cam.elev ?? 0;
     const actors = r
-      ? this.within(r).filter((a) => Math.abs((a.stands ?? 0) - up) < 44)
+      ? this.within(r).filter((a) => Math.abs((a.stands ?? 0) - up) < 44 && !this.changed(a.id))
       : this.interior
         ? this.interior.actors
         : this.outdoors();
@@ -1781,6 +1890,7 @@ export class Game {
       this.cue(told?.settles ? "take" : what.kind);
       // What she has just been asked to do is what she is doing.
       if (told && (told.settles ? told.id !== told.settles.id : told.first)) this.goal = told.id;
+      if (actor.id === CLIFF_STONE.id) this.goal = "cliff";
       this.talk = { name: what.name, pages: lines.map((line) => wrapText(line, 224, 1)), page: 0 };
       this.mage.still();
       if (what.kind === "bless") this.mage.life = this.mage.power = 1;
@@ -1798,8 +1908,15 @@ export class Game {
     } else if (what.kind === "pickup") {
       this.taken.add(actor.id);
       this.cue("take");
-      this.take(what.item);
       this.notice = { text: what.onTake, until: this.t + 3.5 };
+      if (actor.id === LAMP) {
+        // This one is for keeping, and not for carrying to anybody.
+        this.count();
+        this.mage.life = this.mage.power = 1;
+        this.flare = 0.8;
+        this.cue("bless");
+        this.next = "YOUR LIGHTNING IS LAMPLIGHT NOW   A CHARGE COSTS LESS";
+      } else this.take(what.item);
     } else if (what.kind === "climb") {
       const rope = this.realm()?.ropes[what.rope];
       if (rope) this.takeRope(rope);
@@ -1811,19 +1928,81 @@ export class Game {
       this.jolt = Math.max(this.jolt, 0.5);
       this.flare = Math.max(this.flare, 0.5);
       this.notice = { text: what.says, until: this.t + 3.5 };
+    } else if (what.kind === "lamp") {
+      this.fray.kindle(this.fray.lamps.all[what.which]);
     } else if (what.kind === "stone") {
       this.touch(what.which);
     } else if (what.kind === "waystone") {
       this.waystone = actor.id;
       this.risen = false;
       this.camp = null;
-      this.standing = [...stoneActors(this.awake), ...waystoneActors(this.waystone)];
+      this.standing = this.stones();
       this.cue("bless");
       this.mage.life = this.mage.power = 1;
       this.say("YOU WILL WAKE HERE IF YOU FALL");
+    } else if (what.kind === "travel") {
+      if (this.hunted()) {
+        this.cue("dry");
+        this.say("NOT WITH SOMETHING AFTER YOU");
+        return;
+      }
+      this.cue("map");
+      this.mage.still();
+      this.notice = null;
+      this.journey = { at: 0 };
     } else {
       this.leaveInterior();
     }
+  }
+
+  /** She has only to come to one of the blue fires to be able to come back to it. */
+  private findFires(): void {
+    if (this.interior) return;
+    const near = WAYSTONES.find((w) => !this.fires.has(w.id) && Math.hypot(w.x - this.cam.x, w.y - this.cam.y) < FIRE_FOUND);
+    if (!near) return;
+    this.fires.add(near.id);
+    this.standing = this.stones();
+    this.cue("wake");
+    this.say("A BLUE FIRE   YOU CAN TRAVEL BACK HERE");
+  }
+
+  /** The blue fires she could go to from this one, in the order they are always in. */
+  private others(): readonly Waystone[] {
+    return WAYSTONES.filter((w) => w.id !== this.waystone && this.fires.has(w.id));
+  }
+
+  /** The list is open. `up` moves the mark on it. */
+  private choose(up: number, go: boolean, stay: boolean): void {
+    const all = this.others();
+    const on = this.journey!;
+    this.mage.still();
+    if (up !== 0) {
+      on.at = (on.at - up + all.length) % all.length;
+      this.cue("page");
+    }
+    if (!go && !stay) return;
+    this.journey = null;
+    if (stay) {
+      this.cue("map");
+      return;
+    }
+    const to = all[on.at];
+    this.waystone = to.id;
+    this.risen = false;
+    this.camp = null;
+    this.lock = null;
+    this.lightning = null;
+    this.links = [];
+    this.waves = [];
+    this.transitionLock = true;
+    this.cam = this.byWaystone();
+    this.settleHere(Infinity);
+    this.toil.rest();
+    this.mage.life = this.mage.power = 1;
+    this.standing = this.stones();
+    this.woke = 1;
+    this.cue("bless");
+    this.say(to.name);
   }
 
   /** Out of the house, on to its doorstep. */
@@ -1839,6 +2018,10 @@ export class Game {
 
   /** What the overlay should show this frame. */
   private overlay(): OverlayState {
+    // Before anything else there may be to read: the keys are the list's.
+    if (this.journey) {
+      return { prompt: null, dialogue: null, choice: { title: "TRAVEL TO", of: this.others().map((w) => w.name), at: this.journey.at } };
+    }
     if (this.talk) {
       return {
         prompt: null,
@@ -1876,6 +2059,10 @@ export class Game {
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
     if (this.fray.hunted()) {
       if (this.t - this.baffled < 3) return "SHIELDED   CHARGE UP TO BREAK THROUGH";
+      if (this.fray.stirred() === "lamplighter") {
+        if (this.t - this.missed < 3) return "HE IS ONLY REAL WHERE A LAMP SHINES ON HIM";
+        if (this.fray.lamps.all.every((l) => !l.burning)) return "SHOOT A LAMP TO LIGHT IT";
+      }
       const next = HINTS.find(([key]) => !this.learned.has(key));
       return next ? next[1] : null;
     }
@@ -1911,10 +2098,16 @@ export class Game {
    * she just came through: cross a threshold and it swings to behind you.
    */
   private swingDoors(dt: number): void {
-    const outside = !this.interior && !this.realm();
+    const r = this.realm();
+    const outside = !this.interior && !r;
+    // What hangs over a crack does not mind which side of it she is.
+    const by = this.interior || (r && !r.over) ? null : this.above();
     for (const door of DOORWAYS) {
       const open = this.doors.get(door.id) ?? 0;
-      let wants = outside && this.atDoor(door, door.noticeAt);
+      const hangs = WAYS_IN[door.site]?.flush;
+      let wants = hangs
+        ? by !== null && Math.hypot(by.x - door.x, by.y - door.y) < door.noticeAt
+        : outside && this.atDoor(door, door.noticeAt);
       if (door.site === "keep") {
         const shut = wants && this.barred();
         if (shut) {
@@ -1927,8 +2120,8 @@ export class Game {
       const next = wants
         ? Math.min(1, open + dt / DOOR_OPEN_TIME)
         : Math.max(0, open - dt / DOOR_SHUT_TIME);
-      if (wants && open === 0) this.cue("doorOpen");
-      if (!wants && open > 0 && next <= 0) this.cue("doorShut");
+      if (wants && open === 0) this.cue(hangs ? "rope" : "doorOpen");
+      if (!wants && open > 0 && next <= 0 && !hangs) this.cue("doorShut");
       if (next <= 0) this.doors.delete(door.id);
       else this.doors.set(door.id, next);
     }
@@ -1980,7 +2173,15 @@ export class Game {
   /** Name the ground she is standing on, for the panel caption. */
   private whereAmI(): string {
     const r = this.realm();
-    if (r) return r.name(this.cam.x - r.ox, this.cam.y);
+    if (r) {
+      const name = r.name(this.cam.x - r.ox, this.cam.y);
+      if (r.id === "cliff" && !this.seen.has(name)) {
+        // Whoever has found the way in means to go up it.
+        this.seen.add(name);
+        this.goal = "cliff";
+      }
+      return name;
+    }
     if (this.interior) return SITE_NAMES[this.interior.id] ?? "INDOORS";
     const near = (p: { x: number; y: number }, r: number) =>
       Math.abs(this.cam.x - p.x) < r && Math.abs(this.cam.y - p.y) < r;
@@ -1993,6 +2194,10 @@ export class Game {
     if (near(CAMP_POS, 90)) return "GOBLIN CAMP";
     if (near(GRAVES_POS, 100)) return "THE GRAVES";
     if (near(ROOKERY_POS, 110)) return "THE ROOKERY";
+    if (near(CLIFF_POS, 330)) {
+      this.seen.add("THE CLIFF");
+      return "THE CLIFF";
+    }
     const { x, y } = this.cam;
     const place = PLACES_BEYOND.find((p) => near(p, p.r));
     if (place) {
@@ -2000,6 +2205,8 @@ export class Game {
       return place.name;
     }
     const land = landAt(x, y);
+    const way = crossingAt(x, y);
+    if (way) return way.name;
     return land === "moor" && x < DEAD_WOOD_X ? "ANCIENT WOODS" : LAND_NAMES[land];
   }
 
@@ -2018,12 +2225,15 @@ export class Game {
     this.hud.working = [0, this.mage.ward / WARD_TIME, this.fray.hush / HUSH_TIME, 0];
     this.hud.lifeforce = this.mage.life;
     this.hud.power = this.mage.power;
+    this.hud.breath = this.toil.breath;
+    this.hud.spent = this.toil.spent;
+    this.hud.chill = this.toil.chill;
     const r = this.realm();
     const place = whichRealm(this.cam.x);
     const local = <T extends { x: number }>(p: T): T => (r ? { ...p, x: p.x - r.ox } : p);
     this.hud.cam = local(this.cam);
     const goal = this.aim();
-    this.hud.guide = this.interior ? null : r ? this.leading(goal, r) : goal;
+    this.hud.guide = this.interior ? null : r ? this.leading(goal, r) : goal && this.byWay(goal);
     this.hud.after = this.fray.foes.filter((f) => isHunting(f) && whichRealm(f.homeX) === place).map(local);
     const blips = this.dialBlips;
     blips.length = 0;
@@ -2216,6 +2426,7 @@ export class Game {
       loosed: since < 0.3 ? since : null,
       pace: this.mage.pace(),
       climb: this.climbing ? this.reaches() / 2 : null,
+      gilt: this.taken.has(LAMP),
       sunk: this.fray.grip ? Math.round((this.fray.grip.held / UNDER) * SINKS) : 0,
     };
   }
@@ -2240,6 +2451,14 @@ export class Game {
     return palette.map((ink, i) =>
       this.down > 0 && dark > 0 && (i === BC || i === C) ? ink : ([to(ink[0], 0), to(ink[1], 1), to(ink[2], 2)] as const),
     );
+  }
+
+  /** What is to be seen from the moor of whoever is on top of the cliff, and of the lights up there. */
+  private upThere(foes: readonly Billboard[]): Billboard[] {
+    if (Math.hypot(this.cam.x - CLIFF_POS.x, this.cam.y - CLIFF_POS.y) > CLIFF_CULL) return [];
+    const r = realm("cliff");
+    const lamps = this.fray.lamps.all.map((l) => ({ x: l.x, y: l.y, sprite: l.burning ? LAMP_LIT : LAMP_DARK, height: LAMP_HIGH, glow: false }));
+    return [...lamps, ...foes.filter((f) => whichRealm(f.x) === "cliff")].map((b) => ({ ...b, ...onMoor(r, b), stands: floorAt(b.x, b.y) }));
   }
 
   render(screen: Screen): void {
@@ -2285,7 +2504,8 @@ export class Game {
       .filter((f) => f.state !== "dead")
       .map((f) => ({
         ...f,
-        energy: f.life < f.whole || f.id === this.lock ? f.life / f.whole : undefined,
+        energy: !f.faint && (f.life < f.whole || f.id === this.lock) ? f.life / f.whole : undefined,
+        sheer: f.faint,
         stopped: f.state === "held" ? f.heldAt : undefined,
         stance: poseOf(f),
         flash:
@@ -2309,8 +2529,10 @@ export class Game {
       view.yaw += Math.sin(this.t * 71) * shake;
       view.elev = (this.cam.elev ?? 0) + Math.sin(this.t * 53) * shake * 26;
     }
-    // The barrel that a bolt would find now is lit up to say so.
-    const keg = r || this.down > 0 ? null : this.along(BOLT_RANGE).keg;
+    // The barrel that a bolt would find now is lit up to say so, and so is a lamp.
+    const aim = (r && r.id !== "cliff") || this.down > 0 ? null : this.along(BOLT_RANGE);
+    const keg = aim?.keg ?? null;
+    const lamp = aim?.lamp ? lampId(this.fray.lamps.all.indexOf(aim.lamp)) : null;
     const loose = [...this.satchel.shown(this.t), ...this.drops.shown(this.t, keg)];
     const about = this.denizens.map(halo).map(posed);
     if (r) {
@@ -2321,8 +2543,8 @@ export class Game {
         [
           ...r.props, ...mine(foes), ...mine(this.fray.fallen(this.t)),
           ...mine(loose).map((b) => ({ ...b, stands: floorAt(b.x, b.y) })),
-          ...this.within(r).filter((a) => a.height > 0 && !this.taken.has(a.id)).map(halo),
-          ...this.within(r).flatMap((a) => (a.woken && this.taken.has(a.id) ? [{ ...a, sprite: a.woken }] : [])),
+          ...this.within(r).filter((a) => a.height > 0 && !this.changed(a.id)).map(halo).map((a) => (lampOf(a.id) >= 0 && a.id === lamp ? { ...a, highlight: true } : a)),
+          ...this.within(r).flatMap((a) => (a.woken && this.changed(a.id) ? [{ ...a, sprite: a.woken }] : [])),
         ],
         about, this.t, fight, { doors: this.doors },
       );
@@ -2337,7 +2559,7 @@ export class Game {
     renderFrame(
       screen,
       view,
-      [...foes, ...loose, ...about, ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t), ...upInTheTrees(view)],
+      [...foes, ...loose, ...about, ...this.upThere(foes), ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t), ...upInTheTrees(view)],
       this.hud,
       this.t,
       overlay,

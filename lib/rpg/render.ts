@@ -11,28 +11,11 @@ import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
 import { bayer, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
 import { FLAT, drawBurning, drawCharge, drawFightGlass, drawGrip, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
-import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { AT_REST, HERO_TALL, drawMage, heroShade, staffTip, type HeroPose } from "@/lib/rpg/hero";
+import { LIGHT_AZIMUTH, LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { AT_REST, HERO_TALL, drawMage, heroShade, staffLight, staffTip, type HeroPose } from "@/lib/rpg/hero";
 import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN } from "@/lib/rpg/lowsun";
-import {
-  B,
-  BC,
-  BW,
-  BY,
-  C,
-  G,
-  K,
-  R,
-  RAMP_G0,
-  RAMP_G_N,
-  RAMP_S0,
-  RAMP_S_N,
-  W,
-  Y,
-  dimmed,
-  isLeyLight,
-} from "@/lib/rpg/palette";
+import { B, BC, BG, BW, BY, C, G, K, R, RAMP_G0, RAMP_G_N, RAMP_S0, RAMP_S_N, W, Y, dimmed, isLeyLight } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import {
 } from "@/lib/rpg/reference-art.generated";
@@ -54,7 +37,6 @@ import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/com
 import type { Blip, DialPlan } from "@/lib/rpg/dial";
 import { chrome, drawPanel } from "@/lib/rpg/panel";
 import {
-  LIGHT_AZIMUTH,
   SHADOW_RANGE,
   setShadowCasters,
   shadowAt,
@@ -90,11 +72,16 @@ import { drawDarkRain } from "@/lib/rpg/darkfire";
 import { CRAG_BOXES, CRAG_CULL, CRAG_HEIGHT, collectCrag } from "@/lib/rpg/crag";
 import { HUT_BOXES, HUT_CULL, HUT_HEIGHT, collectWitchHut } from "@/lib/rpg/witchhut";
 import { DARK_BOXES, DARK_CULL, DARK_HEIGHT, collectDarkTower } from "@/lib/rpg/darktower";
-import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_CULL } from "@/lib/rpg/cliffrock";
+import { collectIvy } from "@/lib/rpg/ivy";
+import { drawAmong, realm } from "@/lib/rpg/realms";
+import { CLEFT_POS, CLIFF_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { BELFRY, TOWN_BOXES, TOWN_POS } from "@/lib/rpg/town";
 import { collectTown } from "@/lib/rpg/townface";
 import { RUINS } from "@/lib/rpg/ruins";
 import { sward } from "@/lib/rpg/meadow";
+import { drawBreath, drawFrost, drawGale, drawStormBank } from "@/lib/rpg/weather";
+import { collectRails } from "@/lib/rpg/rails";
 import { collectArches } from "@/lib/rpg/stones";
 import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
@@ -901,8 +888,11 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   const cast = LOOK.shadows;
   const low = lowSun();
   const fair = low && sixteenBit();
-  /** Ridges may climb this far into the sky before a column stops. */
-  const CAP = 14;
+  /** Up to the top of the glass: a mountain close by has no sky over it. */
+  const CAP = 0;
+  // Her back to a cliff, the eye would be inside it. What is between the two of
+  // them is never higher than what she stands on.
+  const under = eyeAbs - eyeHeight(cam) + 3;
   for (let sx = 0; sx < SCREEN_W; sx++) {
     let bottom = HUD_TOP;
     let prevRow = HUD_TOP + 8;
@@ -914,7 +904,8 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
       const l = ((sx - 128) * z) / FOCAL;
       const wx = cx + sin * z + cos * l;
       const wy = cy + cos * z - sin * l;
-      const h = terrainHeight(wx, wy);
+      let h = terrainHeight(wx, wy);
+      if (z < CAM_BACK + 4 && h > under) h = under;
       const row = HORIZON + ((eyeAbs - h) * FOCAL) / z;
       if (row < bottom) {
         // Slopes rising away present their face to the viewer and catch
@@ -1029,7 +1020,7 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
   if (fight.burning) drawBurning(s, mid, t);
   if (fight.grip) drawGrip(s, mid, fight.grip, t);
   drawSpells(s, mid, tip.x, tip.y, fight, t);
-  drawCharge(s, tip.x, tip.y, pose.charge, t);
+  drawCharge(s, tip.x, tip.y, pose.charge, t, staffLight(pose.gilt));
 }
 
 export interface LightningState {
@@ -1089,7 +1080,9 @@ function strand(
   wild: number,
   /** Lines laid side by side, outermost first: how far off, across or down, and the ink. */
   lay: ReadonlyArray<readonly [number, number, number]>,
+  gilt?: boolean,
 ): void {
+  const [dim, bright] = staffLight(gilt);
   const segments = 9;
   const pts: [number, number][] = [[x0, y0]];
   for (let i = 1; i <= segments; i++) {
@@ -1102,17 +1095,17 @@ function strand(
   }
   for (const [ox, oy, ink] of lay) {
     for (let i = 1; i < pts.length; i++) {
-      lightningLine(s, pts[i - 1][0] + ox, pts[i - 1][1] + oy, pts[i][0] + ox, pts[i][1] + oy, ink);
+      lightningLine(s, pts[i - 1][0] + ox, pts[i - 1][1] + oy, pts[i][0] + ox, pts[i][1] + oy, ink === C ? dim : ink === BC ? bright : ink);
     }
   }
 }
 
 /** Eight rays from where lightning lands. */
-function spark(s: Screen, x: number, y: number, r: number, seed: number): void {
+function spark(s: Screen, x: number, y: number, r: number, seed: number, gilt?: boolean): void {
   const turn = (hash(seed, 7) % 100) / 60;
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4 + turn;
-    lightningLine(s, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r, i % 2 === 0 ? BW : BC);
+    lightningLine(s, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r, i % 2 === 0 ? BW : staffLight(gilt)[1]);
   }
 }
 
@@ -1159,7 +1152,7 @@ export function drawLightning(
       const wide = 6 + strength * 14;
       const ox = ((hash(seed, 811 + i) % 100) / 50 - 1) * wide;
       const oy = ((hash(seed, 823 + i) % 100) / 50 - 1) * wide * 0.6;
-      strand(s, startX, startY, end.x + ox, end.y + oy, seed + i * 7 + 3, 2.6, THREAD);
+      strand(s, startX, startY, end.x + ox, end.y + oy, seed + i * 7 + 3, 2.6, THREAD, pose.gilt);
     }
     let last: { x: number; y: number } | null = end;
     for (const [i, { foe, from }] of (bolt.hops ?? []).entries()) {
@@ -1167,22 +1160,22 @@ export function drawLightning(
       const to = place({ x: foe.x, y: foe.y, height: (foe.stands ?? 0) + (foe.elevate ?? 0) + foe.height * 0.6 });
       if (to && last) {
         // A thread or two that miss, the body of it, and a star where it lands.
-        strand(s, last.x, last.y, to.x, to.y + 3, seed + i * 11 + 5, 2.4, THREAD);
-        strand(s, last.x, last.y, to.x, to.y, seed + i * 11, 1.5, LAID[strength >= 0.6 ? 1 : 0]);
+        strand(s, last.x, last.y, to.x, to.y + 3, seed + i * 11 + 5, 2.4, THREAD, pose.gilt);
+        strand(s, last.x, last.y, to.x, to.y, seed + i * 11, 1.5, LAID[strength >= 0.6 ? 1 : 0], pose.gilt);
         const fresh = Math.max(0, 1 - (t - from) / 0.16);
-        spark(s, to.x, to.y, 4 + Math.round(fresh * 9), seed + i);
+        spark(s, to.x, to.y, 4 + Math.round(fresh * 9), seed + i, pose.gilt);
       }
       last = to;
     }
-    strand(s, startX, startY, end.x, end.y, seed, 1.2, LAID[Math.min(2, Math.floor(strength * 3))]);
-  } else strand(s, startX, startY, end.x, end.y, seed, 1, BOLT);
+    strand(s, startX, startY, end.x, end.y, seed, 1.2, LAID[Math.min(2, Math.floor(strength * 3))], pose.gilt);
+  } else strand(s, startX, startY, end.x, end.y, seed, 1, BOLT, pose.gilt);
 
   if (bolt.hit) {
     const burst = 6 + Math.round(strength * 9) + (seed & 1);
     const turn = strength > 0 ? (hash(seed, 7) % 100) / 60 : 0;
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4 + turn;
-      lightningLine(s, end.x, end.y, end.x + Math.cos(a) * burst, end.y + Math.sin(a) * burst, i % 2 === 0 ? BW : BC);
+      lightningLine(s, end.x, end.y, end.x + Math.cos(a) * burst, end.y + Math.sin(a) * burst, i % 2 === 0 ? BW : staffLight(pose.gilt)[1]);
     }
   }
 }
@@ -1237,6 +1230,11 @@ export interface HudState {
   blips: readonly Blip[];
   /** What there is to do next and where, by the same measure as `cam`; null in a house. */
   guide: Guide | null;
+  /** How much running she has left in her, and whether she has run right out. */
+  breath: number;
+  spent: boolean;
+  /** How cold she has got, to 1. */
+  chill: number;
   /** Whatever is after her. */
   after: readonly { x: number; y: number }[];
   /** Set indoors; the dial draws the room instead of the moor. */
@@ -1278,6 +1276,8 @@ export interface OverlayState {
    * width. An empty `name` renders as a plain message with no speaker.
    */
   dialogue: { name: string; lines: readonly string[]; more: boolean } | null;
+  /** A list to pick one from, and which of them the mark is against. */
+  choice?: { title: string; of: readonly string[]; at: number };
 }
 
 function drawPrompt(s: Screen, text: string, y = 132): void {
@@ -1311,6 +1311,23 @@ function drawDialogue(
   }
 }
 
+function drawChoice(s: Screen, c: NonNullable<OverlayState["choice"]>): void {
+  const foot = "ARROWS CHOOSE   E GO   M STAY";
+  const w = Math.max(textWidth(foot, 1), ...c.of.map((o) => textWidth(o, 1) + 12)) + 24;
+  const h = 34 + c.of.length * 10;
+  const x = 128 - (w >> 1);
+  const y = Math.max(4, (HUD_TOP >> 1) - (h >> 1));
+  drawWindow(s, x, y, w, h);
+  drawText(s, c.title, x + 12, y + 7, 1, BC);
+  s.rect(x + 12, y + 14, w - 24, 1, chrome().line);
+  c.of.forEach((text, i) => {
+    const on = i === c.at;
+    if (on) s.blit(SPELL_DOT, x + 12, y + 20 + i * 10);
+    drawText(s, text, x + 24, y + 19 + i * 10, 1, on ? BY : W);
+  });
+  drawText(s, foot, x + 12, y + h - 11, 1, BG);
+}
+
 // -------------------------------------------------------------------- frame
 
 /**
@@ -1326,7 +1343,11 @@ export function drawOverlay(
   fight?: FightView,
 ): void {
   drawHero(s, t, fight);
-  if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
+  drawBreath(s, hud.breath, hud.spent);
+  if (!hud.plan) drawGale(s, hud.cam, t);
+  drawFrost(s, hud.chill);
+  if (overlay?.choice) drawChoice(s, overlay.choice);
+  else if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
   // In a house there is one room to look at and no north to it.
   const open = !hud.plan || !!hud.guide;
@@ -1393,6 +1414,7 @@ export function drawMoor(
   // sky — after the ground pass so the relief cannot swallow them, before
   // the attribute pass so they clash-vote like any background art.
   drawSkylineRing(s, cam);
+  drawStormBank(s, cam, t);
   s.attributePass(0, HUD_TOP);
   // On the sixteen-bit screen the ley's outer light lies over the ground; only
   // the heart of it is a colour by itself.
@@ -1401,6 +1423,11 @@ export function drawMoor(
   // Before whatever stands about, which is hidden by what of it is nearer.
   if (Math.hypot(cam.x - FOREST_POS.x, cam.y - FOREST_POS.y) < BOUGHS_CULL) {
     drawBoughs(s, LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, t);
+  }
+  // The cliff is the same rock from here as it is to climb, and goes down before
+  // whatever is in front of it or behind it: how far off it is, is written down.
+  if (!omit?.has("cliff") && Math.hypot(cam.x - CLIFF_POS.x, cam.y - CLIFF_POS.y) < CLIFF_CULL) {
+    drawAmong(s, realm("cliff"), LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, t);
   }
   const features = featuresNear(cam.x, cam.y, 900).filter(
     (f) => !(f.id && omit?.has(f.id)) && !(f.arch && lowSun()),
@@ -1470,6 +1497,7 @@ export function drawMoor(
         ? collectDarkTower(eye, doors?.get("black-tower") ?? 0, t)
         : collectFaces(eye, DARK_BOXES)),
     ...(Math.hypot(cam.x - CLEFT_POS.x, cam.y - CLEFT_POS.y) > CRAG_CULL ? [] : surfaced ? collectCrag(eye) : collectFaces(eye, CRAG_BOXES)),
+    ...(omit?.has("cliff") || Math.hypot(cam.x - CLIFF_POS.x, cam.y - CLIFF_POS.y) > CLIFF_CULL ? [] : collectIvy(eye, doors?.get("cliff-crack") ?? 0, t)),
     ...(Math.hypot(cam.x - HOVEL_POS.x, cam.y - HOVEL_POS.y) > HUT_CULL ? [] : surfaced ? collectWitchHut(eye, t) : collectFaces(eye, HUT_BOXES)),
     ...RUINS.filter((r) => Math.hypot(cam.x - r.x, cam.y - r.y) < r.cull).flatMap((r) =>
       surfaced ? collectBuilding(eye, r.boxes) : collectFaces(eye, r.boxes),
@@ -1481,6 +1509,7 @@ export function drawMoor(
       null,
       LOOK.hills ? terrainHeight : null,
     ),
+    ...collectRails(eye),
     ...(surfaced ? collectArches(cam, LOOK.hills ? terrainHeight : null) : []),
     ...(desertness(cam.y - 500) > 0 ? collectBones(cam, LOOK.hills ? terrainHeight : null) : []),
     ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? { here: terrainHeight(cam.x, cam.y), at: terrainHeight } : FLAT) : []),

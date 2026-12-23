@@ -251,6 +251,13 @@ export function setLook(look: Partial<Look>): void {
   Object.assign(LOOK, look);
 }
 
+/**
+ * Bearing of whatever lights the world — the moon at night, the sun by day.
+ * One bearing for both, so the sky, the masonry and the shadows cannot
+ * disagree about where the light is.
+ */
+export const LIGHT_AZIMUTH = -0.72;
+
 /** Is this the low sun's own night: its shapes, with the moon for a lamp? */
 export function lowMoon(): boolean {
   return LOOK.lowSun && LOOK.key === "moonlit" && LOOK.ramps && LOOK.shades;

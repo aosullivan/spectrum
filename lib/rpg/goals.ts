@@ -6,10 +6,13 @@
 // thing here that is the thing to do. It is kept until it is done or she turns
 // to another, so that it never flits from one to the next as she walks.
 
+import { lengthOf, routeTo } from "@/lib/rpg/borders";
 import type { Denizen } from "@/lib/rpg/denizens";
 import { ERRANDS, LEY_STONES, type Errand, type Errands } from "@/lib/rpg/errands";
 import type { Spot } from "@/lib/rpg/lands";
 import { LAND_NAMES } from "@/lib/rpg/lands";
+import { placeIn } from "@/lib/rpg/realms";
+import { CLIFF_DOORSTEP, CLIFF_STONE_POS } from "@/lib/rpg/thresholds";
 import { KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
 
 export interface Goal {
@@ -24,6 +27,9 @@ export interface Goal {
   close: boolean;
   /** Where it really is, if that is under or over the moor and (x, y) is only the door to it. */
   within?: Spot;
+  /** What there is to be made for first, if that is not it, and how far it all comes to. */
+  via?: Spot;
+  far?: number;
 }
 
 /** What the game knows that a goal depends on. */
@@ -33,6 +39,9 @@ export interface Progress {
   denizens: readonly Denizen[];
   /** A lair that will not fill again has been emptied. */
   beaten: (pack: string) => boolean;
+  /** She has been to a place, by its name, or has taken a thing, by its id. */
+  seen: (place: string) => boolean;
+  taken: (id: string) => boolean;
 }
 
 /** Soonest first: what is only waiting to be collected, then what was asked, then the rest. */
@@ -81,8 +90,18 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
   if (!p.beaten("gate")) {
     all.push({ id: "gate", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: OPEN });
   }
-  const far = (g: Goal) => Math.hypot(g.x - x, g.y - y);
-  return all.sort((a, b) => a.rank - b.rank || far(a) - far(b));
+  // Nobody tells her about the cliff. She has to have come across it.
+  if (p.seen("THE CLIFF") && !p.taken("undying-lamp")) {
+    const been = p.seen("INSIDE THE CLIFF");
+    const dead = p.beaten("lamplighter");
+    all.push({
+      id: "cliff", ...(been ? CLIFF_DOORSTEP : CLIFF_STONE_POS), high: 44, close: !been || dead, rank: dead ? COLLECT : OPEN,
+      text: dead ? "TAKE THE LAMP FROM THE SHRINE" : been ? "BEAT THE LAMPLIGHTER ON THE CLIFF" : "FIND A WAY UP THE CLIFF",
+      within: been ? placeIn("cliff", 272, dead ? 216 : 340) : undefined,
+    });
+  }
+  const far = new Map(all.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));
+  return all.sort((a, b) => a.rank - b.rank || far.get(a)! - far.get(b)!);
 }
 
 /** The one she is on: whichever it was, while there is still something to it. */

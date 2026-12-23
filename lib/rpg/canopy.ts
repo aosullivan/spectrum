@@ -174,6 +174,7 @@ export function canopy(): Plan {
   return {
     ...at, chamber: c, inks: { stone: [K, K], ground: [K, K] }, haze: 0, beyond: () => {},
     palette: null, name: () => "THE TREEHOUSES", air: "wind", safe: () => true, fine: 8,
+    over: () => ({ ...CANOPY, up: 0, part: true, mapless: true }),
     down: { x: LADDER.x - CANOPY.x, y: LADDER.topY - CANOPY.y },
   };
 }

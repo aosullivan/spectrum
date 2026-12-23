@@ -6,6 +6,7 @@
 // world.ts, the light by regions.ts, what lives there by combat.ts and what
 // there is to be done about it by errands.ts, and all of them ask here.
 
+import { lookAt, nearBorder, sideOf } from "@/lib/rpg/borders";
 import { FOREST_POS } from "@/lib/rpg/boughs";
 import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
@@ -47,9 +48,8 @@ export function wasteness(x: number, y: number): number {
   return x < WASTE_X - FRAY ? 0 : smooth(x, WASTE_X - FRAY, WASTE_X + FRAY) * (1 - fellness(y)) * (1 - desertness(y));
 }
 
-export function landAt(x: number, y: number): Land {
-  return y > FELLS_Y ? "fells" : y < DESERT_Y ? "desert" : x < MIRE_X ? "mire" : x > WASTE_X ? "waste" : "moor";
-}
+/** Whichever side of the river it is, or of the mountains, or the fire, or the gorge. */
+export const landAt: (x: number, y: number) => Land = sideOf;
 
 export const LAND_NAMES: Readonly<Record<Land, string>> = {
   moor: "THE MOOR",
@@ -92,6 +92,26 @@ export const POOL_POS: Spot = { x: OASIS_POS.x + 58, y: OASIS_POS.y - 24 };
 export const BONES_POS: Spot = { x: -580, y: -1750 };
 export const TEMPLE_POS: Spot = { x: 1030, y: -2120 };
 export const MOUTH_POS: Spot = { x: 50, y: -2625 };
+
+/**
+ * Lairs that are nowhere in particular: on the long bare stretches of the
+ * ways, a little to one side. They have no name on the map, only something
+ * standing there that says who it is, and trees keep back from it.
+ */
+export const BAND_POS: Spot = { x: -180, y: 1790 };
+export const THICKET_POS: Spot = { x: 1450, y: 880 };
+export const GALLOWS_POS: Spot = { x: -800, y: 2660 };
+/** These two sit where the ways go over: the rock bridge, and the long one. */
+export const SOUTHROAD_POS: Spot = { x: 92, y: -588 };
+export const WATCHERS_POS: Spot = { x: -1496, y: 1346 };
+export const REEDS_POS: Spot = { x: -2875, y: 1235 };
+export const FROST_POS: Spot = { x: 225, y: 4050 };
+export const STATUES_POS: Spot = { x: 2690, y: 1545 };
+const PITCHES: readonly Spot[] = [BAND_POS, THICKET_POS, GALLOWS_POS, SOUTHROAD_POS, WATCHERS_POS, REEDS_POS, FROST_POS, STATUES_POS];
+const PITCH_R = 66;
+export function onPitch(x: number, y: number): boolean {
+  return PITCHES.some((p) => Math.abs(x - p.x) < PITCH_R && Math.hypot(x - p.x, y - p.y) < PITCH_R);
+}
 
 /** How far out from the middle of the pool a place is: 1 is the edge of the water. */
 export function fromPool(x: number, y: number): number {
@@ -217,5 +237,6 @@ export const WAYMARKS: readonly Spot[] = TRACKS.flatMap((way) => {
     left -= len;
   }
   const [ex, ey] = way[way.length - 1];
-  return out.filter((w) => Math.hypot(w.x - ex, w.y - ey) > 90);
+  const dry = ({ x, y }: Spot) => !nearBorder(x, y) || lookAt(x, y).free > 16;
+  return out.filter((w) => Math.hypot(w.x - ex, w.y - ey) > 90 && dry(w));
 });

@@ -15,10 +15,11 @@
 // Nothing here runs unless `sixteenBit()` says so.
 
 import {
-  B, BC, BR, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
-  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, Y, type PaletteTable,
+  B, BC, BR, BW, BY, C, DIM0, K, PALETTE_N, R, RAMP_F0, RAMP_G0,
+  RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, W, Y, type PaletteTable,
 } from "@/lib/rpg/palette";
-import { lowMoon } from "@/lib/rpg/look";
+import { bayer } from "@/lib/rpg/dither";
+import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
 /** The sky: one index, whose colour `compose` changes on every line. */
@@ -53,6 +54,17 @@ export const STONE0 = MAP0 + Object.keys(MAP_RGB).length * 2;
 const STONE_SUN = [[34, 32, 50], [60, 60, 80], [90, 92, 108], [124, 126, 136], [162, 160, 160], [204, 196, 182], [248, 230, 194]] as const;
 const STONE_MOON = [[14, 16, 32], [26, 32, 56], [46, 54, 86], [70, 82, 118], [104, 118, 154], [146, 162, 198], [202, 216, 242]] as const;
 export const STONE_N = STONE_SUN.length;
+/** Shadow to sunlit edge. The Spectrum has no grey ladder, only its whites. */
+const SPECTRUM = [K, DIM0 + W, DIM0 + W, W, W, BW, BW] as const;
+
+/** A tone of stone, 0 to 1, with a short seam between one and the next. */
+export function stone(level: number, sx: number, sy: number): number {
+  const l = Math.max(0, Math.min(0.9999, level)) * (STONE_N - 1);
+  const i = Math.floor(l);
+  const step = bayer(sx, sy) < (l - i - 0.5) / 0.7 + 0.5 ? i + 1 : i;
+  return sixteenBit() ? STONE0 + step : SPECTRUM[step];
+}
+
 /**
  * What the mage wears, in colours nothing else has, so that he is the same man
  * in every land: five tones of cloak, four of what is under it, three of trim,
@@ -81,7 +93,12 @@ export const HEATH0 = TIMBER0 + TIMBER_N;
 const HEATH_SUN = [[36, 28, 68], [66, 46, 98], [108, 68, 128], [158, 98, 156], [212, 148, 188]] as const;
 const HEATH_MOON = [[18, 18, 44], [34, 32, 74], [58, 52, 108], [90, 82, 146], [140, 134, 192]] as const;
 export const HEATH_N = HEATH_SUN.length;
-export const MIX0 = HEATH0 + HEATH_N;
+/** The cliff: pale rock, plum where the sun is off it and cream where it is on. */
+export const CHALK0 = HEATH0 + HEATH_N;
+const CHALK_SUN = [[44, 28, 66], [84, 54, 96], [128, 86, 116], [176, 124, 124], [216, 166, 138], [244, 210, 166], [254, 240, 206]] as const;
+const CHALK_MOON = [[18, 20, 46], [36, 40, 76], [62, 68, 110], [94, 104, 146], [132, 146, 184], [176, 190, 220], [222, 232, 250]] as const;
+export const CHALK_N = CHALK_SUN.length;
+export const MIX0 = CHALK0 + CHALK_N;
 /**
  * As many colours as there can be, and the places for mixes among them: every
  * one after the fixed ones but T. That is twice what the machine had, but they
@@ -212,6 +229,7 @@ function loadColours(palette: PaletteTable): void {
   lay(STONE0, lowMoon() ? STONE_MOON : STONE_SUN);
   lay(TIMBER0, lowMoon() ? TIMBER_MOON : TIMBER_SUN);
   lay(HEATH0, lowMoon() ? HEATH_MOON : HEATH_SUN);
+  lay(CHALK0, lowMoon() ? CHALK_MOON : CHALK_SUN);
   for (let i = 0; i < mixA.length; i++) blend(mixInkAt(i), mixA[i], mixB[i], mixT[i]);
 }
 
@@ -225,7 +243,7 @@ const KIN: Uint8Array = (() => {
     kin[a * INKS + b] = 1;
     kin[b * INKS + a] = 1;
   };
-  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7], [STONE0, STONE_N], [TIMBER0, TIMBER_N], [HEATH0, HEATH_N]]) {
+  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7], [STONE0, STONE_N], [TIMBER0, TIMBER_N], [HEATH0, HEATH_N], [CHALK0, CHALK_N]]) {
     for (let i = 0; i < n; i++) {
       kin[(base + i) * SELF] = 1;
       if (i > 0) pair(base + i - 1, base + i);

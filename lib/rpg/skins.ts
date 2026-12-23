@@ -9,10 +9,10 @@
 import type { Chamber, Ray } from "@/lib/rpg/chamber";
 import { bayer, noise, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { sixteenBit } from "@/lib/rpg/look";
-import { B, BB, BC, BM, BR, BW, BY, C, K, M, R, RAMP_G0, RAMP_K0, RAMP_K_N, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, BW, BY, C, K, M, R, RAMP_F0, RAMP_G0, RAMP_K0, RAMP_K_N, W, Y } from "@/lib/rpg/palette";
 import { FOCAL } from "@/lib/rpg/projection";
 import { HORIZON, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
-import { mixInk } from "@/lib/rpg/sixteen";
+import { CHALK0, HEATH0, HEATH_N, mixInk } from "@/lib/rpg/sixteen";
 
 export type Skin = number;
 export const FLAGS = 0;
@@ -52,6 +52,15 @@ export const RUSHES = 24;
 /** Mud and sticks, and a post here and there. */
 export const DAUB = 25;
 
+/** A cliff's face, in beds, with ivy down it; what grows on the top of one; and steps cut in it. */
+export const CRAG = 26;
+export const TURF = 27;
+export const HEWN = 28;
+/** The same rock, from inside it. */
+export const HOLLOW = 30;
+/** Ground that is somebody else's to draw: it is stood on, and that is all. */
+export const UNSEEN = 29;
+
 /** What a place is drawn in where there are only fifteen inks to draw it in. */
 export interface Inks {
   stone: Ramp;
@@ -82,6 +91,9 @@ function rung(base: number, level: number, x: number, y: number): number {
 }
 const stone = (level: number, x: number, y: number) => (many ? rung(RAMP_K0, level, x, y) : rampColour(inks.stone, level * 0.9, x, y));
 const ground = (level: number, x: number, y: number) => (many ? rung(RAMP_G0, level, x, y) : rampColour(inks.ground, level * 0.8, x, y));
+
+const chalk = (level: number, x: number, y: number) => (many ? rung(CHALK0, level, x, y) : rampColour(inks.stone, level * 0.9, x, y));
+const leaf = (level: number, x: number, y: number) => (many ? rung(RAMP_F0, level, x, y) : rampColour(inks.ground, level * 0.8, x, y));
 
 const LEYLIGHT = () => mixInk(C, RAMP_G0 + 1);
 /** Cloth, from its folds to where the light is on it. */
@@ -187,6 +199,14 @@ function floorInk(c: Chamber, i: number, skin: Skin, x: number, y: number, l: nu
       if (thick < 0.4) return stone(l * (0.5 + thick * 0.9 + nap), sx, sy);
       return ground(l * (0.72 + (thick - 0.4) * 1.2 + nap), sx, sy);
     }
+    case TURF: {
+      // Heather and grass where they can, and the rock coming through.
+      const thick = noise(hash, x, y, 38) * 0.6 + noise(hash, x + 17, y + 60, 12) * 0.4;
+      if (thick > 0.33) return heather(l * (thick < 0.36 ? 0.7 : 1), x, y, sx, sy);
+      return chalk(l * (0.56 + thick * 0.7 + (noise(hash, x, y, 4) - 0.5) * 0.16), sx, sy);
+    }
+    case HEWN:
+      return chalk(l * (0.8 + (noise(hash, x, y, 7) - 0.5) * 0.24 + (noise(hash, x, y, 30) - 0.5) * 0.2), sx, sy);
     case LIGHTWAY: {
       const run = Math.sin((x + y) * 0.11 - now * 3) * 0.5 + noise(hash, x, y - now * 14, 9) - 0.5;
       return many ? (run > 0.5 ? BW : run > 0.12 ? BC : mixInk(BC, C)) : run > 0.2 ? BW : BC;
@@ -317,6 +337,14 @@ function wallInk(skin: Skin, u: number, h: number, foot: number, top: number, l:
       const seam = Math.abs(noise(hash, u * 0.45 + 77, h * 2.4 + u * 0.3, 19) - 0.42) < 0.022 ? 0.68 : 1;
       return stone(l * (0.42 + lump * 1.02) * seam, sx, sy);
     }
+    case HEWN: {
+      const nose = h > top - Math.max(1.2, pixel);
+      return chalk(l * (nose ? 1.12 : 0.5 + (noise(hash, u, h, 6) - 0.5) * 0.24), sx, sy);
+    }
+    case CRAG:
+      return crag(u, h, foot, top, l, pixel, sx, sy, false);
+    case HOLLOW:
+      return crag(u, h, foot, top, l, pixel, sx, sy, true);
     case FALL: {
       const strand = noise(hash, u * 1.2, h * 0.16 + now * 9, 3.2) * 0.7 + noise(hash, u * 0.5 + 40, h * 0.1 + now * 7, 5) * 0.3;
       const foam = Math.max(0, 1 - (h - foot) / 14);
@@ -358,13 +386,82 @@ function wallInk(skin: Skin, u: number, h: number, foot: number, top: number, l:
   }
 }
 
+/**
+ * Thick beds of pale rock, each standing out over the one below and split
+ * upright into blocks, with what has got a hold on it hanging down over them.
+ * A block is a few flat planes, as if it had been struck off with a hammer.
+ */
+function crag(u: number, h: number, foot: number, top: number, l: number, pixel: number, sx: number, sy: number, bare: boolean): number {
+  const drop = top - h;
+  const lie = h + u * 0.07 + (noise(hash, u * 0.5 + 60, h * 0.2, 44) - 0.5) * 46 + (noise(hash, u, h * 0.5 + 7, 90) - 0.5) * 40;
+  const deep = 27;
+  const bed = Math.floor(lie / deep);
+  const v = lie / deep - bed;
+  const at = u + (hash(bed, 7) % 60) + (noise(hash, u, h * 0.7, 12) - 0.5) * 13;
+  const wide = 30 + (hash(bed, 19) % 18);
+  const n = Math.floor(at / wide);
+  const b = at / wide - n;
+  const line = Math.max(1.3, pixel * 1.1);
+
+  let shade = 1;
+  if (!bare && top - foot > 30) {
+    // Ivy: ropes of it from wherever it is rooted, thick at the top and in tails
+    // below, and what has started up from the ground to meet it.
+    const root = noise(hash, u * 0.8 + 900, Math.floor(top / 60) * 40, 40);
+    const tails = (noise(hash, u, 40, 9) - 0.5) * 54 + (noise(hash, u, 90, 3.4) - 0.5) * 20;
+    const climb = (noise(hash, u * 0.8 + 300, 12, 34) - 0.66) * 330 + tails * 0.7 - (h - foot);
+    const grown = Math.max((root - 0.63) * 620 + tails - drop, climb);
+    if (grown > 0) return ivy(u, h, l * (grown < 6 ? 0.66 : 1), pixel, sx, sy);
+    // Its shadow, down and to the right of it.
+    if (grown > -8) shade = 0.7;
+    if (drop < 2.5 + noise(hash, u, 3, 7) * 7) return heather(l * (0.95 - drop * 0.04), u, h, sx, sy);
+  }
+
+  // Gullies the whole height of it, where the rain has always come down.
+  const gully = Math.abs(noise(hash, u * 0.9 + 140, h * 0.12, 34) - 0.5);
+  if (gully < 0.018) return chalk(l * 0.16, sx, sy);
+  const worn = gully < 0.075 ? 0.72 : 1;
+  const split = hash(n + 40, bed * 5) % 10;
+  if (v < (line / deep) * (split < 3 ? 0.4 : 1)) return chalk(l * 0.24, sx, sy);
+  if (split > 3 && b * wide < line * (split > 7 ? 1.6 : 0.8)) return chalk(l * 0.28, sx, sy);
+  // The planes: a lit top edge, a face, a side turned off, and an undercut.
+  const tone = ((hash(n * 11 + 3, bed * 3 + 5) % 100) / 100 - 0.5) * 0.18;
+  const facet = b + (v - 0.5) * 0.34 + (noise(hash, u, h, 9) - 0.5) * 0.3;
+  const plane = v > 0.84 ? 0.98 : v < 0.24 + (noise(hash, u, bed * 9, 8) - 0.5) * 0.2 ? 0.44 : facet > 0.72 ? 0.58 : facet < 0.2 ? 0.86 : 0.74;
+  const grain = (noise(hash, u * 1.2, h * 1.6, 4) - 0.5) * 0.1;
+  const face = 0.84 + noise(hash, u * 0.8, h * 0.6 + 400, 52) * 0.34;
+  return chalk(l * (plane + tone + grain) * shade * worn * face, sx, sy);
+}
+
+/** Leaves, in clumps, with the light coming down on them from the left. */
+export function ivy(u: number, h: number, l: number, pixel: number, sx: number, sy: number): number {
+  const lump = (a: number, b: number) => noise(hash, a * 0.9, b * 0.9 + 40, 9) * 0.6 + noise(hash, a, b, 3.6) * 0.4;
+  const n = lump(u, h);
+  const near = Math.max(0.25, 1 - pixel / 5);
+  const relief = (n - lump(u + 1.6, h + 2.2)) * 1.7 * near;
+  const mass = noise(hash, u * 0.7 + 80, h * 0.5, 26);
+  return leaf(l * (0.36 + mass * 0.34 + (n - 0.5) * 0.5 - relief), sx, sy);
+}
+
+/** Heather, and the grass between. */
+function heather(l: number, x: number, y: number, sx: number, sy: number): number {
+  if (!many) return ground(l, sx, sy);
+  const where = noise(hash, x + 210, y, 46) * 0.62 + noise(hash, x, y + 90, 13) * 0.38;
+  if (where < 0.47) return ground(l * (0.42 + where * 0.7), sx, sy);
+  const sprig = (noise(hash, x * 1.2, y * 1.6, 3) - 0.5) * 0.44;
+  const k = Math.max(0, Math.min(0.9999, l * (0.34 + where * 0.5) + sprig * l)) * (HEATH_N - 1);
+  const i = Math.floor(k);
+  return HEATH0 + (bayer(sx, sy) < k - i ? i + 1 : i);
+}
+
 function lidInk(skin: Skin, x: number, y: number, h: number, l: number, pixel: number, curved: boolean, sx: number, sy: number): number {
   const line = Math.max(0.8, pixel);
   if (skin === ROCK || skin === DIRT) {
     const lump = noise(hash, x, y, 24) * 0.6 + noise(hash, x + 9, y, 8) * 0.4;
     return stone(l * (0.2 + lump * 0.8), sx, sy);
   }
-  if (skin === MOSS || skin === GEODE) return lidInk(ROCK, x, y, h, l, pixel, curved, sx, sy);
+  if (skin === HOLLOW) return chalk(l * (0.24 + noise(hash, x, y, 24) * 0.5 + noise(hash, x + 9, y, 8) * 0.34), sx, sy);
+  if (skin === MOSS || skin === GEODE || skin === CRAG) return lidInk(ROCK, x, y, h, l, pixel, curved, sx, sy);
   if (skin === RUSHES) {
     // Thatch, from under it: the rafters, and what lies across them.
     const rafter = mod(x, 30);
@@ -394,6 +491,7 @@ export function paintBand(
   y0: number, y1: number, h: number, z0: number, z1: number, floor: boolean,
 ): void {
   const skin = floor ? c.skin[i] : c.lid[i];
+  if (skin === UNSEEN) return;
   const f = flick[c.flame[i]];
   const curved = c.bend[i] > 0;
   for (let sy = y0; sy < y1; sy++) {
@@ -401,6 +499,7 @@ export function paintBand(
     const x = ray.ex + ray.dx * z;
     const y = ray.ey + ray.dy * z;
     const at = sy * SCREEN_W + sx;
+    if (zs[at] < z - 4 - z * 0.03) continue;
     const l = dim(c.lightAt(x, y) * f, z);
     s.fb[at] = floor
       ? floorInk(c, i, skin, x, y, l * 0.94 * c.slopeAt(i, x, y), z / FOCAL, sx, sy)
@@ -408,6 +507,9 @@ export function paintBand(
     zs[at] = z;
   }
 }
+
+/** The sun is low in the north-west: what each side of a thing has of it, by which way it is looked at. */
+const sunOn = (side: number, away: number) => (side === 0 ? (away > 0 ? 1.06 : 0.66) : away > 0 ? 0.74 : 1.1);
 
 /** Rows of an upright face, from `foot` to `top`, `z` off. */
 export function paintFace(
@@ -417,25 +519,28 @@ export function paintFace(
   const back = 4;
   const x = ray.ex + ray.dx * z - (side === 0 ? Math.sign(ray.dx) * back : 0);
   const y = ray.ey + ray.dy * z - (side === 1 ? Math.sign(ray.dy) * back : 0);
-  const near = dim(c.lightAt(x, y) * flick[c.flame[i]], z) * (side === 0 ? 1 : 0.88);
-  const skin = c.skin[j] === LAVA && !over ? LAVA : !over && top < 1e4 && (c.skin[j] === STEP || c.skin[j] === CARPET) ? c.skin[j] : c.face[j];
+  const sun = c.sunny && c.ceil[i] >= 1e5;
+  const near = dim(c.lightAt(x, y) * flick[c.flame[i]], z) * (sun ? sunOn(side, side === 0 ? ray.dx : ray.dy) : side === 0 ? 1 : 0.88);
+  let skin: Skin = c.skin[j] === LAVA && !over ? LAVA : !over && top < 1e4 && (c.skin[j] === STEP || c.skin[j] === CARPET || (c.skin[j] === HEWN && top - foot < 24)) ? c.skin[j] : c.face[j];
+  if (skin === CRAG && c.ceil[i] < 1e5) skin = HOLLOW;
   const pixel = z / FOCAL;
   const high = c.high[i];
   const trim = c.trim[j] > 0 ? c.trims[c.trim[j] - 1] : null;
   const across = trim && (trim.bend.across === "x") === (side === 1) ? along - trim.bend.mid : null;
-  const ragged = foot < -1e3 || (c.floor[i] <= -1e4 && !over);
+  const ragged = c.ground === null && (foot < -1e3 || (c.floor[i] <= -1e4 && !over));
   const hang = ragged ? (top - foot) * (0.35 + 0.65 * noise(hash, along + (side ? 0 : 300), 5, 23)) : 0;
   for (let sy = y0; sy < y1; sy++) {
     const h = ray.eye - ((sy + 0.5 - HORIZON) * z) / FOCAL;
     if (ragged && top - h > hang) continue;
     const at = sy * SCREEN_W + sx;
+    if (zs[at] < z - 4 - z * 0.03) continue;
     zs[at] = z;
     if (skin === LAVA) {
       s.fb[at] = molten(along, h * 2, sx, sy);
       continue;
     }
     const dh = (h - high) / 120;
-    const l = near * (1 - 0.55 * Math.min(1, dh * dh));
+    const l = sun ? near : near * (1 - 0.55 * Math.min(1, dh * dh));
     if (across !== null) {
       const ring = surround(trim!, across, h);
       if (ring >= 0 && ring < 6.4) {

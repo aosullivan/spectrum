@@ -1,9 +1,9 @@
 // Things people have put down: hearths, barrels, beds, the well. Modelled in
 // clay like the cast (sculpt.ts), because they stand next to it.
 
-import { ITEM_BELL, ITEM_COAL, ITEM_EGG, ITEM_HORN, ITEM_LANTERN, ITEM_MASK, ITEM_RING, ITEM_STAR, ITEM_THREAD } from "@/lib/rpg/items";
+import { ITEM_BELL, ITEM_COAL, ITEM_EGG, ITEM_HORN, ITEM_LAMP, ITEM_LANTERN, ITEM_MASK, ITEM_RING, ITEM_STAR, ITEM_THREAD } from "@/lib/rpg/items";
 import { BB, B, BC, BM, BR, BW, BY, C, G, BG, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
+import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, LAMP_DARK, LAMP_LIT, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
 import { HEARTH, HERB_RACK, WOODPILE } from "@/lib/rpg/hermitage";
 import { sixteenBit } from "@/lib/rpg/look";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -146,6 +146,36 @@ const lantern = still(0.62, (c) => {
   for (const x of [-20, -7, 7, 20]) c.limb(x * 0.86, 32, x, 84, 1.7, 1.7, IRON, { fused: Math.abs(x) < 10 });
   c.drape([[84, -23, 23], [95, -26, 26]], IRON);
 });
+/** A post with a lamp on it, taller than he is. */
+const lampPost = (lit: boolean): Figure => ({
+  aspect: 0.46, frames: lit ? 8 : 1, fps: 8,
+  build(c, p) {
+    const a = p * Math.PI * 2;
+    c.drape([[88, -7, 7], [94, -13, 13], [99, -15, 15]], IRON);
+    c.limb(0, 40, 0, 92, 2.6, 3.4, IRON);
+    c.ball(0, 62, 5, 3, IRON).ball(0, 42, 6.4, 3, IRON);
+    // The arms that hold the glass, the glass, and a hat on top of it.
+    c.drape([[13, -11, 11], [38, -7.6, 7.6]], lit ? { inks: [Y, BY, BY, BW], blend: 0.8, glows: true } : { inks: [K, K, B], blend: 0.5 });
+    if (lit) c.limb(Math.sin(a) * 0.8, 33, Math.sin(a + 1) * 1.6, 17 + Math.sin(a * 2) * 1.6, 4.4, 1.2, { inks: [BW, BW], glows: true }, { fused: true });
+    for (const d of [-1, 0, 1]) c.limb(d * 11, 13, d * 7.6, 39, 1.5, 1.5, IRON, { fused: d === 0 });
+    c.plate([[-14, 13], [-5, 4], [5, 4], [14, 13]], IRON, 0.7);
+    c.limb(0, 5, 0, -1, 2.2, 1, IRON);
+  },
+});
+/** Glass and gold, with a flame in it that nobody has to feed. */
+const undying: Figure = {
+  aspect: 0.9, frames: 8, fps: 8,
+  build(c, p) {
+    const a = p * Math.PI * 2;
+    for (const d of [-1, 1]) c.limb(d * 17, 34, d * 25, 15, 2.6, 2.2, BRASS).limb(d * 25, 15, 0, 4, 2.2, 2.2, BRASS, { fused: true });
+    c.ball(0, 5, 5, 4, BRASS);
+    c.ball(0, 50, 25, 25, { inks: [R, Y, BY, BW], blend: 0.9, glows: true });
+    c.limb(Math.sin(a) * 2, 60, Math.sin(a + 1.2) * 4, 32 + Math.sin(a * 2) * 3, 9, 1.4, { inks: [BW, BW], glows: true }, { fused: true });
+    c.drape([[24, -13, 13], [31, -17, 17]], BRASS);
+    c.drape([[70, -17, 17], [78, -12, 12], [90, -20, 20], [98, -27, 27]], BRASS, { folds: 3, foldDepth: 0.14 });
+    c.ball(0, 74, 14, 4, BRASS, { lift: 0.2 });
+  },
+};
 const bell = still(0.8, (c) => {
   c.limb(0, 4, 0, 28, 7, 6, OAK);
   c.ball(0, 88, 7, 8, IRON);
@@ -401,7 +431,7 @@ const THINGS = new Map<Sprite, Figure>([
   [CRYSTAL_BLUE, crystalOf([B, BB, C, BC, BW], true)],
   [ITEM_THREAD, thread], [ITEM_STAR, star],
   [ROPE, rope],
-  [WAYSTONE, waystone], [ITEM_LANTERN, lantern], [ITEM_BELL, bell], [ITEM_HORN, horn], [ITEM_EGG, egg], [ITEM_COAL, coal], [ITEM_RING, ring],
+  [WAYSTONE, waystone], [ITEM_LANTERN, lantern], [LAMP_LIT, lampPost(true)], [LAMP_DARK, lampPost(false)], [ITEM_LAMP, undying], [ITEM_BELL, bell], [ITEM_HORN, horn], [ITEM_EGG, egg], [ITEM_COAL, coal], [ITEM_RING, ring],
   [HEARTH, hearth], [WOODPILE, woodpile], [HERB_RACK, rack],
   [BARREL, barrel], [TRESTLE, trestle], [BED, bed], [VILLAGE_WELL, well], [INN_SIGN, sign],
 ]);
