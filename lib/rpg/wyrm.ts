@@ -7,6 +7,9 @@
 
 import type { Cue } from "@/lib/rpg/sound";
 
+/** Its size, in the world: how tall, how near she can stand to it, and what a bolt has to hit. */
+export const WYRM = { height: 124, girth: 100, deep: 26, wide: 56, heart: 58 } as const;
+
 export type Mood = "calm" | "roused" | "breathing" | "drawing";
 
 /** It rears and roars for this long. All the warning there is. */

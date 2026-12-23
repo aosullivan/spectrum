@@ -1,14 +1,17 @@
-// The scrolls: four spells she can only cast as often as she has found them.
+// The scrolls: spells she can only cast as often as she has found them.
 //
-// They lie about the moor and the last of a band to fall leaves one behind.
+// She begins knowing one, the ring of flame, and comes to the others by
+// clearing lairs; until then nobody is asked to remember a key for them, and
+// none of them is to be found. They lie about the moor and the last of a band
+// to fall leaves one behind.
 // Walking over one is enough to take it, and casting it uses it up. What each
 // spell does to the world is the game's business and the fray's; this is what
 // there is of them, and where.
 
 import { sixteenBit } from "@/lib/rpg/look";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, T, Y } from "@/lib/rpg/palette";
+import { drawn } from "@/lib/rpg/icons";
+import { B, BB, BC, BG, BM, BR, C, G, M, R } from "@/lib/rpg/palette";
 import type { Billboard } from "@/lib/rpg/projection";
-import { sprite, type Sprite } from "@/lib/rpg/screen";
 import { mixInk } from "@/lib/rpg/sixteen";
 
 export type Spell = "nova" | "ward" | "hush" | "mend";
@@ -18,13 +21,15 @@ export const SPELLS: ReadonlyArray<{
   id: Spell;
   /** What the panel calls it, and what its scroll is called. */
   name: string;
-  colour: string;
 }> = [
-  { id: "nova", name: "BLAST", colour: "RED" },
-  { id: "ward", name: "SHIELD", colour: "BLUE" },
-  { id: "hush", name: "FREEZE", colour: "VIOLET" },
-  { id: "mend", name: "HEAL", colour: "GREEN" },
+  { id: "nova", name: "FLAME" },
+  { id: "ward", name: "SHIELD" },
+  { id: "hush", name: "FREEZE" },
+  { id: "mend", name: "HEAL" },
 ];
+
+/** How many different lairs she must have cleared to know each of them. */
+export const LEARNT_AT = [0, 2, 5, 9] as const;
 
 /**
  * The light and the deep of each one's colour, which must look like the name it
@@ -46,17 +51,22 @@ export function spellInks(i: number): { ink: number; deep: number } {
 /** No more than this many of a colour. */
 export const MOST = 3;
 
-/** How far the blast goes, how fast, and what it takes off whatever it meets. */
-export const BLAST_REACH = 155;
+/** How far the blast goes, how fast, and what it takes off whatever is right beside her. */
+export const BLAST_REACH = 120;
 export const BLAST_SPEED = 430;
-export const BLAST_HARM = 12;
+export const BLAST_HARM = 9;
+/**
+ * How much of that is gone by the time it is spent. At one harm all the way out
+ * it emptied a lair from the edge of it; this way she has to let them come.
+ */
+export const BLAST_FADES = 0.65;
 export const WARD_TIME = 6;
-export const HUSH_TIME = 5;
-export const HUSH_REACH = 330;
+export const HUSH_TIME = 4;
+export const HUSH_REACH = 170;
 
 const FOUND = 17;
 /** One that was taken lies there again this long after, if she is elsewhere. */
-const AGAIN_AFTER = 260;
+const AGAIN_AFTER = 900;
 const AGAIN_BEYOND = 460;
 
 /** Where they lie. The first is on the road, where she cannot but find it. */
@@ -67,23 +77,37 @@ const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
   ["hush", 334, 748],
   ["mend", -44, 906],
   ["ward", 78, 1016],
-  ["nova", -268, 1236],
   ["hush", -470, 690],
   ["mend", 236, 1204],
+  // Along the ways out, and by the places that are worth getting to.
+  ["nova", -940, 716],
+  ["mend", -1330, 726],
+  ["ward", -1690, 800],
+  ["hush", -1600, 1010],
+  ["nova", 1190, 742],
+  ["mend", 1560, 806],
+  ["ward", 1780, 890],
+  ["hush", 2180, 1000],
+  ["mend", 24, 2120],
+  ["ward", 66, 2430],
+  ["hush", 300, 2560],
 ];
 
-/** What the last of each band leaves behind. The great ones come from the hard fights. */
+/**
+ * What the last of a lair leaves behind, for the ones that are hard to beat; the
+ * rest leave nothing. A spell is for getting out of trouble. When every lair
+ * paid for the next with a flame, there was no trouble.
+ */
 const LEFT_BY: Readonly<Record<string, Spell>> = {
-  road: "ward",
-  drift: "mend",
   camp: "nova",
-  bones: "hush",
-  web: "nova",
-  hollow: "mend",
-  verge: "mend",
-  gate: "nova",
-  warden: "ward",
-  barrow: "hush",
+  graves: "hush",
+  gate: "ward",
+  sunken: "hush",
+  brood: "mend",
+  barrows: "ward",
+  giant: "mend",
+  raiders: "nova",
+  king: "mend",
 };
 
 interface Scroll {
@@ -101,10 +125,25 @@ const slot = (spell: Spell) => SPELLS.findIndex((s) => s.id === spell);
 export class Satchel {
   /** How many of each she has, in the order of SPELLS. */
   readonly held = [0, 0, 0, 0];
+  /** How many of SPELLS she knows, from the first. Nothing takes that away. */
+  known = 1;
   private scrolls: Scroll[] = [];
 
   constructor() {
     this.restore();
+  }
+
+  /** What the lairs she has cleared have taught her: a spell, or nothing new. */
+  learn(cleared: number): Spell | null {
+    if (this.known >= SPELLS.length || cleared < LEARNT_AT[this.known]) return null;
+    const { id } = SPELLS[this.known];
+    this.held[this.known++] = 1;
+    return id;
+  }
+
+  /** The ones she knows, in order. */
+  knows(): Spell[] {
+    return SPELLS.slice(0, this.known).map((s) => s.id);
   }
 
   /** She has none, and they all lie where they did. */
@@ -113,10 +152,34 @@ export class Satchel {
     this.scrolls = LYING.map(([spell, x, y]) => ({ spell, x, y, taken: null, dropped: false }));
   }
 
-  /** The last of a band has fallen here. */
+  /** The last of a band has fallen here. What she could not read is not there. */
   leave(pack: string, x: number, y: number): void {
     const spell = LEFT_BY[pack];
-    if (spell) this.scrolls.push({ spell, x, y, taken: null, dropped: true });
+    if (spell && slot(spell) < this.known) this.scrolls.push({ spell, x, y, taken: null, dropped: true });
+  }
+
+  /** One more of each that she can read. It is what people pay in. */
+  add(): void {
+    for (let i = 0; i < this.known; i++) this.held[i] = Math.min(MOST, this.held[i] + 1);
+  }
+
+  /** Which of those that lie about she has taken, and how long ago. */
+  ages(t: number): (number | null)[] {
+    return LYING.map(([, x, y]) => {
+      const s = this.scrolls.find((q) => !q.dropped && q.x === x && q.y === y);
+      return s && s.taken !== null ? t - s.taken : null;
+    });
+  }
+
+  /** As it was when it was written down. */
+  resume(held: readonly number[], known: number, ages: readonly (number | null)[], t: number): void {
+    this.restore();
+    this.known = Math.max(1, Math.min(SPELLS.length, Math.floor(known)));
+    for (let i = 0; i < this.known; i++) this.held[i] = Math.max(0, Math.min(MOST, Math.floor(held[i] ?? 0)));
+    this.scrolls.forEach((s, i) => {
+      const age = ages[i] ?? null;
+      s.taken = age === null ? null : t - age;
+    });
   }
 
   count(spell: Spell): number {
@@ -137,7 +200,7 @@ export class Satchel {
         if (!s.dropped && t - s.taken > AGAIN_AFTER && d > AGAIN_BEYOND) s.taken = null;
         continue;
       }
-      if (found?.took || d > FOUND) continue;
+      if (found?.took || d > FOUND || slot(s.spell) >= this.known) continue;
       found = { spell: s.spell, took: this.count(s.spell) < MOST };
       if (!found.took) continue;
       s.taken = t;
@@ -149,7 +212,7 @@ export class Satchel {
 
   /** The ones still lying there. */
   lying(): readonly { spell: Spell; x: number; y: number }[] {
-    return this.scrolls.filter((s) => s.taken === null);
+    return this.scrolls.filter((s) => s.taken === null && slot(s.spell) < this.known);
   }
 
   /** The same, to be drawn: a little off the ground, turning over in the light. */
@@ -157,51 +220,10 @@ export class Satchel {
     return this.lying().map((s) => ({
       x: s.x,
       y: s.y,
-      sprite: scrollSprite(s.spell),
-      height: 14,
+      sprite: drawn(s.spell, "scroll"),
+      height: 17,
       elevate: 4 + Math.sin(t * 2.2 + s.x) * 1.6,
       glow: true,
     }));
   }
-}
-
-const drawn = new Map<string, Sprite>();
-
-/**
- * An open scroll, rolled at head and foot, all of it in the colour of its
- * spell: at eight pixels a coloured ribbon is nothing, and the colour is the
- * whole of what it says.
- */
-export function scrollSprite(spell: Spell): Sprite {
-  const key = `${sixteenBit()}|${spell}`;
-  let hit = drawn.get(key);
-  if (!hit) {
-    const { ink, deep } = spellInks(slot(spell));
-    const mid = sixteenBit() ? mixInk(ink, deep) : ink;
-    const pale = sixteenBit() ? mixInk(ink, BW) : BW;
-    hit = sprite(
-      [
-        "..kkkkkkkkkkkk..",
-        ".kPPPPPPPPPPPPk.",
-        "kYkIIIIIIIIIIkYk",
-        "kykDDDDDDDDDDkyk",
-        ".kkkkkkkkkkkkkk.",
-        "...kPPIIIIIMk...",
-        "...kPwwwwwIMk...",
-        "...kPIIIIIIMk...",
-        "...kPwwwwIIMk...",
-        "...kPIIIIIIMk...",
-        "...kPwwwwwIMk...",
-        "...kIIIIIIMMk...",
-        "..kkkkkkkkkkkk..",
-        ".kPPPPPPPPPPPPk.",
-        "kYkIIIIIIIIIIkYk",
-        "kykDDDDDDDDDDkyk",
-        ".kkkkkkkkkkkkkk.",
-      ],
-      { ".": T, k: K, Y, y: BY, w: BW, P: pale, I: ink, M: mid, D: deep },
-    );
-    drawn.set(key, hit);
-  }
-  return hit;
 }

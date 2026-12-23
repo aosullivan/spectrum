@@ -50,24 +50,6 @@ const PATCHES: Record<Cue, Patch> = {
       { say: "breath", len: 0.07, hz: 3200, to: 700, vol: 0.9, attack: 0.002, release: 0.07 },
     ],
   },
-  slain: {
-    gain: 0.38,
-    notes: [
-      { say: "drum", len: 0.26, hz: 170, to: 48 },
-      { say: "string", len: 0.4, hz: 240, to: 82, vol: 0.55, attack: 0.01, release: 0.2, vibrato: 0.03 },
-      { say: "drum", at: 0.27, len: 0.24, hz: 96, to: 40, vol: 0.9 },
-      { say: "breath", at: 0.27, len: 0.1, hz: 900, to: 260, vol: 0.7, attack: 0.004, release: 0.16 },
-    ],
-  },
-  banished: {
-    gain: 0.3,
-    notes: [
-      { say: "flute", len: 0.75, hz: 392, to: 1180, vol: 0.8, attack: 0.05, release: 0.35, vibrato: 0.02 },
-      { say: "flute", len: 0.75, hz: 466, to: 1400, vol: 0.55, attack: 0.09, release: 0.35, vibrato: 0.025 },
-      { say: "breath", len: 0.7, hz: 700, to: 4200, vol: 0.45, attack: 0.15, release: 0.3 },
-      { say: "bell", at: 0.62, len: 0.5, hz: 1568, vol: 0.3, release: 0.4 },
-    ],
-  },
   // Wood under strain, then the latch.
   doorOpen: {
     gain: 0.24,
@@ -118,13 +100,38 @@ const PATCHES: Record<Cue, Patch> = {
     gain: 0.24,
     notes: [0, 1, 2, 3].map((i): Note => ({ say: "drum", at: i * 0.15, len: 0.1, hz: 150 + i * 22, to: 80 + i * 10, vol: 1 - i * 0.14 })),
   },
-  alert: {
-    gain: 0.26,
+  rope: {
+    gain: 0.18,
     notes: [
-      { say: "string", len: 0.1, hz: step(15), vol: 0.8, attack: 0.006 },
-      { say: "string", at: 0.1, len: 0.2, hz: step(21), attack: 0.006, release: 0.14 },
-      { say: "string", at: 0.1, len: 0.2, hz: step(20), vol: 0.7, attack: 0.006, release: 0.14 },
+      { say: "breath", len: 0.12, hz: 900, to: 1700, vol: 0.7, attack: 0.03, release: 0.06 },
+      { say: "string", len: 0.1, hz: 150, to: 190, vol: 0.4, attack: 0.02, release: 0.06, vibrato: 0.08 },
     ],
+  },
+  wake: {
+    gain: 0.3,
+    notes: [
+      ...run("bell", [12, 19, 24, 28, 31, 36], 0.1, 0.9, 0.7),
+      ...[0, 7, 16].map((n): Note => ({ say: "string", len: 1.3, hz: step(n), vol: 0.3, attack: 0.3, release: 0.8, vibrato: 0.006 })),
+    ],
+  },
+  heave: {
+    gain: 0.34,
+    notes: [
+      { say: "breath", len: 0.3, hz: 260, to: 900, vol: 0.9, attack: 0.1, release: 0.12 },
+      { say: "drum", at: 0.05, len: 0.2, hz: 90, to: 140, vol: 0.8 },
+    ],
+  },
+  grab: {
+    gain: 0.36,
+    notes: [
+      { say: "string", len: 0.34, hz: 240, to: 82, attack: 0.01, release: 0.16, vibrato: 0.1 },
+      { say: "breath", len: 0.4, hz: 1500, to: 240, vol: 0.9, attack: 0.01, release: 0.2 },
+      { say: "drum", len: 0.24, hz: 120, to: 44 },
+    ],
+  },
+  loose: {
+    gain: 0.3,
+    notes: [...run("harp", [7, 14, 19], 0.05, 0.2), { say: "breath", len: 0.16, hz: 900, to: 4200, vol: 0.8, attack: 0.01, release: 0.1 }],
   },
   // High, short and always the same: it is the sound she dodges by.
   warn: {
@@ -132,14 +139,6 @@ const PATCHES: Record<Cue, Patch> = {
     notes: [
       { say: "bell", len: 0.09, hz: 1480, release: 0.05 },
       { say: "bell", at: 0.08, len: 0.16, hz: 1975, release: 0.1 },
-    ],
-  },
-  warnHeavy: {
-    gain: 0.32,
-    notes: [
-      { say: "string", len: 0.55, hz: 73, to: 116, attack: 0.05, release: 0.12, vibrato: 0.03 },
-      { say: "string", len: 0.55, hz: 110, to: 175, vol: 0.6, attack: 0.1, release: 0.12, vibrato: 0.03 },
-      { say: "bell", len: 0.14, hz: 980, vol: 0.5, release: 0.1 },
     ],
   },
   swing: { gain: 0.26, notes: [{ say: "breath", len: 0.16, hz: 900, to: 3400, attack: 0.03, release: 0.09 }] },
@@ -173,15 +172,34 @@ const PATCHES: Record<Cue, Patch> = {
       { say: "breath", len: 0.24, hz: 900, to: 4600, vol: 0.6, attack: 0.04, release: 0.12 },
     ],
   },
-  ready: { gain: 0.22, notes: run("harp", [24, 31], 0.06, 0.26) },
-  blast: {
-    gain: 0.44,
+  ready: { gain: 0.24, notes: run("harp", [24, 31], 0.06, 0.26) },
+  // A bolt that has been saved up for: the same crack, and the ground answering.
+  strike: {
+    gain: 0.52,
     notes: [
-      { say: "bell", len: 0.5, hz: 1600, to: 330, vol: 0.8, release: 0.3 },
-      { say: "breath", len: 0.36, hz: 6000, to: 500, attack: 0.004, release: 0.2 },
-      { say: "string", len: 0.4, hz: 330, to: 65, vol: 0.9, attack: 0.004, release: 0.16 },
-      { say: "drum", len: 0.3, hz: 150, to: 40, vol: 0.9 },
+      { say: "bell", len: 0.6, hz: 1900, to: 300, vol: 0.8, release: 0.35 },
+      { say: "breath", len: 0.5, hz: 6400, to: 420, attack: 0.003, release: 0.3 },
+      { say: "string", len: 0.5, hz: 330, to: 55, vol: 0.9, attack: 0.004, release: 0.25 },
+      { say: "drum", len: 0.5, hz: 150, to: 32 },
+      { say: "drum", at: 0.12, len: 0.5, hz: 82, to: 28, vol: 0.7 },
     ],
+  },
+  burst: {
+    gain: 0.46,
+    notes: [
+      { say: "drum", len: 0.45, hz: 140, to: 34 },
+      { say: "breath", len: 0.4, hz: 2600, to: 240, attack: 0.003, release: 0.3 },
+      // Staves, coming down.
+      ...[0.2, 0.29, 0.35, 0.46].map((at, i): Note => ({ say: "drum", at, len: 0.05, hz: 420 - i * 45, to: 210, vol: 0.26 })),
+    ],
+  },
+  heart: { gain: 0.26, notes: [...run("harp", [15, 22], 0.07, 0.4, 0.9), { say: "flute", len: 0.22, hz: step(15), vol: 0.35, attack: 0.02, release: 0.15 }] },
+  barred: {
+    gain: 0.34,
+    notes: [0, 0.19].flatMap((at): Note[] => [
+      { say: "drum", at, len: 0.16, hz: 105, to: 62 },
+      { say: "breath", at, len: 0.05, hz: 640, to: 260, vol: 0.6, attack: 0.002, release: 0.06 },
+    ]),
   },
   scroll: {
     gain: 0.26,
@@ -337,7 +355,7 @@ function strike(out: Float32Array, rate: number, n: Note, seed: number): void {
 }
 
 /** Bring to a level, and take off the top the way the machine's filter did. */
-function finish(out: Float32Array<ArrayBuffer>, rate: number, gain: number): Float32Array<ArrayBuffer> {
+export function finish(out: Float32Array<ArrayBuffer>, rate: number, gain: number): Float32Array<ArrayBuffer> {
   const k = 1 - Math.exp((-2 * Math.PI * 7000) / rate);
   let low = 0;
   let peak = 0;
@@ -357,6 +375,8 @@ const LAP = 0.8;
 
 interface Bed {
   gain: number;
+  /** Seconds round, if not the usual. */
+  loop?: number;
   /** The value at a moment; `air` is noise already softened to `hz`. */
   hz: (t: number) => number;
   level: (t: number) => number;
@@ -368,6 +388,7 @@ interface Bed {
 const tide = (t: number, turns: number, phase = 0) => 0.5 + 0.5 * Math.sin((t / LOOP) * Math.PI * 2 * turns + phase);
 
 let crackle = 0;
+let snap = 0;
 const BEDS: Record<Air | Motion, Bed> = {
   wind: { gain: 0.034, hz: (t) => 320 + tide(t, 2) * 260, level: (t) => 0.75 + tide(t, 1, 2) * 0.25 },
   night: {
@@ -398,17 +419,45 @@ const BEDS: Record<Air | Motion, Bed> = {
     also: (t) =>
       (Math.sin(t * Math.PI * 2 * 55) + Math.sin(t * Math.PI * 2 * 82.5) * 0.5 * tide(t, 1) + Math.sin(t * Math.PI * 2 * 110.125) * 0.25 * tide(t, 2, 1)) * 0.11,
   },
+  // Something turning over a long way down.
+  cave: {
+    gain: 0.034,
+    hz: () => 120,
+    level: (t) => 0.5 + 0.3 * tide(t, 1),
+    also: (t) => (Math.sin(t * Math.PI * 2 * 41.25) * (0.6 + 0.4 * tide(t, 2)) + Math.sin(t * Math.PI * 2 * 61.5) * 0.4 * tide(t, 1, 2)) * 0.13,
+  },
+  // A chord that nobody is playing, very high up.
+  sky: {
+    gain: 0.022,
+    hz: () => 1500,
+    level: () => 0.25,
+    also: (t) =>
+      (Math.sin(t * Math.PI * 2 * 330) * tide(t, 1) + Math.sin(t * Math.PI * 2 * 495) * 0.7 * tide(t, 2, 1) + Math.sin(t * Math.PI * 2 * 660) * 0.5 * tide(t, 1, 3) + Math.sin(t * Math.PI * 2 * 831.5) * 0.3 * tide(t, 3, 2)) * 0.09,
+  },
+  // Lightning gathering: a hum with the current's own pitch, torn all over.
+  storm: {
+    gain: 0.26,
+    loop: 2,
+    hz: (t) => 3400 + Math.sin(t * Math.PI * 11) * 1300,
+    level: () => 0.55,
+    also: (t, roll) => {
+      if (roll() > 0.985) snap = 0.5 + Math.abs(roll()) * 0.5;
+      snap *= 0.9965;
+      const buzz = ((t * 110) % 1) * 2 - 1 + (((t * 165.5) % 1) * 2 - 1) * 0.6;
+      return roll() * snap * 1.5 + buzz * (0.2 + snap * 0.35);
+    },
+  },
   // The mage under way: silk drawn through air, with no beat to it anywhere.
   glide: { gain: 0.1, hz: (t) => 620 + tide(t, 1) * 180, level: () => 1 },
 };
 
 function bed(name: Air | Motion, rate: number): Float32Array<ArrayBuffer> {
   const b = BEDS[name];
-  const size = Math.floor(LOOP * rate);
-  const lap = Math.floor(LAP * rate);
+  const size = Math.floor((b.loop ?? LOOP) * rate);
+  const lap = Math.min(size >> 2, Math.floor(LAP * rate));
   const roll = dice(name.length * 977 + name.charCodeAt(0));
   const long = new Float32Array(size + lap);
-  crackle = 0;
+  crackle = snap = 0;
   let f1 = 0;
   let f2 = 0;
   let slow = 0;

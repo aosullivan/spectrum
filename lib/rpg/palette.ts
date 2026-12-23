@@ -265,6 +265,8 @@ const LOW_SUN_STONE = ["1c0f1c", "482430", "b86844", "ffd890"];
 
 const lowSunTable = (...weather: string[]) =>
   table(...LOW_SUN_INKS, ...weather, ...LOW_SUN_STONE);
+/** What is built on the fells is built of what is there, and has snow on it. */
+const FELL_STONE = ["1c2040", "3c4474", "8488b4", "f4e4e4"];
 
 /** The moor: orange turf going to rust, under purple and red. */
 export const LOW_SUN_MOOR = lowSunTable(
@@ -281,6 +283,69 @@ export const LOW_SUN_EAST = lowSunTable(
 /** The grove, in its own dusk already: slate turf under a violet sky. */
 export const LOW_SUN_GROVE = lowSunTable(
   "141a28", "24343c", "3c5450", "80946c", "1c1c44", "503468", "a8586c", "f8c088",
+);
+
+// The three lands beyond (lands.ts), and the only ones that are far from the
+// moor's own colours: that you are somewhere else has to be plain at a glance.
+/** The mire: drowned green ground under a sallow haze. */
+export const LOW_SUN_MIRE = lowSunTable(
+  "10181c", "203430", "3e5840", "80904c", "1c2444", "405070", "94847c", "f0d088",
+);
+/** The fells: snow, blue where the sun is off it and rose where it is on. */
+export const LOW_SUN_FELLS = table(
+  ...LOW_SUN_INKS,
+  "343c62", "6470a4", "a8a8d0", "fae0dc", "1c2660", "5450a0", "bc7cac", "ffc8a8",
+  ...FELL_STONE,
+);
+/** The burnt land: char, and a sky still lit by whatever did it. */
+export const LOW_SUN_WASTE = lowSunTable(
+  "140a10", "2c161c", "562624", "9c4426", "1c0814", "5a1424", "b83420", "ff9430",
+);
+/** The desert: warm sand under a sky with no business being that colour. */
+export const LOW_SUN_DESERT = lowSunTable(
+  "281428", "6c3438", "b87840", "f4d088", "140e40", "1e4c74", "4c9490", "e4e0a0",
+);
+
+// The same lands for the sixteen-bit game, which can afford to be somewhere
+// you would want to go. The light is still an hour before dark and still comes
+// from low in the north-west, but it falls on things that have colours of their
+// own: green ground under a sky that is blue before it is gold. Brown is left
+// to what is brown, which is timber and trodden earth (see sixteen.ts).
+
+const FAIR_INKS = [
+  "140c20", "3c3c90", "c83428", "b03880", "44803c", "28a8b0", "f09a30", "dccabc",
+  "1c1226", "6c6cdc", "ff5c38", "ff78b0", "a8dc54", "78f4f0", "ffd460", "fff6e4",
+];
+const FAIR_STONE = ["241c38", "5a4e6a", "b09c94", "ffecc8"];
+const fairTable = (...weather: string[]) => table(...FAIR_INKS, ...weather, ...FAIR_STONE);
+
+/** The moor: rough grass, green in the hollows and straw where the sun has it. */
+export const FAIR_MOOR = fairTable(
+  "1a1c38", "2c4444", "5c7840", "c0b450", "20306c", "6a4c98", "e87c70", "ffe08c",
+);
+/** The dead wood: russet and gold, with the shadows gone violet. */
+export const FAIR_WEST = fairTable(
+  "20143a", "4a2c4c", "9c5438", "eca848", "2a2464", "7c3c84", "f06c50", "ffd46c",
+);
+/** The greenwood: deep, wet green. */
+export const FAIR_EAST = fairTable(
+  "10203c", "1c4440", "3c7840", "a0c050", "1c3470", "50589c", "d8948c", "ffe4a0",
+);
+/** The grove: blue-green, and quiet. */
+export const FAIR_GROVE = fairTable(
+  "102440", "1c505c", "3c8878", "a8dca0", "1c2868", "5450a0", "b484b4", "fcd4b4",
+);
+/** The mire: reeds and drowned grass, under air you could wring out. */
+export const FAIR_MIRE = fairTable(
+  "0e2434", "1c4848", "4c7848", "b0b858", "1c3860", "40748c", "90b4a8", "f4eca8",
+);
+/** The burnt land: char gone purple with cold, and embers under it. */
+export const FAIR_WASTE = fairTable(
+  "180e28", "342048", "6c3448", "bc6048", "200e3c", "682050", "dc4438", "ffac48",
+);
+/** The desert: rose and gold, violet where the sun is off it, and a green sky. */
+export const FAIR_DESERT = fairTable(
+  "3a1e50", "904860", "e4985c", "ffe4a4", "180f50", "1c5890", "48b4ac", "f0f4b4",
 );
 
 // Houses under the same sun. The soil row is timber here and the stone row is
@@ -300,13 +365,13 @@ export const ROOM_COLD = table(
 );
 
 /**
- * The keep for the sixteen-bit look (hall.ts). Its stone goes from night blue
+ * The keep for the sixteen-bit look (underkeep.ts). Its stone goes from night blue
  * to gold, so a wall warms as it brightens; the soil row is the floor's.
  */
 export const HALL = table(
   "0a0a18", "384c9c", "b83030", "8c3898", "4c8c58", "28a4b8", "e09c38", "b8b0b4",
   "0e1020", "7088e0", "ff6448", "e068e8", "78e090", "78f0fc", "ffd868", "fff8ec",
-  "0c0e20", "242c58", "665068", "e0a460", "0a0818", "181434", "281c50", "3c2860",
+  "0c0e20", "242c58", "665068", "e0a460", ...EVENING,
   "0c1024", "2c3a70", "7c6880", "ffd48c",
 );
 
@@ -351,6 +416,23 @@ export const LOW_MOON_EAST = lowMoonTable(
 /** The grove: teal, and no sunset in it at all. */
 export const LOW_MOON_GROVE = lowMoonTable(
   "0c161e", "142a34", "20444c", "38686c", "060c18", "0c1c36", "1c3052", "3c4868",
+);
+
+/** The mire by night: drowned green, and a mist that holds the last light. */
+export const LOW_MOON_MIRE = lowMoonTable(
+  "0a1418", "142a2c", "244640", "44705c", "060c16", "0c2234", "1e444c", "50705c",
+);
+/** The fells: the snow is the brightest thing there is. */
+export const LOW_MOON_FELLS = lowMoonTable(
+  "1a2244", "38467c", "6c80b8", "c0d0f4", "060822", "0e1a4c", "283c80", "6c78b8",
+);
+/** The burnt land: its fires show on the sky. */
+export const LOW_MOON_WASTE = lowMoonTable(
+  "0e0a12", "221420", "40202a", "74343a", "0a0612", "200c22", "4c182a", "a83c2c",
+);
+/** The desert by night: bone-pale, and the green still low in the sky. */
+export const LOW_MOON_DESERT = lowMoonTable(
+  "161030", "342a54", "645882", "aca0bc", "04061c", "0a2044", "175058", "4c8878",
 );
 
 // --------------------------------------------------------------------- keys
@@ -572,3 +654,68 @@ export function dimTable(steps: number): Uint8Array | null {
   if (steps <= 0) return null;
   return DIM_TABLES[Math.min(DIM_STEPS, steps) - 1];
 }
+
+/** Under the keep: wet stone, green in its shadows, and little to see it by. */
+export const CRYPT = table(
+  "070b0c", "2a4448", "a83028", "7a3c80", "4c7c50", "2c98a0", "d09040", "b0b4a4",
+  "0c1412", "5c8890", "ff6040", "c868d0", "78c888", "78e8ec", "ffc860", "fff4dc",
+  "080d0f", "1a2c30", "4c5c50", "c8a068", "060a0c", "0c1618", "142224", "1c3030",
+  "080e10", "20363a", "64705c", "f4cc80",
+);
+
+/** The black tower: basalt, lit from a long way below by something burning. */
+export const BLACK_TOWER = table(
+  "08050c", "342450", "b02420", "8c2c78", "4c5838", "3c8ca8", "d87828", "b0a0a8",
+  "0e0810", "6048a0", "ff4c28", "e050b8", "90a058", "8ce8f8", "ffc048", "fff0dc",
+  "0a0710", "1c1424", "4c2830", "d86c38", "1c0c34", "74205c", "e04c28", "ffc450",
+  "0a0710", "22182c", "5c2c38", "ff9c58",
+);
+/** Under everything: ash and embers, and rock that has never been cold. */
+export const UNDERWORLD = table(
+  "0a0406", "3c2850", "b82818", "802c60", "4c5438", "409498", "e08020", "b8a498",
+  "120608", "6c50a8", "ff5020", "d84c98", "90985c", "90ece4", "ffc440", "fff0d4",
+  "0e0608", "2c1418", "64302a", "d8804c", "060205", "180608", "340c10", "58181a",
+  "0e0608", "2a1420", "6c3438", "ffb074",
+);
+/** Over everything: pale stone, gold on it, and light from all round. */
+export const HEAVENS = table(
+  "2a2c5c", "4c68b8", "d85848", "c078c0", "78b878", "58b8d0", "f0b850", "e8e4ec",
+  "383a6c", "88a8f0", "ff8c6c", "f8a8e0", "b0e8a0", "a8f4fc", "ffe088", "ffffff",
+  "5c68a8", "94a0d0", "d0ccdc", "fff4e0", "3858b0", "6c98d8", "b8d0ec", "fff0d8",
+  "505c9c", "8c94c8", "d8d0dc", "fffaf0",
+);
+/** The gulch: violet rock and green moss, by a moon that never gets any further over. */
+export const GULCH = table(
+  "0a0c1c", "3a3878", "a83848", "8c48a0", "3c8868", "38a8a8", "c89c48", "b8bcd0",
+  "141630", "6c68c8", "ff6c5c", "d078e0", "78d898", "98f8e8", "ffe088", "f4fff4",
+  "0c1424", "1c3c44", "3c7860", "b0dc98", "0c0a28", "28205c", "5c4898", "c894c8",
+  "100c24", "34305c", "74689c", "dcd0e8",
+);
+/** The trolls' cavern: firelight one side of it and daylight down the middle. */
+export const TROLLHOLE = table(
+  "0c0a10", "345078", "b04428", "845080", "5c8838", "48a0b0", "d89c38", "c4b8a0",
+  "161018", "6c98d0", "ff7840", "d078b0", "a0cc58", "a8f0f4", "ffd864", "fff6e0",
+  "120e14", "3c3024", "7c6840", "e8d088", "142038", "345c88", "7cb4d0", "f0f8e8",
+  "0e1020", "2c3c54", "707c70", "f0dca4",
+);
+/** The labyrinth: old gold stone over a floor the colour of deep water. */
+export const LABYRINTH = table(
+  "080c14", "30487c", "a83c30", "7c4488", "4c8050", "2c90a0", "d0a040", "c0b490",
+  "101420", "6888d0", "ff6c44", "c870c8", "88d078", "88ecf0", "ffd068", "fff6dc",
+  "0a1420", "1c4050", "50888c", "d8e0b0", "080c14", "1c2840", "486080", "a8c0c8",
+  "0e0c1a", "443450", "a07c58", "fce0a0",
+);
+/** The chasm: every colour there is after dark. */
+export const CHASM = table(
+  "080620", "3c34a0", "b83878", "a040c8", "40a098", "30a8e0", "e0a868", "c0b8e8",
+  "100c34", "7470f0", "ff70a8", "ec80ff", "80f0c0", "90f4ff", "ffe4a0", "ffffff",
+  "0c0a30", "34287c", "7c60cc", "e8c8ff", "0c0830", "38208c", "9040b8", "ff98c8",
+  "0e0a34", "3c2c80", "8c70c8", "f4e0ff",
+);
+/** The witch's: one fire, and something green in the pot. */
+export const HOVEL = table(
+  "0e0a0c", "40486c", "a83c30", "8c4884", "5c8c38", "48988c", "c88c38", "c8b088",
+  "181010", "7480b0", "f86840", "d070b8", "a8dc50", "a0f0c8", "ffd06c", "fff4d8",
+  "160e0e", "44301e", "8c6438", "f0c880", "0c0a18", "201c38", "4c4870", "9890b0",
+  "140c1c", "3c2a50", "80608c", "ecc8d8",
+);

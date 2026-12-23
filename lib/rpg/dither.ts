@@ -66,6 +66,39 @@ export function noise(
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
 }
 
+/**
+ * `noise` for asking about one spot after another right beside it, as a painter
+ * of ground does: the corners of the square it is in are kept until it leaves.
+ */
+export function steadyNoise(
+  hash: (x: number, y: number) => number,
+  cell: number,
+): (x: number, y: number) => number {
+  let gx = NaN;
+  let gy = NaN;
+  let a = 0;
+  let b = 0;
+  let c = 0;
+  let d = 0;
+  return (x, y) => {
+    const nx = Math.floor(x / cell);
+    const ny = Math.floor(y / cell);
+    if (nx !== gx || ny !== gy) {
+      gx = nx;
+      gy = ny;
+      a = hash(gx, gy) / 1000;
+      b = hash(gx + 1, gy) / 1000;
+      c = hash(gx, gy + 1) / 1000;
+      d = hash(gx + 1, gy + 1) / 1000;
+    }
+    const fx = x / cell - gx;
+    const fy = y / cell - gy;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+  };
+}
+
 /** Two octaves of `noise`, which is enough to break up a flat field. */
 export function fbm(
   hash: (x: number, y: number) => number,

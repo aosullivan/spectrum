@@ -1,7 +1,7 @@
 // Items you can carry off, and the marker that says "leave here".
 // String bitmaps, one char per pixel, '.' transparent.
 
-import { B, C, K, M, W, Y, BC, BW, BY } from "@/lib/rpg/palette";
+import { B, BC, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { sprite } from "@/lib/rpg/screen";
 
 /**
@@ -182,4 +182,113 @@ export const EXIT_ARCH = sprite(
     "..c...c..cCc..cCc..c...c..",
   ],
   { B: B, K: K, W: W, c: C, C: BC, L: BW },
+);
+
+const METAL = { k: K, d: R, m: Y, l: BY, w: BW, g: W, f: BR };
+/** Things people have lost (errands.ts). */
+export const ITEM_LANTERN = sprite(
+  [
+    "....kkkk....",
+    "...kmmmmk...",
+    "...kk..kk...",
+    "...kmmmmk...",
+    "..kmllllmk..",
+    ".kddddddddk.",
+    ".kmlwwwllmk.",
+    ".kmwwffwlmk.",
+    ".kmwffffwmk.",
+    ".kmwffffwmk.",
+    ".kmlwffwlmk.",
+    ".kmllwwllmk.",
+    ".kddddddddk.",
+    "..kmmmmmmk..",
+    "...kkkkkk...",
+  ],
+  METAL,
+);
+export const ITEM_BELL = sprite(
+  [
+    ".....kk.....",
+    "....kmmk....",
+    "....kmmk....",
+    "...kmllmk...",
+    "..kmlwlmdk..",
+    "..kmlwlmdk..",
+    "..kmlwlmdk..",
+    "..kmlwlmdk..",
+    ".kmllwllmdk.",
+    ".kmllwllmdk.",
+    "kmmllwllmmdk",
+    "kddddddddddk",
+    ".kkkkmmkkkk.",
+    "....kmmk....",
+    ".....kk.....",
+  ],
+  METAL,
+);
+export const ITEM_HORN = sprite(
+  [
+    "...........kk.",
+    ".........kkgwk",
+    "........kgwwwk",
+    ".......kgwwwgk",
+    "kk....kmmwwgk.",
+    "kmk..kgmmwgk..",
+    "kgmkkgwwmmk...",
+    ".kgwwwwwgk....",
+    ".kgwwwwgk.....",
+    "..kkggkk......",
+    "....kk........",
+  ],
+  METAL,
+);
+
+/** The dragon's, and it wants it back. */
+export const ITEM_EGG = sprite(
+  [
+    "....kkkk....",
+    "...kmllmk...",
+    "..kmllwlmk..",
+    "..kmlwwlmk..",
+    ".kdmllwllmk.",
+    ".kmdmlllmdk.",
+    ".kmmdmlmdmk.",
+    "kdmmlmdmlmdk",
+    "kmdmllmllmmk",
+    "kdmdmllmmddk",
+    "kddmdmmdmddk",
+    ".kddmdmmddk.",
+    ".kdddmdddk..",
+    "..kkddddkk..",
+    "....kkkk....",
+  ],
+  METAL,
+);
+/** A plain gold ring, cut from the torc's cloth. */
+export const ITEM_RING = { ...ITEM_TORC };
+/** The sun's, before it was the sun. */
+/** Two of what the witch wants. Modelled, like the rest of these. */
+export const ITEM_THREAD: typeof ITEM_TORC = { ...ITEM_TORC };
+export const ITEM_STAR: typeof ITEM_TORC = { ...ITEM_TORC };
+/** And what the nomad wants, out of the temple. */
+export const ITEM_MASK: typeof ITEM_TORC = { ...ITEM_TORC };
+
+export const ITEM_COAL = sprite(
+  [
+    "......l.....",
+    "..l..lwl....",
+    "..ll.lwl.l..",
+    "...lwlwwll..",
+    "..llwwwwl...",
+    "..lwwwwwwl..",
+    ".kkmlwwwlkk.",
+    "kdkmmllmmkdk",
+    "kddkmffmkddk",
+    "kdfdkmmkdfdk",
+    "kddfddddfddk",
+    ".kddfddfddk.",
+    "..kkddddkk..",
+    "....kkkk....",
+  ],
+  METAL,
 );

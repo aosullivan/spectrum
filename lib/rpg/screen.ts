@@ -3,7 +3,7 @@
 
 import { LOOK, sixteenBit } from "@/lib/rpg/look";
 import { K, PALETTE_RGB, T, dimTable, type PaletteTable } from "@/lib/rpg/palette";
-import { EDGE_DARK, EDGE_LIGHT, EDGE_MID, PANE0, PANE_N, compose, mapInk } from "@/lib/rpg/sixteen";
+import { EDGE_DARK, EDGE_LIGHT, EDGE_MID, PANE0, PANE_N, INKS, MIX0, compose, mapInk, type InkMap } from "@/lib/rpg/sixteen";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
 export { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W };
@@ -11,8 +11,8 @@ export { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W };
 export interface Sprite {
   w: number;
   h: number;
-  /** Palette indices, T for transparent, row-major. */
-  data: Uint8Array;
+  /** Palette indices, T for transparent, row-major. Two bytes each: sixteen.ts has more than 255. */
+  data: Uint16Array;
   /**
    * Leaves rather than cloth or stone. Blown up close, a solid field of this
    * art is punched through with sky (see `blitScaled`) — a canopy two paces
@@ -26,7 +26,7 @@ export interface Sprite {
 export function sprite(rows: string[], legend: Record<string, number>): Sprite {
   const h = rows.length;
   const w = rows[0].length;
-  const data = new Uint8Array(w * h).fill(T);
+  const data = new Uint16Array(w * h).fill(T);
   for (let y = 0; y < h; y++) {
     const row = rows[y];
     for (let x = 0; x < row.length; x++) {
@@ -51,7 +51,7 @@ const flipCache = new WeakMap<Sprite, Sprite>();
 export function flippedV(spr: Sprite): Sprite {
   const hit = flipCache.get(spr);
   if (hit) return hit;
-  const data = new Uint8Array(spr.w * spr.h);
+  const data = new Uint16Array(spr.w * spr.h);
   for (let y = 0; y < spr.h; y++) {
     data.set(
       spr.data.subarray(y * spr.w, (y + 1) * spr.w),
@@ -139,7 +139,7 @@ function inFlatField(spr: Sprite, sx: number, sy: number): boolean {
 }
 
 export class Screen {
-  readonly fb = new Uint8Array(SCREEN_W * SCREEN_H);
+  readonly fb = new Uint16Array(SCREEN_W * SCREEN_H);
   /**
    * Per-pixel ground depth, set only by the relief renderer: billboards
    * behind a ridge must not paint over it. Null whenever the frame's ground
@@ -147,7 +147,11 @@ export class Screen {
    * interior drawn a frame later.
    */
   groundZ: Float32Array | null = null;
+  /** How far behind it a thing may be and still show: hills are drawn roughly. */
+  groundSlack = 24;
   private zbuf: Float32Array | null = null;
+  /** How far off what is being put down a pixel at a time is, so that stone hides it; 0, it is not. */
+  veil = 0;
 
   /** Borrow the (lazily created) depth buffer, reset to infinity. */
   acquireGroundZ(): Float32Array {
@@ -167,7 +171,7 @@ export class Screen {
    * standing in, for drawing that names its own inks and cannot take a map as
    * an argument. Whoever sets it clears it.
    */
-  inks: Uint8Array | null = null;
+  inks: InkMap | null = null;
   /**
    * Topmost ground row per column — where land meets sky. The flat renderer
    * leaves it at HORIZON (clear() resets it); the relief march records each
@@ -178,7 +182,7 @@ export class Screen {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly image: ImageData;
   /** Scratch histogram for the minifying blit; reused to stay allocation-free. */
-  private readonly tally = new Uint16Array(16);
+  private readonly tally = new Uint16Array(INKS);
 
   constructor(ctx: CanvasRenderingContext2D) {
     this.ctx = ctx;
@@ -198,12 +202,15 @@ export class Screen {
   clear(colour = K): void {
     this.fb.fill(colour);
     this.groundZ = null;
+    this.groundSlack = 24;
+    this.veil = 0;
     this.glazed = false;
     this.horizonRow.fill(HORIZON);
   }
 
   px(x: number, y: number, colour: number): void {
     if (x >= 0 && x < SCREEN_W && y >= 0 && y < SCREEN_H) {
+      if (this.veil > 0 && this.groundZ && this.groundZ[y * SCREEN_W + x] < this.veil - this.groundSlack) return;
       this.fb[y * SCREEN_W + x] = this.inks ? mapInk(this.inks, colour) : colour;
     }
   }
@@ -256,7 +263,7 @@ export class Screen {
     depth?: Float32Array | null,
     z = 0,
     shade = 0,
-    inks: Uint8Array | null = null,
+    inks: InkMap | null = null,
   ): void {
     // Distance as tone: every opaque pixel steps that many rungs down its own
     // family's ladder (see palette.ts). A lookup rather than a call per pixel
@@ -301,7 +308,7 @@ export class Screen {
           px < SCREEN_W &&
           py >= 0 &&
           py < SCREEN_H &&
-          this.groundZ[py * SCREEN_W + px] < z - 24
+          this.groundZ[py * SCREEN_W + px] < z - this.groundSlack
         ) {
           continue;
         }
@@ -355,7 +362,7 @@ export class Screen {
     dh: number,
     side: "left" | "right",
     rim: number,
-    map: Uint8Array,
+    map: InkMap,
     depth: Float32Array | null,
     z: number,
   ): void {
@@ -389,7 +396,7 @@ export class Screen {
       for (let dx = Math.max(0, -x0); dx < dxEnd; dx++) {
         const px = x0 + dx;
         if (depth && depth[px] < z) continue;
-        if (this.groundZ && this.groundZ[py * SCREEN_W + px] < z - 24) continue;
+        if (this.groundZ && this.groundZ[py * SCREEN_W + px] < z - this.groundSlack) continue;
         const colour = sample(dx, dy);
         if (colour === T) continue;
         // A twig a pixel wide stays dark: all rim and no tree is a scribble.
@@ -412,15 +419,12 @@ export class Screen {
    * decides how a shrinking sprite dies: too high and line art evaporates,
    * too low and every distant creature bloats into the same blob.
    *
-   * The histogram is sixteen wide because sprite art is sixteen colours —
-   * the ULAplus rows above them are lighting, applied to a sprite after this
-   * vote (see `blitScaled`), never authored into one. Paint a ramp index into
-   * sprite data and it would vanish here without a word: a typed array drops
-   * out-of-range writes, and the tally below only reads the ULA rows.
+   * It counts every index there is. It used to count the sixteen inks alone,
+   * which was all that art was made of; the sixteen-bit game's figures carry
+   * blends too, and each of those that won a block left a hole in the figure.
    */
   private vote(spr: Sprite, x0: number, x1: number, y0: number, y1: number): number {
     const counts = this.tally;
-    counts.fill(0);
     let opaque = 0;
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
@@ -430,17 +434,26 @@ export class Screen {
         opaque++;
       }
     }
-    const total = (x1 - x0) * (y1 - y0);
-    if (opaque * 4 < total) return T;
+    if (opaque === 0) return T;
     let best = T;
     let bestCount = 0;
-    for (let c = 0; c < 16; c++) {
-      if (counts[c] > bestCount) {
-        bestCount = counts[c];
-        best = c;
+    // Over the same few pixels again, which is fewer than there are colours,
+    // leaving the tally clear for the next.
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const c = spr.data[y * spr.w + x];
+        if (c === T) continue;
+        const n = counts[c];
+        // Of two as common, the plain ink before the blend, and of two blends
+        // the one met first: their numbers go by which was wanted soonest.
+        if (n > bestCount || (n === bestCount && n > 0 && c < MIX0 && c < best)) {
+          bestCount = n;
+          best = c;
+        }
+        counts[c] = 0;
       }
     }
-    return best;
+    return opaque * 4 < (x1 - x0) * (y1 - y0) ? T : best;
   }
 
   /**
@@ -501,7 +514,7 @@ export class Screen {
   }
 
   /** What a glass window was drawn over, T where there is none. */
-  private under: Uint8Array | null = null;
+  private under: Uint16Array | null = null;
   private glazed = false;
 
   /**
@@ -509,7 +522,7 @@ export class Screen {
    * frame with its corners off.
    */
   pane(x: number, y: number, w: number, h: number, glass = true): void {
-    this.under ??= new Uint8Array(SCREEN_W * SCREEN_H);
+    this.under ??= new Uint16Array(SCREEN_W * SCREEN_H);
     if (!this.glazed) this.under.fill(T);
     this.glazed = true;
     for (let dy = 0; dy < h; dy++) {

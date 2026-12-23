@@ -109,7 +109,7 @@ function gap(x: number, y: number, square: boolean): number {
 function build(kind: GateKind, h: number, night: boolean): Sprite {
   const w = Math.max(3, Math.round(h * GATE_ASPECT));
   const s = h / 100;
-  const data = new Uint8Array(w * h).fill(T);
+  const data = new Uint16Array(w * h).fill(T);
   const timber = kind === "timber";
   const fine = h >= 40;
   for (let py = 0; py < h; py++) {

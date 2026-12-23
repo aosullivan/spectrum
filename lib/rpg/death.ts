@@ -37,7 +37,7 @@ function leaning(source: Sprite, stage: number): Sprite {
   return cached(source, `lean-${stage}`, () => {
     const shiftMax = Math.ceil(source.h * stage * 0.17);
     const w = source.w + shiftMax;
-    const data = new Uint8Array(w * source.h).fill(T);
+    const data = new Uint16Array(w * source.h).fill(T);
     for (let y = 0; y < source.h; y++) {
       const shift = Math.round(((source.h - 1 - y) / source.h) * shiftMax);
       for (let x = 0; x < source.w; x++) {
@@ -53,7 +53,7 @@ function fallen(source: Sprite, dissolveStage: number): Sprite {
   return cached(source, `fallen-${dissolveStage}`, () => {
     const w = source.h;
     const h = Math.max(3, Math.ceil(source.w / 3));
-    const data = new Uint8Array(w * h).fill(T);
+    const data = new Uint16Array(w * h).fill(T);
     const cutoff = dissolveStage * 220;
     for (let sy = 0; sy < source.h; sy++) {
       for (let sx = 0; sx < source.w; sx++) {
@@ -73,7 +73,7 @@ export function spirit(source: Sprite, stage: number): Sprite {
     const pad = 6;
     const w = source.w + pad * 2;
     const h = source.h + 10;
-    const data = new Uint8Array(w * h).fill(T);
+    const data = new Uint16Array(w * h).fill(T);
     const progress = stage / 5;
     for (let sy = 0; sy < source.h; sy++) {
       for (let sx = 0; sx < source.w; sx++) {

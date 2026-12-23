@@ -3,23 +3,23 @@
 // than like two different games stitched together.
 
 import { LOOK, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { PARAPET, ROOF_HATCH } from "@/lib/rpg/tower";
 import {
   LANDMARK_MAP,
-  ROOF_INKS,
   rimInk,
   rimLit,
   silhouetteMap,
   sunSide,
   woodLight,
+  type Leaf,
   type SunSide,
 } from "@/lib/rpg/lowsun";
 import { gateSprite, type GateKind } from "@/lib/rpg/gates";
 import { redrawn } from "@/lib/rpg/redrawn";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
-import { scenerySprite } from "@/lib/rpg/woods";
+import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, T } from "@/lib/rpg/palette";
+import { mixInk } from "@/lib/rpg/sixteen";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, RAMP_G0, T } from "@/lib/rpg/palette";
 import {
   HORIZON,
   HUD_TOP,
@@ -74,6 +74,45 @@ export function eyeOf(cam: CameraState): { ex: number; ey: number } {
 /** The screen column the mage stands in. */
 export function mageColumn(cam: CameraState): number {
   return Math.round(128 + ((cam.aside ?? 0) * FOCAL) / CAM_BACK);
+}
+
+/** Where a thing lies from the mage: how far on, and how far out of line. */
+export interface Bearing {
+  along: number;
+  /** World units outside what counts as straight ahead; 0 is dead on. */
+  off: number;
+  /** The same from the nearest line anyone would aim down, for choosing between two. */
+  line: number;
+}
+
+/**
+ * How well a thing is lined up, as the player sees it. In a fight the eye
+ * stands to the mage's left, so two lines look straight ahead: the middle of
+ * the screen, and the column the mage is in. Lined up with either, or anywhere
+ * between, is lined up. Judged from the mage's own line alone, nothing near
+ * that was put in the middle of the screen could be hit at all.
+ */
+export function bearingOf(cam: CameraState, fx: number, fy: number, x: number, y: number): Bearing {
+  const dx = x - cam.x;
+  const dy = y - cam.y;
+  const along = dx * fx + dy * fy;
+  const lat = dx * fy - dy * fx;
+  const aside = cam.aside ?? 0;
+  const middle = -aside;
+  const over = (aside * Math.max(0, along)) / CAM_BACK;
+  return {
+    along,
+    off: Math.max(0, middle - lat, lat - over),
+    line: Math.min(Math.abs(lat - middle), Math.abs(lat), Math.abs(lat - over)),
+  };
+}
+
+/**
+ * How far out of line a shot forgives, for a thing this tall this far off.
+ * Kinder with distance, where a hair's turn is a wide miss.
+ */
+export function forgives(height: number, along: number): number {
+  return Math.max(12, height * 0.55, along * 0.15);
 }
 
 /**
@@ -204,6 +243,8 @@ export function collectBillboards(
     sprite: Sprite;
     /** Modelled scenery, drawn by its own blit. */
     wood: Sprite | null;
+    rock: boolean;
+    leaf: Leaf;
     /** Already lit and coloured: no silhouette, no recolouring. */
     modelled: boolean;
     landmark?: boolean;
@@ -310,6 +351,8 @@ export function collectBillboards(
       h,
       sprite,
       wood,
+      rock: isRock(it.sprite),
+      leaf: leafOf(it.sprite, it.x, it.y),
       modelled: figure !== undefined,
       landmark: it.landmark,
       scenery: it.scenery,
@@ -354,8 +397,6 @@ export function collectBillboards(
       ? FLASH[it.flash]
       : it.modelled
       ? null
-      : sixteenBit() && (it.sprite === PARAPET || it.sprite === ROOF_HATCH)
-      ? ROOF_INKS
       : low
       ? it.scenery
         ? silhouetteMap(it.z)
@@ -411,7 +452,7 @@ export function collectBillboards(
           drawHalo(s, it.sprite, it.screenX, footY, w, it.h, depth, it.z);
         }
         if (it.wood) {
-          const light = woodLight(it.z);
+          const light = woodLight(it.z, it.rock, it.leaf);
           s.blitLit(it.wood, it.screenX, footY, w, it.h, it.sunSide, light.rim, light.map, depth, it.z);
           return;
         }
@@ -524,7 +565,8 @@ function drawGlow(
   // and one cyan pixel in front of a dithered wall is indistinguishable from
   // the wall. Close up it dithers, far off it goes solid — the opposite of
   // the distance fade, and the only way it survives the far end of the hall.
-  const solid = rx <= 7;
+  const many = sixteenBit();
+  const solid = many || rx <= 7;
   for (let dy = -ry; dy <= ry; dy++) {
     for (let dx = -rx; dx <= rx; dx++) {
       const n = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
@@ -534,7 +576,7 @@ function drawGlow(
       if (y < HORIZON || y >= HUD_TOP) continue;
       if (depth && x >= 0 && x < SCREEN_W && depth[x] < z) continue;
       if (!solid && ((x + y) & 1) !== 0) continue;
-      s.px(x, y, n < 0.4 ? BC : C);
+      s.px(x, y, many ? (n < 0.3 ? C : mixInk(C, RAMP_G0 + 1)) : n < 0.4 ? BC : C);
     }
   }
 }

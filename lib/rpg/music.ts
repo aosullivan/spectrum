@@ -1,289 +1,16 @@
-// Music for the sixteen-bit look: three tunes to choose between.
+// The players: what turns a score into something to listen to.
 //
-// A tune is a score, not a recording. Each part is a line of notes for one
-// instrument, and it is played into a loop when it is first wanted, the way
-// that console would have done it: single cycles of a waveform read round and
-// round at the pitch of the note, eight voices or so, all of it through one
-// soft echo. `play` has no browser in sight; sound.ts does the rest.
+// Each part of a tune is a line of notes for one instrument, and the whole of
+// it is played into a loop when it is first wanted, the way that console would
+// have done it: single cycles of a waveform read round and round at the pitch
+// of the note, eight voices or so, all of it through one soft echo. `play` has
+// no browser in sight; sound.ts does the rest.
 
+import type { Part, Struck, Tune, Voice } from "@/lib/rpg/notation";
 import { dice } from "@/lib/rpg/sampled";
 
 /** The console ran its sound at this rate, and half the character is in that. */
 export const MUSIC_RATE = 32000;
-
-type Voice =
-  | "flute"
-  | "oboe"
-  | "horn"
-  | "brass"
-  | "strings"
-  | "choir"
-  | "harp"
-  | "bell"
-  | "bass"
-  | "timpani"
-  | "snare"
-  | "cymbal";
-
-/** Beats, and semitones as MIDI counts them. */
-interface Struck {
-  at: number;
-  len: number;
-  key: number;
-  vol: number;
-}
-interface Part {
-  say: Voice;
-  vol: number;
-  /** -1 left to 1 right. */
-  pan: number;
-  notes: readonly Struck[];
-}
-export interface Tune {
-  name: string;
-  /** Beats to the minute, beats to the bar, and bars before it comes round. */
-  pace: number;
-  beats: number;
-  bars: number;
-  /** The echo, in beats, so that it falls in time. */
-  echo: number;
-  parts: readonly Part[];
-}
-
-// ------------------------------------------------------------------- scores
-
-const LETTER: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const bend = (s: string) => (s.includes("#") ? 1 : 0) - (s.includes("b") ? 1 : 0);
-
-/** "F#5" to a number of semitones. */
-function keyOf(name: string): number {
-  return 12 * (Number(name.at(-1)) + 1) + LETTER[name[0]] + bend(name);
-}
-
-/**
- * A line of tune: bars between strokes, each note a name and its beats, "-" for
- * a rest. A bar left empty is silent. `from` is the bar it starts at.
- */
-function line(from: number, beats: number, score: string): Struck[] {
-  const out: Struck[] = [];
-  score.split("|").forEach((bar, b) => {
-    let at = 0;
-    for (const word of bar.trim().split(/\s+/).filter(Boolean)) {
-      const [name, count] = word.split(":");
-      const len = Number(count);
-      // The first of the bar leans, and what falls between beats is lighter.
-      const vol = at === 0 ? 1 : at % 1 === 0 ? 0.92 : 0.82;
-      if (name !== "-") out.push({ at: (from + b) * beats + at, len, key: keyOf(name), vol });
-      at += len;
-    }
-    if (at !== 0 && Math.abs(at - beats) > 1e-6) throw new Error(`bar ${from + b} has ${at} beats: ${bar}`);
-  });
-  return out;
-}
-
-/** The notes of a chord: "Bb", "Gm", "Bdim". */
-function chordOf(name: string): number[] {
-  const root = (LETTER[name[0]] + bend(name[1] === "#" || name[1] === "b" ? name[1] : "") + 12) % 12;
-  const kind = name.replace(/^[A-G][#b]?/, "");
-  return [0, kind === "" ? 4 : 3, kind === "dim" ? 6 : 7].map((n) => (root + n) % 12);
-}
-const rootOf = (name: string, low: number) => low + ((chordOf(name)[0] - low + 120) % 12);
-
-/** Every note of the chord from `low` upward, so that near chords share notes. */
-function rungs(name: string, low: number): number[] {
-  const tones = chordOf(name);
-  return Array.from({ length: 36 }, (_, i) => low + i).filter((k) => tones.includes(k % 12));
-}
-
-/** Something played over each chord in turn, a bar to a chord. */
-function over(from: number, beats: number, chords: string, play: (chord: string, bar: number) => Struck[]): Struck[] {
-  return chords
-    .trim()
-    .split(/\s+/)
-    .flatMap((c, b) => play(c, b).map((n) => ({ ...n, at: n.at + (from + b) * beats })));
-}
-/** A broken chord, climbing the rungs given. */
-const broken = (low: number, order: readonly number[], every: number, ring: number) => (chord: string): Struck[] => {
-  const r = rungs(chord, low);
-  return order.map((n, i) => ({ at: i * every, len: ring, key: r[n], vol: i === 0 ? 1 : i % 2 ? 0.74 : 0.86 }));
-};
-/** Three notes held for the bar. */
-const held = (low: number, len: number) => (chord: string): Struck[] =>
-  rungs(chord, low)
-    .slice(0, 3)
-    .map((key) => ({ at: 0, len, key, vol: 1 }));
-
-/** Beats of a bar that something without a pitch falls on. */
-const hits = (from: number, bars: number, beats: number, key: number, on: ReadonlyArray<readonly [number, number]>) =>
-  Array.from({ length: bars }, (_, b) => on.map(([at, vol]): Struck => ({ at: (from + b) * beats + at, len: 0.5, key, vol }))).flat();
-
-// ---- One: wistful. An open road and the light going.
-
-const MOOR_A = "Dm Bb F C Dm Bb Gm A";
-const MOOR_B = "Dm Bb F C Gm Dm A Dm";
-const MOOR_C = "Bb C Am Dm Bb C Gm A";
-const MOOR_ALL = `${MOOR_A} ${MOOR_B} ${MOOR_C}`;
-
-const moor: Tune = {
-  name: "THE LONG MOOR",
-  pace: 88,
-  beats: 4,
-  bars: 24,
-  echo: 0.75,
-  parts: [
-    {
-      say: "flute",
-      vol: 1,
-      pan: 0.12,
-      notes: [
-        ...line(0, 4, `D5:1.5 E5:.5 F5:1 A5:1 | G5:1.5 F5:.5 D5:2 | C5:1.5 D5:.5 F5:1 G5:1 | E5:3 -:1 |
-          D5:1.5 E5:.5 F5:1 A5:1 | Bb5:1.5 A5:.5 F5:2 | G5:1 F5:.5 E5:.5 D5:1 Bb4:1 | C#5:3 E5:1`),
-        ...line(8, 4, `A5:2 F5:1 E5:.5 F5:.5 | D5:2.5 C5:.5 D5:1 | A5:2 G5:.5 F5:.5 G5:.5 A5:.5 | G5:3 E5:1 |
-          Bb5:1.5 A5:.5 G5:1 F5:1 | A5:1.5 G5:.5 F5:1 D5:1 | E5:1.5 F5:.5 E5:1 C#5:1 | D5:4`),
-        // The strings have the tune now, and it only answers.
-        ...line(16, 4, "| | | -:2 A5:1 D6:1 | D6:3 -:1 | C6:3 -:1 | D6:4 | C#6:3 -:1"),
-      ],
-    },
-    {
-      say: "strings",
-      vol: 0.95,
-      pan: -0.15,
-      notes: line(16, 4, `F5:2 D5:1 F5:1 | G5:2 E5:1 G5:1 | A5:1.5 G5:.5 E5:2 | F5:1.5 E5:.5 D5:2 |
-        D5:1 F5:1 Bb5:1.5 A5:.5 | G5:1.5 A5:.5 G5:1 E5:1 | Bb5:1 A5:1 G5:1 F5:1 | E5:2 C#5:2`),
-    },
-    { say: "horn", vol: 0.5, pan: -0.3, notes: line(8, 4, "F4:4 | F4:4 | A4:4 | G4:4 | Bb4:4 | A4:4 | G4:2 E4:2 | F4:4") },
-    { say: "harp", vol: 0.8, pan: 0.35, notes: over(0, 4, MOOR_ALL, broken(50, [0, 2, 3, 4, 5, 4, 3, 2], 0.5, 1.6)) },
-    { say: "strings", vol: 0.26, pan: -0.35, notes: over(4, 4, MOOR_ALL.split(" ").slice(4).join(" "), held(55, 3.9)) },
-    {
-      say: "bass",
-      vol: 1.1,
-      pan: 0,
-      notes: over(4, 4, MOOR_ALL.split(" ").slice(4).join(" "), (c) => [
-        { at: 0, len: 2.8, key: rootOf(c, 38), vol: 1 },
-        { at: 3, len: 0.9, key: rootOf(c, 38) + (c === "A" ? 0 : 7), vol: 0.7 },
-      ]),
-    },
-    { say: "bell", vol: 0.5, pan: 0.5, notes: line(3, 4, "-:2 G6:1 E6:1 | | | | -:2 E6:1 A6:1 | | | | | | | | -:2 A6:1 D6:1") },
-    { say: "cymbal", vol: 0.5, pan: 0.2, notes: [{ at: 60, len: 4, key: 1, vol: 1 }] },
-  ],
-};
-
-// ---- Two: driving. Going there anyway.
-
-const RIDE_A = "Em C D Em Em C D B";
-const RIDE_B = "G D Am Em C G Am B";
-const RIDE_C = "Em C D Em C D B Em";
-const RIDE_ALL = `${RIDE_A} ${RIDE_B} ${RIDE_C}`;
-const gallop = (chord: string): Struck[] =>
-  [0, 1, 2, 3].flatMap((b) => {
-    const low = rootOf(chord, 35);
-    return [
-      { at: b, len: 0.42, key: low, vol: b === 0 ? 1 : 0.86 },
-      { at: b + 0.5, len: 0.2, key: low, vol: 0.62 },
-      { at: b + 0.75, len: 0.2, key: b === 3 ? low + 7 : low, vol: 0.72 },
-    ];
-  });
-
-const ride: Tune = {
-  name: "RIDE FOR THE KEEP",
-  pace: 132,
-  beats: 4,
-  bars: 24,
-  echo: 0.5,
-  parts: [
-    {
-      say: "brass",
-      vol: 0.9,
-      pan: 0.08,
-      notes: [
-        ...line(0, 4, `E5:1.5 B4:.5 E5:1 F#5:1 | G5:2 F#5:.5 E5:.5 G5:1 | F#5:1.5 D5:.5 A4:1 D5:1 | E5:3 -:1 |
-          E5:1.5 B4:.5 E5:1 F#5:1 | G5:1 A5:1 B5:1.5 A5:.5 | A5:1.5 G5:.5 F#5:1 D5:1 | D#5:3 F#5:1`),
-        ...line(16, 4, `E5:1.5 B4:.5 E5:1 F#5:1 | G5:2 F#5:.5 E5:.5 G5:1 | F#5:1.5 D5:.5 A4:1 D5:1 | E5:3 B4:1 |
-          C5:1 E5:1 G5:1.5 A5:.5 | F#5:1 A5:1 D6:1.5 C6:.5 | B5:1.5 A5:.5 F#5:1 D#5:1 | E5:3 -:1`),
-      ],
-    },
-    {
-      say: "strings",
-      vol: 0.95,
-      pan: -0.12,
-      notes: line(8, 4, `B5:2 A5:1 G5:1 | A5:2 F#5:1 D5:1 | C5:1 E5:1 A5:1.5 G5:.5 | G5:2 E5:2 |
-        E5:1 G5:1 C6:1.5 B5:.5 | B5:1.5 A5:.5 G5:2 | A5:1 G5:1 E5:1 C5:1 | D#5:1 F#5:1 B5:2`),
-    },
-    {
-      say: "horn",
-      vol: 0.62,
-      pan: -0.32,
-      notes: [
-        ...line(8, 4, "D4:4 | F#4:4 | E4:4 | B4:4 | G4:4 | D4:4 | E4:4 | F#4:2 D#4:2"),
-        ...line(16, 4, `B4:1.5 G4:.5 B4:1 B4:1 | E5:2 D5:.5 C5:.5 E5:1 | D5:1.5 A4:.5 F#4:1 A4:1 | B4:3 G4:1 |
-          G4:1 C5:1 E5:1.5 E5:.5 | D5:1 F#5:1 A5:1.5 A5:.5 | F#5:1.5 F#5:.5 D#5:1 B4:1 | B4:3 -:1`),
-      ],
-    },
-    { say: "strings", vol: 0.8, pan: 0.38, notes: over(0, 4, RIDE_ALL, broken(55, [2, 1, 0, 1, 2, 1, 0, 1], 0.5, 0.3)) },
-    { say: "strings", vol: 0.22, pan: -0.4, notes: over(8, 4, `${RIDE_B} ${RIDE_C}`, held(55, 3.8)) },
-    { say: "bass", vol: 1.05, pan: 0, notes: over(0, 4, RIDE_ALL, gallop) },
-    {
-      say: "timpani",
-      vol: 0.8,
-      pan: -0.1,
-      notes: over(0, 4, RIDE_ALL, (c, b) => {
-        const low = rootOf(c, 35);
-        const roll = b % 8 === 7 ? [2.5, 3, 3.25, 3.5, 3.75] : [];
-        return [{ at: 0, len: 1, key: low, vol: 1 }, { at: 2, len: 1, key: low, vol: 0.7 }, ...roll.map((at) => ({ at, len: 0.4, key: low, vol: at * 0.22 }))];
-      }),
-    },
-    { say: "snare", vol: 1.1, pan: 0.14, notes: hits(0, 24, 4, 1, [[1, 1], [1.75, 0.35], [2.5, 0.45], [3, 1], [3.5, 0.4], [3.75, 0.5]]) },
-    { say: "cymbal", vol: 0.8, pan: 0.25, notes: [0, 8, 16].map((b) => ({ at: b * 4, len: 0.1, key: 1, vol: 1 })) },
-  ],
-};
-
-// ---- Three: eerie. Whatever runs under the ground, and has always run there.
-
-const LEY_A = "Am Fm Am Fm C Ab Bdim E";
-const LEY_B = "F G Em Am Dm Am Ab E";
-const LEY_ALL = `${LEY_A} ${LEY_A} ${LEY_B}`;
-const LEY_TUNE = `E5:1 A5:1 B5:1 | C6:2 Ab5:1 | E5:1 A5:1 C6:1 | C6:1 Ab5:2 |
-  G5:2 E5:1 | Eb5:1 Ab5:1 C6:1 | B5:2 F5:1 | E5:1 G#5:2`;
-
-const ley: Tune = {
-  name: "LEY LIGHTS",
-  pace: 92,
-  beats: 3,
-  bars: 24,
-  echo: 1,
-  parts: [
-    {
-      say: "bell",
-      vol: 1.5,
-      pan: 0.18,
-      notes: [
-        ...line(0, 3, LEY_TUNE),
-        ...line(8, 3, `E5:1 A5:1 B5:1 | C6:2 Ab5:1 | A5:1 C6:1 E6:1 | C6:1 Ab5:2 |
-          E6:1.5 D6:.5 C6:1 | Eb6:1 C6:1 Ab5:1 | F5:1 B5:1 D6:1 | B5:2 G#5:1`),
-        ...line(16, 3, "| | | -:1 E6:1 A6:1 | | | | -:1 E6:1 B6:1"),
-      ],
-    },
-    {
-      say: "flute",
-      vol: 0.8,
-      pan: -0.2,
-      notes: [
-        // Under the bells the second time, slowly, an octave down.
-        ...line(8, 3, "A4:3 | Ab4:3 | C5:3 | Ab4:3 | G4:3 | Ab4:3 | F4:3 | G#4:2 B4:1"),
-        ...line(16, 3, `A5:1.5 G5:.5 F5:1 | B5:1.5 A5:.5 G5:1 | G5:1 B5:1 E6:1 | C6:3 |
-          A5:1 D6:1 F6:1 | E6:1.5 D6:.5 C6:1 | Eb6:2 C6:1 | B5:1 G#5:1 E5:1`),
-      ],
-    },
-    { say: "choir", vol: 0.34, pan: 0, notes: over(0, 3, LEY_ALL, held(57, 2.95)) },
-    { say: "harp", vol: 0.75, pan: 0.4, notes: over(4, 3, LEY_ALL.split(" ").slice(4).join(" "), broken(45, [0, 2, 3, 4, 3, 2], 0.5, 1.5)) },
-    { say: "strings", vol: 0.26, pan: -0.3, notes: over(16, 3, LEY_B, held(60, 2.9)) },
-    { say: "bass", vol: 1, pan: 0, notes: over(0, 3, LEY_ALL, (c) => [{ at: 0, len: 2.7, key: rootOf(c, 33), vol: 1 }]) },
-    { say: "timpani", vol: 0.4, pan: -0.1, notes: [0, 8, 16].map((b) => ({ at: b * 3, len: 2, key: 33 + (b === 16 ? 8 : 0), vol: 1 })) },
-    { say: "cymbal", vol: 0.45, pan: -0.3, notes: [{ at: 45, len: 3, key: 1, vol: 1 }] },
-  ],
-};
-
-export const TUNES: readonly Tune[] = [moor, ride, ley];
 
 // -------------------------------------------------------------- instruments
 
@@ -305,7 +32,7 @@ interface Tone {
 /** A hump in the spectrum that stays put as the note moves, as a throat's does. */
 const hump = (hz: number, at: number, wide: number) => Math.exp(-(((hz - at) / wide) ** 2));
 
-const TONES: Record<Exclude<Voice, "timpani" | "snare" | "cymbal" | "bell">, Tone> = {
+const TONES: Record<Exclude<Voice, "timpani" | "drum" | "snare" | "cymbal" | "bell">, Tone> = {
   flute: { over: (n) => [0, 1, 0.34, 0.16, 0.05, 0.02][n] ?? 0, attack: 0.05, release: 0.12, vibrato: 0.006, breath: 0.05 },
   oboe: { over: (n, hz) => 0.25 / n + hump(hz, 1300, 700) * 0.7, attack: 0.03, release: 0.1, vibrato: 0.005 },
   horn: { over: (n, hz) => (1 / n) * Math.exp(-hz / 900), attack: 0.06, release: 0.16, wide: 0.0016 },
@@ -319,6 +46,17 @@ const TONES: Record<Exclude<Voice, "timpani" | "snare" | "cymbal" | "bell">, Ton
     vibrato: 0.004,
   },
   strings: { over: (n, hz) => (1 / n) * Math.exp(-hz / 3200), attack: 0.07, release: 0.2, wide: 0.0042, vibrato: 0.004 },
+  lute: {
+    over: (n) => 1 / n ** 1.7,
+    first: (n) => 1 / n ** 0.8,
+    dims: 10,
+    dies: 3.4,
+    attack: 0.002,
+    release: 0.12,
+  },
+  reed: { over: (n, hz) => 0.4 / n + hump(hz, 480, 260) * 0.9, attack: 0.028, release: 0.08, vibrato: 0.003 },
+  // Pipes, not a voice: only the octaves and the fifths of it, and it neither swells nor sways.
+  organ: { over: (n) => [0, 1, 0.8, 0.42, 0.5, 0, 0.24, 0, 0.3][n] ?? 0, attack: 0.03, release: 0.22, wide: 0.0012 },
   choir: {
     over: (n, hz) => (0.35 / n) * Math.exp(-hz / 700) + (hump(hz, 640, 230) + hump(hz, 1080, 220) * 0.5 + hump(hz, 2600, 400) * 0.09) / n ** 0.3,
     attack: 0.3,
@@ -391,6 +129,24 @@ function sound(out: Sides, start: number, part: Part, n: Struck, hold: number, s
   };
   const roll = dice(seed * 7919 + 13);
   const dt = 1 / MUSIC_RATE;
+
+  if (say === "drum") {
+    // A skin and a hand: the low ones are the flat of it, the high ones the fingers.
+    const count = Math.ceil(0.4 * MUSIC_RATE);
+    const hz = pitch(n.key);
+    const slap = Math.min(1, Math.max(0, (n.key - 40) / 30));
+    let phase = 0;
+    let low = 0;
+    for (let i = 0; i < count; i++) {
+      const t = i * dt;
+      phase += hz * (1 + 0.35 * Math.exp(-t * 60)) * dt;
+      low += (roll() - low) * (0.15 + slap * 0.5);
+      const skin = Math.sin(phase * 6.2832) * Math.exp(-t * (11 + slap * 16)) * (1 - slap * 0.45);
+      const hand = low * Math.exp(-t * 70) * (0.5 + slap * 0.6);
+      put(i, (skin + hand) * 0.8 * Math.min(1, (count - i) / 400));
+    }
+    return;
+  }
 
   if (say === "timpani" || say === "snare" || say === "cymbal") {
     const swell = say === "cymbal" && n.len > 1 ? hold : 0;

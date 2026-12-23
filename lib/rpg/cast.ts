@@ -6,7 +6,7 @@
 // are a hundred to the figure's height, feet at the bottom, x from the middle.
 
 import {
-  ELF_ARCHER, GHOUL, NPC_HERMIT, NPC_SEER, NPC_SHADE, SPIDER, WATER_SPIRIT,
+  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
 } from "@/lib/rpg/bestiary";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
@@ -15,7 +15,7 @@ import {
 } from "@/lib/rpg/reference-art.generated";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Clay, Figure, Material } from "@/lib/rpg/sculpt";
-import { VILLAGE_INNKEEPER, VILLAGE_WANDERER } from "@/lib/rpg/village";
+import { TOWN_BAKER, TOWN_CHILD, TOWN_REEVE, TOWN_WATCH, VILLAGE_INNKEEPER, VILLAGE_WANDERER } from "@/lib/rpg/village";
 
 const TAU = Math.PI * 2;
 
@@ -38,6 +38,9 @@ const SHROUD = mat(0.5, K, K, B, BB);
 const SCALE = mat(0.5, K, R, BR, BR);
 const BELLY = mat(0.5, R, Y, BY);
 const CHITIN = mat(0.4, K, K, B, BB);
+const CROW = mat(0.4, K, K, B, BB);
+const ROCK = mat(0.4, K, B, W, W);
+const WEB = mat(0.5, K, B, B);
 const LIGHT: Material = { inks: [C, BC, BW], blend: 0.8, glows: true };
 
 /** A two-legged stride seen from the front: how far each foot is off the ground. */
@@ -238,6 +241,278 @@ const spider: Figure = {
   },
 };
 
+/**
+ * A raven coming at you. At this size a bird is its wings, so they are most of
+ * it: broad, fingered at the ends, and never still but when it stoops.
+ */
+const raven: Figure = {
+  aspect: 2.1, frames: 8, fps: 13,
+  build(c, p, stance) {
+    // How high the wingtips are, 1 up to -1 down.
+    const beat = stance === "wind" ? 1.15 : Math.cos(p * TAU);
+    const b = stance ? 0 : beat * 5;
+    for (const d of [-1, 1]) {
+      if (stance === "strike") {
+        // Folded back, and all of it going one way.
+        c.plate([[d * 8, 40], [d * 44, 8], [d * 58, -2], [d * 50, 22], [d * 30, 52], [d * 10, 64]], CROW, 0.5);
+        c.plate([[d * 14, 44], [d * 42, 16], [d * 34, 40], [d * 12, 58]], CROW, 0.85, { fused: true });
+        continue;
+      }
+      const ex = d * 46;
+      const ey = 46 - beat * 24 + b;
+      const tx = d * (100 - Math.abs(beat) * 12);
+      const ty = 48 - beat * 42 + b;
+      // Flight feathers first, each its own finger; then the arm over them.
+      for (let i = 0; i < 5; i++) {
+        const q = i / 4;
+        const rx = ex + (tx - ex) * (0.25 + q * 0.6);
+        const ry = ey + (ty - ey) * (0.25 + q * 0.6);
+        c.limb(rx, ry, rx + d * (4 + q * 12), ry + 25 - q * 15 + beat * 4, 6.5, 2.4, CROW, { lift: -0.1 });
+      }
+      c.plate([[d * 8, 40 + b], [ex, ey - 5], [ex + d * 8, ey + 23], [d * 10, 68 + b]], CROW, 0.35);
+      c.limb(d * 8, 44 + b, ex, ey, 7, 5.5, CROW, { lift: 0.2 });
+      c.limb(ex, ey, tx, ty, 5.5, 2.2, CROW, { lift: 0.2, fused: true });
+    }
+    c.plate([[-9, 62 + b], [9, 62 + b], [15, 90 + b], [0, 84 + b], [-15, 90 + b]], CROW, 0.3);
+    c.ball(0, 54 + b, 14, 19, CROW, { lift: 0.08 });
+    // Feet out in front when it means it.
+    const claw = stance ? 14 : 4;
+    for (const d of [-1, 1]) {
+      c.limb(d * 6, 68 + b, d * 9, 74 + claw + b, 2, 1.6, GOLD);
+      if (stance) for (const k of [-1, 0, 1]) c.limb(d * 9, 74 + claw, d * 9 + k * 5, 82 + claw, 1.6, 0.7, GOLD);
+    }
+    c.ball(0, 34 + b, 10.5, 10, CROW, { lift: 0.16 });
+    c.limb(0, 35 + b, 0, 48 + b, 4.4, 1, GOLD);
+    c.spot(-5, 32 + b, 2.4, BR).spot(5, 32 + b, 2.4, BR);
+  },
+};
+
+/** Stone that flies. On its tower it is only stone, but for the eyes. */
+const gargoyle: Figure = {
+  aspect: 1.5, frames: 8, fps: 7,
+  build(c, p, stance) {
+    const sitting = stance === "perch";
+    const beat = stance === "wind" ? 1.2 : stance === "strike" ? -0.5 : sitting ? 0.7 : Math.cos(p * TAU);
+    const b = stance ? (stance === "strike" ? 6 : sitting ? 9 : 0) : beat * 4;
+    for (const d of [-1, 1]) {
+      // A bat's wing: one long finger over a web scalloped between the others.
+      const sx = d * 14;
+      const sy = 34 + b;
+      const wx = d * (sitting ? 34 : 44);
+      const wy = sitting ? 2 : 24 - beat * 20 + b;
+      const tx = d * (sitting ? 42 : 73);
+      const ty = sitting ? 62 : 40 - beat * 24 + b;
+      const web = (q: number, drop: number): [number, number] => [wx + (tx - wx) * q, wy + (ty - wy) * q + drop];
+      c.plate([[sx, sy], [wx, wy], [tx, ty], web(0.72, 20), web(0.55, 34), web(0.2, 30), web(0, 46), [d * 22, 52 + b], [d * 13, 62 + b]], WEB, 0.45, { folds: 1, foldDepth: 0.12 });
+      c.limb(wx, wy, ...web(0.55, 33), 2.2, 1, ROCK, { lift: 0.1 });
+      c.limb(wx, wy, ...web(0, 45), 2.2, 1, ROCK, { lift: 0.1 });
+      c.limb(sx, sy, wx, wy, 4.6, 3.4, ROCK, { lift: 0.15 }).limb(wx, wy, tx, ty, 3.2, 1.2, ROCK, { lift: 0.15, fused: true });
+      c.limb(wx, wy, wx + d * 2, wy - 8, 2, 0.7, BONE);
+    }
+    // Haunches drawn up under it, and out straight when it drops.
+    for (const d of [-1, 1]) {
+      const down = stance === "strike" ? 97 : sitting ? 97 : 88 + Math.sin(p * TAU + d) * 3;
+      c.limb(d * 9, 66 + b, d * 21, 74 + b * 0.5, 9, 7, ROCK).limb(d * 21, 74 + b * 0.5, d * 14, down - 3, 5.5, 4, ROCK, { fused: true });
+      for (const k of [-1, 0, 1]) c.limb(d * 14, down - 3, d * 14 + k * 6, down + 2, 2.2, 0.8, BONE);
+    }
+    c.ball(0, 50 + b, 18, 20, ROCK);
+    c.ball(0, 55 + b, 12, 13, ROCK, { lift: 0.14, fused: true });
+    for (const d of [-1, 1]) {
+      const [hx, hy] = stance === "wind" ? [d * 26, 14] : stance === "strike" ? [d * 22, 80] : sitting ? [d * 8, 82] : [d * 25, 66 + b];
+      const [ex, ey] = stance === "wind" ? [d * 30, 34] : [d * 27, 52 + b];
+      c.limb(d * 16, 40 + b, ex, ey, 6.5, 5, ROCK).limb(ex, ey, hx, hy, 5, 4.4, ROCK, { fused: true });
+      for (const k of [-1, 0, 1]) c.limb(hx, hy, hx + k * 5, hy + (stance === "wind" ? -9 : 9), 2.2, 0.7, BONE);
+    }
+    c.ball(0, 24 + b, 13, 12, ROCK, { lift: 0.06 });
+    for (const d of [-1, 1]) {
+      c.limb(d * 8, 15 + b, d * 17, 2 + b, 3.6, 0.9, BONE);
+      c.plate([[d * 11, 22 + b], [d * 25, 14 + b], [d * 13, 30 + b]], ROCK, 0.6);
+    }
+    c.limb(-10, 20 + b, 10, 20 + b, 2.4, 2.4, ROCK, { lift: -0.3 });
+    c.spot(-5, 23.5 + b, 2.3, BY).spot(5, 23.5 + b, 2.3, BY);
+    c.ball(0, 32 + b, 7.5, 5, ROCK, { lift: 0.1 });
+    c.cut(-6, 33 + b, 6, 33 + b);
+    c.limb(-4, 33 + b, -4.5, 38 + b, 1.4, 0.5, BONE).limb(4, 33 + b, 4.5, 38 + b, 1.4, 0.5, BONE);
+  },
+};
+
+const POT = mat(0.3, K, K, B, W);
+const SAND = mat(0.8, R, Y, BY);
+const SANDY = mat(0.6, K, R, Y);
+const TROLL_GREEN = mat(0.55, K, G, Y, BY);
+const TROLL_MAUVE = mat(0.55, K, B, M, BM);
+const TROLL_BLUE = mat(0.5, K, B, BB, W);
+const OX = mat(0.5, K, R, Y);
+const FIEND = mat(0.5, K, R, BR);
+const HORN = mat(0.4, K, K, W);
+
+/** Mostly stomach. The arms reach the ground, which saves it bending down. */
+function troll(skin: Material, cloth: Material, extra: (c: Clay, b: number) => void): Figure {
+  return {
+    aspect: 1.16, frames: 8, fps: 5,
+    build(c, p, stance) {
+      const s = stance ? { l: 0, r: 0, sway: 0 } : stride(p);
+      const b = stance === "perch" ? 13 : stance === "wind" ? 9 : stance === "strike" ? 12 : Math.abs(s.sway) * -1.6;
+      const sw = s.sway * 1.6;
+      for (const [d, up] of [[-1, s.l], [1, s.r]] as const) {
+        leg(c, d * 14, 76, d * 5, up * 0.7, 10, skin, skin);
+        for (const k of [-1, 0, 1]) c.ball(d * 20 + k * 5, 98 - up * 5, 2.6, 2.2, skin);
+      }
+      if (!stance) c.limb(41, 84 + sw, 50, 20 + sw, 3.6, 9.5, WOOD, { folds: 2 }).limb(51, 34 + sw, 59, 27 + sw, 2.6, 1.4, WOOD);
+      c.ball(sw * 0.4, 55 + b, 28, 25, skin);
+      c.ball(sw * 0.4, 62 + b, 21, 16, skin, { lift: 0.16, fused: true });
+      c.spot(sw * 0.4, 68 + b, 1.6, K);
+      c.drape([[76 + b, -23, 23], [82 + b, -20, 20], [93, -13, 13]], cloth, { folds: 4, ragged: 3 });
+      c.limb(-23, 76 + b, 23, 76 + b, 2.4, 2.4, LEATHER);
+      const hand = (x: number, y: number) => {
+        c.ball(x, y, 8.4, 7.6, skin, { lift: 0.06 });
+        for (const k of [-1, 0, 1]) c.limb(x + k * 4.4, y + 3, x + k * 5, y + 8.6, 2.4, 1.8, skin);
+      };
+      if (stance === "perch") {
+        // A piece of the floor, and about to be let go of.
+        for (const d of [-1, 1]) c.limb(d * 25, 38 + b, d * 40, 34, 10.5, 8.5, skin).limb(d * 40, 34, d * 21, 13, 8.5, 7, skin, { fused: true });
+        c.ball(0, 9, 25, 9.6, ROCK, { lift: 0.1 });
+        c.cut(-12, 4, -4, 12, B).cut(8, 3, 14, 11, B);
+        for (const d of [-1, 1]) c.ball(d * 19, 15, 7, 5.6, skin);
+      } else if (stance === "wind") {
+        for (const d of [-1, 1]) c.limb(d * 25, 38 + b, d * 40, 32, 10.5, 8.5, skin).limb(d * 40, 32, d * 24, 12, 8.5, 7, skin, { fused: true });
+        c.limb(-34, 11, 44, 8, 4, 10, WOOD, { folds: 2, lift: 0.2 }).limb(24, 5, 31, 0, 2.6, 1.2, WOOD);
+        for (const d of [-1, 1]) c.ball(d * 19 - 5, 11, 7.6, 7, skin);
+      } else if (stance !== "strike") {
+        c.limb(-26, 36 + b, -42, 58 - sw, 11, 8.6, skin).limb(-42, 58 - sw, -40, 80 - sw * 2, 8.6, 7.4, skin, { fused: true });
+        hand(-40, 83 - sw * 2);
+        c.limb(26, 36 + b, 42, 58 + sw, 11, 8.6, skin).limb(42, 58 + sw, 41, 78 + sw, 8.6, 7.4, skin, { fused: true });
+        c.ball(41, 80 + sw, 9, 8, skin, { lift: 0.06 });
+      }
+      // No neck to speak of. Ears that have been slept on, and a nose first.
+      for (const d of [-1, 1]) c.plate([[d * 11, 19 + b], [d * 31, 20 + b], [d * 27, 32 + b], [d * 12, 30 + b]], skin, 0.55);
+      c.ball(0, 24 + b, 15, 13.5, skin);
+      c.ball(0, 33 + b, 16, 9, skin, { lift: 0.06, fused: true });
+      c.limb(-12, 20 + b, 12, 20 + b, 3, 3, skin, { lift: -0.25 });
+      c.spot(-6.4, 23.4 + b, 2, BY).spot(6.4, 23.4 + b, 2, BY).spot(-5.8, 23.6 + b, 0.8, K).spot(5.8, 23.6 + b, 0.8, K);
+      c.cut(-12, 36 + b, 12, 36 + b);
+      c.limb(-9, 36.6 + b, -10, 29 + b, 2.2, 0.9, BONE).limb(9, 36.6 + b, 10, 30 + b, 2.2, 0.9, BONE);
+      c.limb(0, 22 + b, 1.4, 32 + b, 3, 5.4, skin, { lift: 0.14 });
+      extra(c, b);
+      if (stance === "strike") {
+        for (const d of [-1, 1]) c.limb(d * 27, 48, d * 8, 68, 11, 8.6, skin);
+        c.limb(0, 62, 0, 88, 4.4, 12.5, WOOD, { folds: 2, lift: 0.25 });
+        c.ball(-4, 65, 7.6, 6.6, skin).ball(5, 71, 7.6, 6.6, skin);
+      }
+    },
+  };
+}
+/** The young one, in moss. */
+const trollYoung = troll(TROLL_GREEN, LEATHER, (c, b) => {
+  for (const x of [-9, -4, 1, 6]) c.limb(x, 13 + b, x * 1.5, 2 + b, 2.2, 0.6, GREEN);
+});
+/** The one who cooks, with the pot on, so as to know where it is. */
+const trollCook = troll(TROLL_MAUVE, LINEN, (c, b) => {
+  c.ball(0, 13 + b, 17, 9.4, POT);
+  c.limb(-18.5, 16.4 + b, 18.5, 16.4 + b, 2.2, 2.2, POT, { lift: 0.2 });
+  c.limb(15, 10 + b, 24, 7 + b, 1.8, 1.8, POT);
+});
+/** And the old one, who has a beard and somebody's skull. */
+const trollOld = troll(TROLL_BLUE, RED, (c, b) => {
+  c.drape([[37 + b, -13, 13], [48 + b, -13, 13], [61 + b, -4, 4]], GREY, { folds: 5, ragged: 2 });
+  c.limb(-9, 14 + b, -19, 2 + b, 3.4, 1, BONE).limb(9, 14 + b, 15, 7 + b, 3.4, 2.4, BONE);
+  c.ball(-24, 45 + b, 5, 5, BONE).spot(-26, 45 + b, 1.2, K).spot(-22, 45 + b, 1.2, K);
+});
+
+/** What lives in the middle of the labyrinth. It runs with its head down. */
+const bull: Figure = {
+  aspect: 1.16, frames: 8, fps: 7,
+  build(c, p, stance) {
+    const s = stance === "wind" ? { l: 0, r: 0.9, sway: 0 } : stance ? stride(p * 2) : stride(p);
+    const low = stance === "wind" ? 17 : stance === "strike" ? 21 : 0;
+    const b = low * 0.4 + (stance ? 0 : Math.abs(s.sway) * -1.6);
+    for (const [d, up] of [[-1, s.l], [1, s.r]] as const) {
+      const y = 95 - up * 8;
+      c.limb(d * 11, 66 + b, d * 17, 79 - up * 4, 9, 6, OX).limb(d * 17, 79 - up * 4, d * 13, y - 3, 5.4, 4, OX, { fused: true });
+      c.plate([[d * 13 - 6, y - 4], [d * 13 + 6, y - 4], [d * 13 + 7, y + 4], [d * 13 - 7, y + 4]], HORN, 0.5);
+    }
+    if (!stance) {
+      c.limb(38, 90, 40, 14, 1.8, 1.8, WOOD);
+      c.plate([[40, 14], [56, 5], [58, 22], [56, 36], [40, 28]], STEEL, 0.8).plate([[40, 14], [25, 7], [23, 21], [25, 34], [40, 28]], STEEL, 0.5);
+    }
+    c.ball(0, 46 + b, 26, 20, OX);
+    c.ball(0, 58 + b, 17, 13, OX, { fused: true });
+    for (const d of [-1, 1]) c.ball(d * 9, 45 + b, 10, 9, OX, { lift: 0.12, fused: true });
+    c.drape([[66 + b, -16, 16], [74 + b, -17, 17], [84 + b, -11, 11]], mat(0.5, K, B, M), { folds: 5, ragged: 2 });
+    c.limb(-17, 66 + b, 17, 66 + b, 2.6, 2.6, GOLD);
+    for (const d of [-1, 1]) {
+      const [ex, ey, hx, hy] = stance ? [d * 37, 58 + b, d * 34, 76 + b] : d > 0 ? [36, 50, 38, 58] : [-35, 54 - s.sway * 2, -32, 73 - s.sway * 3];
+      c.limb(d * 24, 36 + b, ex, ey, 10, 7.4, OX).limb(ex, ey, hx, hy, 7.4, 6, OX, { fused: true });
+      c.ball(hx, hy + 2, 6.8, 6.4, OX);
+      c.limb(d * 30, 45 + b, d * 34, 49 + b, 8, 8, GOLD);
+    }
+    // The mane, the head hung off the front of it, and horns wider than he is.
+    c.ball(0, 28 + b, 18, 14, mat(0.6, K, K, R));
+    const y = 25 + low;
+    for (const d of [-1, 1]) {
+      c.limb(d * 9, y - 6, d * 28, y - 9, 4.4, 3.4, HORN, { lift: 0.2 });
+      c.limb(d * 28, y - 9, d * 38, y - (stance ? -4 : 22), 3.4, 0.8, HORN, { fused: true, lift: 0.3 });
+      c.plate([[d * 11, y - 2], [d * 24, y - 1], [d * 20, y + 6], [d * 11, y + 4]], OX, 0.5);
+    }
+    c.ball(0, y, 13, 12, OX);
+    c.limb(0, y + 4, 0, y + 14, 9.4, 8.2, OX, { lift: 0.08, fused: true });
+    c.ball(0, y + 16, 8.6, 5.4, mat(0.5, R, Y, W), { lift: 0.05 });
+    c.spot(-3.4, y + 15.6, 1.4, K).spot(3.4, y + 15.6, 1.4, K);
+    c.limb(-2.6, y + 19, 2.6, y + 19, 1.3, 1.3, GOLD);
+    c.limb(-11, y - 3, -3, y - 0.6, 2.2, 2.2, OX, { lift: -0.35 }).limb(11, y - 3, 3, y - 0.6, 2.2, 2.2, OX, { lift: -0.35 });
+    c.spot(-6.4, y + 0.4, 2, stance ? BW : BR).spot(6.4, y + 0.4, 2, stance ? BW : BR);
+  },
+};
+
+/** From the waist up, if it has a waist. The rest is sand. */
+const devil: Figure = {
+  aspect: 1.3, frames: 8, fps: 8,
+  build(c, p, stance) {
+    const roll = Math.sin(p * TAU);
+    // How far out of the ground it is: 0 is eyes and horns.
+    const out = stance === "perch" ? 0 : stance === "wind" ? 52 : stance === "strike" ? 40 : 24 + roll * 4;
+    const y = 84 - out;
+    const claw = (x: number, at: number, up: number) => {
+      c.ball(x, at, 5, 4.6, FIEND);
+      for (const k of [-1.2, 0, 1.2]) c.limb(x, at, x + k * 5.4, at + up * 9.5, 2.2, 0.6, HORN, { lift: 0.3 });
+    };
+    if (out > 0) {
+      for (const d of [-1, 1]) {
+        if (stance === "wind") {
+          c.limb(d * 13, y + 20, d * 33, y + 10, 6.4, 5, FIEND).limb(d * 33, y + 10, d * 36, y - 18, 5, 3.8, FIEND, { fused: true });
+          claw(d * 36, y - 20, -1);
+        } else if (stance === "strike") {
+          c.limb(d * 13, y + 18, d * 40, y + 18, 6.4, 5.4, FIEND).limb(d * 40, y + 18, d * 23, y + 34, 5.4, 4.6, FIEND, { fused: true });
+          claw(d * 20, y + 36, 1);
+        } else {
+          const reach = d * roll * 7;
+          c.limb(d * 12, y + 18, d * 32, y + 12 + reach, 5.6, 4.6, FIEND).limb(d * 32, y + 12 + reach, d * 38, 92, 4.6, 3.8, FIEND, { fused: true });
+        }
+      }
+      c.drape([[y + 12, -15, 15], [y + 28, -16, 16], [98, -11, 11]], FIEND, { folds: 1, foldDepth: 0.06 });
+      for (let i = 0; i < 3; i++) c.cut(-9 + i, y + 25 + i * 6, 9 - i, y + 25 + i * 6, R);
+      c.ball(0, y + 18, 9, 7, FIEND, { lift: 0.14, fused: true });
+    }
+    for (const d of [-1, 1]) {
+      c.limb(d * 7, y - 7, d * 19, y - 14, 3.8, 2.8, HORN, { lift: 0.15 });
+      c.limb(d * 19, y - 14, d * 17, y - 29, 2.8, 0.7, HORN, { fused: true, lift: 0.3 });
+      c.plate([[d * 9, y - 1], [d * 23, y - 8], [d * 11, y + 6]], FIEND, 0.5);
+    }
+    c.ball(0, y, 12, 11.4, FIEND);
+    c.plate([[-9, y + 5], [9, y + 5], [0, y + 18]], FIEND, 0.6, { fused: true });
+    c.limb(-10, y - 5, -2, y - 1.4, 2, 2, FIEND, { lift: -0.35 }).limb(10, y - 5, 2, y - 1.4, 2, 2, FIEND, { lift: -0.35 });
+    c.spot(-5, y - 0.4, 2.5, BY).spot(5, y - 0.4, 2.5, BY).spot(-4.6, y - 0.4, 0.9, K).spot(4.6, y - 0.4, 0.9, K);
+    if (stance === "wind" || stance === "strike") {
+      c.ball(0, y + 8, 5.4, 4.4, mat(0, K));
+      for (const x of [-3.4, 0, 3.4]) c.spot(x, y + 5, 1, BW);
+    } else c.cut(-5, y + 8, 5, y + 8);
+    // The heap it is coming out of, running back in.
+    c.ball(0, 97, 34 + out * 0.16, 7 + out * 0.04, SANDY, { ragged: 2 });
+    c.ball(-9 + roll * 3, 97.4, 21, 5, SAND, { ragged: 2, fused: true });
+    if (stance === "perch") c.ball(0, 96, 15, 5.4, SANDY, { fused: true });
+  },
+};
+
 /** Boots under a hem, and the small lift that turns gliding into walking. */
 function boots(c: Clay, p: number, gap: number): number {
   const s = stride(p);
@@ -358,6 +633,158 @@ const villager: Figure = {
     c.drape([[10 + b, -7, 7], [13.5 + b, -7, 7]], WOOD, { lift: 0.1 });
     c.spot(-3, 19 + b, 1.2, K).spot(3, 19 + b, 1.2, K);
     c.cut(-2, 24.5 + b, 2, 24.5 + b, R);
+  },
+};
+
+const BLUE = mat(0.5, K, B, BB, BB);
+/** In the town's coat, with something long and sharp to lean on. */
+const watchman: Figure = {
+  aspect: 0.8, frames: 8, fps: 3,
+  build(c, p) {
+    const b = Math.sin(p * TAU) * 0.6;
+    c.limb(27, 98, 27, 4, 1.7, 1.7, WOOD, { lift: 0.2 });
+    c.plate([[27, -7], [30, 5], [40, 4], [41, 17], [30, 14], [27, 22]], STEEL, 0.9);
+    for (const d of [-1, 1]) leg(c, d * 7, 70, d * 1.5, 0, 5, LEATHER, LEATHER);
+    c.drape([[34 + b, -14, 14], [56 + b, -13, 13], [82, -17, 17]], BLUE, { folds: 3 });
+    c.plate([[-5, 44 + b], [5, 44 + b], [7, 57 + b], [-7, 57 + b]], GOLD, 0.8);
+    c.ball(0, 59 + b, 2, 2, GOLD);
+    c.limb(-14, 66 + b, 14, 66 + b, 2.2, 2.2, LEATHER);
+    c.ball(-15, 37 + b, 6.5, 5.6, STEEL).ball(15, 37 + b, 6.5, 5.6, STEEL);
+    c.limb(-16, 40 + b, -21, 56 + b, 4.6, 4, BLUE).limb(-21, 56 + b, -13, 65 + b, 3.6, 3, LEATHER);
+    c.limb(16, 40 + b, 25, 51 + b, 4.6, 4, BLUE).ball(27, 50 + b, 4, 4, LEATHER);
+    c.ball(0, 21 + b, 9, 11, SKIN);
+    c.ball(0, 28 + b, 6, 4, WOOD, { ragged: 1, lift: 0.1 });
+    c.spot(-3.4, 20 + b, 1.2, K).spot(3.4, 20 + b, 1.2, K);
+    c.ball(0, 11 + b, 10, 8, STEEL).ball(0, 15 + b, 17, 3.4, STEEL, { lift: 0.12 });
+  },
+};
+
+/** Broad, furred and chained, and pleased with all of it. */
+const reeve: Figure = {
+  aspect: 0.86, frames: 8, fps: 4,
+  build(c, p) {
+    const b = boots(c, p, 9);
+    const s = stride(p);
+    c.drape([[34 + b, -17, 17], [60 + b, -23, 23], [93 + b, -25, 25]], RED, { folds: 5, phase: s.sway * 0.2 });
+    c.drape([[36 + b, -6, 6], [60 + b, -7, 7], [92 + b, -8, 8]], LINEN, { folds: 1, lift: 0.05 });
+    for (const d of [-1, 1]) c.limb(d * 9, 36 + b, d * 11, 92 + b, 3.6, 4, BONE, { ragged: 1.2, lift: 0.08 });
+    c.limb(-18, 42 + b, -28, 58 + b, 7, 7.5, RED).ball(-25, 64 + b, 4, 3.6, SKIN);
+    c.limb(18, 42 + b, 28, 56 + b, 7, 7.5, RED).ball(27, 62 + b, 4, 3.6, SKIN);
+    // The chain, and what hangs from it.
+    for (let i = -4; i <= 4; i++) c.ball(i * 3.6, 52 - Math.abs(i) * 3.1 + b, 2.3, 2.3, GOLD, { lift: 0.3 });
+    c.ball(0, 57 + b, 4.6, 4.6, GOLD, { lift: 0.3 });
+    c.ball(0, 24 + b, 11.5, 11.5, SKIN);
+    c.drape([[28 + b, -10, 10], [38 + b, -7, 7], [44 + b, -3, 3]], BONE, { folds: 3, lift: 0.1 });
+    c.ball(0, 25.5 + b, 2.6, 2.4, SKIN, { lift: 0.14 });
+    c.spot(-4.2, 22 + b, 1.2, K).spot(4.2, 22 + b, 1.2, K);
+    c.ball(2, 11 + b, 17, 6.5, RED, { tilt: 0.12 }).limb(-11, 15 + b, 12, 15 + b, 2.6, 2.6, BONE);
+    c.limb(13, 9 + b, 23, -4 + b, 2, 1, BONE, { ragged: 1 });
+  },
+};
+
+/** Flour to the elbow, and a tray of what there is. */
+const baker: Figure = {
+  aspect: 0.82, frames: 8, fps: 4,
+  build(c, p) {
+    const b = Math.sin(p * TAU) * 0.8;
+    c.drape([[46 + b, -10, 10], [64 + b, -17, 17], [96, -22, 22]], BLUE, { folds: 5 });
+    c.drape([[48 + b, -7, 7], [90, -13, 13]], LINEN, { folds: 2, lift: 0.06 });
+    c.drape([[32 + b, -11, 11], [50 + b, -9, 9]], BLUE, { folds: 1 });
+    c.limb(-11, 37 + b, -19, 48 + b, 4.6, 4, LINEN).limb(11, 37 + b, 19, 48 + b, 4.6, 4, LINEN);
+    c.drape([[53 + b, -25, 25], [58 + b, -24, 24]], WOOD, { lift: 0.3 });
+    for (const x of [-15, -5, 5, 15]) c.ball(x, 50 + b, 6, 4, mat(0.7, R, Y, BY), { lift: 0.36 });
+    c.ball(-22, 53 + b, 3.4, 3, SKIN, { lift: 0.4 }).ball(22, 53 + b, 3.4, 3, SKIN, { lift: 0.4 });
+    c.ball(0, 20 + b, 9.4, 10.6, SKIN);
+    c.drape([[12 + b, -10, 10], [17 + b, -10.4, 10.4]], WOOD, { lift: 0.06 });
+    c.ball(0, 10 + b, 12, 7.4, LINEN, { folds: 4 }).limb(-10.5, 15 + b, 10.5, 15 + b, 2.2, 2.2, LINEN);
+    c.spot(-3.3, 20 + b, 1.2, K).spot(3.3, 20 + b, 1.2, K);
+    c.cut(-2.4, 26 + b, 2.4, 26 + b, R);
+  },
+};
+
+/** Mostly hat and nose. She is stirring, and does not stop for company. */
+const witch: Figure = {
+  aspect: 0.94, frames: 8, fps: 5,
+  build(c, p) {
+    const s = Math.sin(p * TAU);
+    const b = s * 0.7;
+    const gown = mat(0.5, K, B, M, M);
+    const hair = mat(0.5, G, BG, BG, W);
+    c.limb(30 + s * 3, 97, 24 + s * 5, 34, 2, 2, WOOD);
+    c.drape([[44 + b, -12, 11], [66 + b, -19, 17], [97, -27, 25]], gown, { folds: 6, ragged: 3 });
+    c.drape([[62 + b, -12, 10], [95, -17, 14]], mat(0.5, K, R, BR), { folds: 3, ragged: 2, lift: 0.07 });
+    c.drape([[40 + b, -16, 15], [56 + b, -21, 19]], mat(0.5, K, K, B), { folds: 4, ragged: 2, lift: 0.12 });
+    c.limb(-15, 46 + b, -23, 60 + b, 5.4, 4.6, gown).limb(-23, 60 + b, 6, 57 + b, 4.6, 3.6, gown, { lift: 0.3, fused: true });
+    c.limb(15, 45 + b, 25 + s * 3, 54 + b, 5.2, 4.2, gown);
+    c.ball(26 + s * 4, 54 + b, 3.6, 3.4, GOBLIN_SKIN, { lift: 0.3 });
+    for (const d of [-1, 1]) c.limb(d * 9, 25 + b, d * 14, 46 + b, 5, 2, hair, { folds: 2 });
+    c.ball(0, 29 + b, 10, 11.4, GOBLIN_SKIN);
+    c.limb(-1, 28 + b, -7, 36 + b, 2.8, 1.4, GOBLIN_SKIN, { lift: 0.4 });
+    c.limb(3, 39 + b, 1, 43 + b, 3, 1.4, GOBLIN_SKIN, { lift: 0.2, fused: true });
+    c.spot(-4.4, 27 + b, 1.7, BY).spot(4, 27 + b, 1.7, BY).spot(-4.4, 27 + b, 0.7, K).spot(4, 27 + b, 0.7, K);
+    c.cut(-3, 37 + b, 6, 36 + b, R);
+    // The hat has been sat on.
+    c.ball(0, 19 + b, 23, 4.6, gown, { lift: 0.3, tilt: 0.08 });
+    c.plate([[-12, 18 + b], [12, 17 + b], [9, 8 + b], [16, 1 + b], [4, 4 + b], [-7, 9 + b]], gown, 0.6, { folds: 2, foldDepth: 0.2, lift: 0.36 });
+    c.limb(-12, 16.4 + b, 12, 15.4 + b, 2.2, 2.2, GOLD, { lift: 0.4 });
+  },
+};
+
+/** Wrapped up against the sand, with a lamp and a good long staff. */
+const nomad: Figure = {
+  aspect: 0.86, frames: 8, fps: 4,
+  build(c, p) {
+    const s = Math.sin(p * TAU);
+    const b = s * 0.8;
+    const wrap = mat(0.6, R, Y, W, BW);
+    const sash = mat(0.5, K, B, C, BC);
+    c.limb(24, 97, 22, 8, 1.8, 1.8, WOOD);
+    c.limb(22, 9, 32, 12, 1.4, 1.4, WOOD).ball(32, 20 + s, 4.6, 5.4, { inks: [Y, BY, BW], blend: 0.8, glows: true });
+    c.drape([[34 + b, -13, 13], [60 + b, -19, 18], [96, -23, 21]], wrap, { folds: 7, ragged: 1 });
+    c.drape([[56 + b, -18, 17], [63 + b, -19, 18]], sash, { lift: 0.14, folds: 2 }).drape([[62 + b, -13, -5], [84 + s * 2, -16, -6]], sash, { lift: 0.16, folds: 2, ragged: 1 });
+    c.limb(13, 40 + b, 22, 46 + b, 5.4, 4.2, wrap).ball(22, 46 + b, 3.4, 3.4, LEATHER, { lift: 0.3 });
+    c.limb(-13, 40 + b, -20, 60 + b, 5.4, 4.4, wrap).ball(-19, 63 + b, 3.2, 3.2, LEATHER);
+    c.ball(0, 20 + b, 11, 12.4, wrap, { folds: 5, foldDepth: 0.2 });
+    c.drape([[28 + b, -13, 13], [40 + b, -17, 17]], sash, { folds: 4, lift: 0.1 });
+    c.plate([[-8, 17 + b], [8, 17 + b], [7, 23 + b], [-7, 23 + b]], LEATHER, 0.4, { lift: 0.2 });
+    c.spot(-3.6, 20 + b, 1.4, BW).spot(3.6, 20 + b, 1.4, BW);
+  },
+};
+
+/** Nobody's, but it has moved in. */
+const cat: Figure = {
+  aspect: 1.1, frames: 8, fps: 3,
+  build(c, p) {
+    const s = Math.sin(p * TAU);
+    const fur = mat(0.4, K, K, B, BB);
+    c.limb(20, 92, 42, 84, 4.4, 3.6, fur).limb(42, 84, 38 + s * 9, 56, 3.6, 2.6, fur, { fused: true });
+    c.ball(2, 74, 25, 24, fur);
+    for (const x of [-12, -2]) c.limb(x, 66, x - 1, 96, 5, 4.4, fur, { lift: 0.1 });
+    c.ball(-6, 38, 19, 17, fur, { lift: 0.14 });
+    for (const d of [-1, 1]) c.plate([[-6 + d * 5, 27], [-6 + d * 17, 31], [-6 + d * 17, 10]], fur, 0.5, { lift: 0.14 });
+    const shut = p > 0.8;
+    for (const d of [-1, 1]) if (!shut) c.spot(-6 + d * 7, 37, 3, BG).spot(-6 + d * 7, 37, 1.2, K);
+    c.spot(-6, 44, 1.4, BM);
+  },
+};
+
+/** All knees, with somebody else's hat. */
+const child: Figure = {
+  aspect: 0.86, frames: 8, fps: 10,
+  build(c, p) {
+    const s = stride(p);
+    const b = Math.abs(s.sway) * -3;
+    leg(c, -7, 74, -1, s.l, 4.4, SKIN, LEATHER);
+    leg(c, 7, 74, 1, s.r, 4.4, SKIN, LEATHER);
+    c.drape([[46 + b, -13, 13], [66 + b, -14, 14], [80 + b, -18, 18]], GREEN, { folds: 3, ragged: 1.4 });
+    c.limb(-14, 50 + b, -27, 58 - s.sway * 8, 4.6, 3.8, GREEN).ball(-29, 59 - s.sway * 9, 4, 3.8, SKIN);
+    c.limb(14, 50 + b, 27, 56 + s.sway * 8, 4.6, 3.8, GREEN).ball(29, 57 + s.sway * 9, 4, 3.8, SKIN);
+    c.ball(0, 29 + b, 15.5, 16, SKIN);
+    c.ball(-15, 31 + b, 3, 4, SKIN).ball(15, 31 + b, 3, 4, SKIN);
+    c.spot(-5.4, 30 + b, 1.8, K).spot(5.4, 30 + b, 1.8, K);
+    c.cut(-4, 38 + b, 4, 38 + b, R);
+    c.drape([[18 + b, -15, 15], [24 + b, -15.6, 15.6]], RED, { ragged: 1.6, lift: 0.08 });
+    c.ball(1, 14 + b, 17, 8.5, WOOD, { tilt: 0.16 }).limb(-19, 20 + b, 20, 15 + b, 2.4, 2.4, WOOD);
   },
 };
 
@@ -593,6 +1020,84 @@ const wyrm: Figure = {
   },
 };
 
+const MAIL = mat(0.6, C, BC, BW, BW);
+/** A warrior with nothing left to prove: helm, long shield, spear grounded. */
+const hero: Figure = {
+  aspect: 0.8, frames: 8, fps: 4, outline: false,
+  build(c, p) {
+    const f = Math.sin(p * TAU) * 1;
+    c.limb(29, 2, 29, 96, 1.5, 1.5, GOLD);
+    c.plate([[29, -6], [33, 6], [29, 13], [25, 6]], MAIL, 1);
+    c.drape([[32, -15, 15], [60, -19, 17], [90 + f, -22, 20]], mat(0.6, B, C, C), { folds: 4 });
+    for (const d of [-1, 1]) {
+      c.limb(d * 7, 62, d * 8, 92, 5.4, 4.4, SPIRIT);
+      c.ball(d * 9, 94, 6, 3.4, MAIL);
+    }
+    c.drape([[33, -13, 13], [50, -11, 11], [70, -14, 14]], MAIL, { folds: 3 });
+    c.limb(-11, 53, 11, 53, 2.4, 2.4, GOLD);
+    c.ball(-14, 35, 7.5, 6, MAIL).ball(14, 35, 7.5, 6, MAIL);
+    c.limb(15, 38, 24, 50, 4.4, 3.8, SPIRIT).limb(24, 50, 29, 43 + f, 3.8, 3.4, SPIRIT, { fused: true });
+    c.ball(29, 42 + f, 4, 4, SPIRIT);
+    c.ball(-19, 62, 12, 19, MAIL, { lift: -0.05 });
+    c.ball(-19, 62, 9, 15.5, mat(0.6, B, C, BC), { fused: true });
+    c.ball(-19, 62, 3.6, 3.6, GOLD);
+    c.ball(0, 20, 8, 9.6, SPIRIT, { lift: 0.1 });
+    c.drape([[8, -8, 8], [18, -10, 10], [30, -10, -5]], MAIL);
+    c.drape([[18, 5, 10], [30, 5, 10]], MAIL);
+    c.ball(0, 10, 9.4, 7, MAIL, { fused: true });
+    c.plate([[-3, 4], [0, -8], [9, -9], [15, 2], [12, 14], [5, 4]], mat(0.6, B, BB, BC), 0.6);
+    c.spot(-3, 21, 1.1, BW).spot(3, 21, 1.1, BW);
+  },
+};
+
+const ROBE = mat(0.7, BB, W, BW, BW);
+const RAYS: Material = { inks: [Y, BY, BW], blend: 0.8, glows: true };
+/** Seated, and still taller than anything she has met. */
+const skyLord: Figure = {
+  aspect: 0.92, frames: 12, fps: 4,
+  build(c, p) {
+    const a = p * TAU;
+    const f = Math.sin(a) * 0.7;
+    // The light behind his head, and what comes off it.
+    for (let k = 0; k < 12; k++) {
+      const at = (k / 12) * TAU + 0.13;
+      const long = 24 + (k % 2) * 5 + Math.sin(a + k * 1.9) * 1.6;
+      c.limb(Math.sin(at) * 14, 19 - Math.cos(at) * 14, Math.sin(at) * long, 19 - Math.cos(at) * long, 2.6, 0.5, RAYS, { fused: true });
+    }
+    c.ball(0, 19, 16, 16, RAYS, { lift: -0.15, fused: true });
+    // The spear, upright beside him.
+    c.limb(36, 4, 36, 97, 1.3, 1.3, GOLD);
+    c.plate([[36, -3], [39.4, 8], [36, 14], [32.6, 8]], RAYS, 1);
+    // Knees, and the robe over them to the floor.
+    c.drape([[60, -24, 24], [72, -30, 30], [97, -33, 33]], ROBE, { folds: 7, foldDepth: 0.34 });
+    c.ball(-15, 68, 12, 9, ROBE, { lift: 0.08 }).ball(15, 68, 12, 9, ROBE, { lift: 0.08 });
+    c.limb(-31, 95, 31, 95, 1.7, 1.7, GOLD);
+    c.ball(-10, 97, 6, 2.6, SKIN).ball(10, 97, 6, 2.6, SKIN);
+    // Body, broad, with a mantle of blue across it.
+    c.drape([[37, -20, 20], [52, -16, 16], [67, -18, 18]], ROBE, { folds: 4 });
+    c.plate([[-20, 36], [-9, 34], [17, 58], [15, 67], [4, 62]], mat(0.6, B, BB, C), 0.7, { folds: 2, foldDepth: 0.3 });
+    c.limb(-15, 62, 15, 62, 2.1, 2.1, GOLD);
+    c.ball(-20, 40, 8.6, 7.4, ROBE, { lift: 0.06 }).ball(20, 40, 8.6, 7.4, ROBE, { lift: 0.06 });
+    // One hand on his knee, and one round the spear.
+    c.limb(-21, 43, -27, 57, 5.6, 4.6, ROBE).limb(-27, 57, -17, 64 + f, 4.4, 3.2, SKIN, { fused: true });
+    c.ball(-15, 65 + f, 4, 3, SKIN);
+    c.limb(21, 43, 31, 54, 5.6, 4.6, ROBE).limb(31, 54, 36, 45, 4.2, 3.2, SKIN, { fused: true });
+    c.ball(36, 43, 3.8, 3.6, SKIN);
+    c.limb(-27, 52, -25, 56, 5, 5, GOLD).limb(28, 50, 31, 54, 5, 5, GOLD);
+    // Hair, face, and a beard with the light in it.
+    c.ball(0, 19, 11.6, 13, mat(0.7, Y, BY, BY));
+    c.ball(0, 20, 8.4, 10.4, SKIN, { lift: 0.08 });
+    c.drape([[25, -7.6, 7.6], [33, -8, 8], [43, -3, 3]], mat(0.7, Y, BY, BW), { folds: 3, ragged: 1.2 });
+    c.limb(0, 19, 0.6, 24, 1.2, 1.9, SKIN, { lift: 0.1 });
+    c.cut(-5.4, 16.4, -1.8, 17.2, Y).cut(5.4, 16.4, 1.8, 17.2, Y);
+    c.spot(-3.5, 19, 1.15, B).spot(3.5, 19, 1.15, B);
+    c.cut(-2.4, 28.4, 2.4, 28.4, R);
+    c.limb(-10, 11.4, 10, 11.4, 1.8, 1.8, GOLD);
+    for (const x of [-8, -4, 0, 4, 8]) c.limb(x, 11, x * 1.16, 4.4 - (x === 0 ? 2.4 : 0), 1.5, 0.5, GOLD);
+    c.ball(0, 11, 2, 2, LIGHT);
+  },
+};
+
 /** Which figure stands in for which of the older bitmaps. */
 const CAST = new Map<Sprite, Figure>([
   [REFERENCE_DRAGON, wyrm],
@@ -601,14 +1106,30 @@ const CAST = new Map<Sprite, Figure>([
   [REFERENCE_WRAITH, wraith],
   [GHOUL, skeleton],
   [SPIDER, spider],
+  [RAVEN, raven],
+  [GARGOYLE, gargoyle],
+  [TROLL, trollYoung],
+  [TROLL_COOK, trollCook],
+  [TROLL_OLD, trollOld],
+  [BULL, bull],
+  [DEVIL, devil],
+  [NPC_WITCH, witch],
+  [NPC_NOMAD, nomad],
+  [CAT, cat],
   [ELF_ARCHER, warden],
   [NPC_HERMIT, hermit],
   [VILLAGE_INNKEEPER, innkeeper],
   [VILLAGE_WANDERER, villager],
+  [TOWN_WATCH, watchman],
+  [TOWN_REEVE, reeve],
+  [TOWN_BAKER, baker],
+  [TOWN_CHILD, child],
   [WATER_SPIRIT, lady],
   [SPIRIT_WISP, wisp],
   [NPC_SHADE, shade],
   [NPC_SEER, seer],
+  [HERO_SHADE, hero],
+  [SKY_LORD, skyLord],
 ]);
 
 export function figureFor(spr: Sprite): Figure | undefined {

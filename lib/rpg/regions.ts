@@ -10,17 +10,34 @@
 // world.ts imports colour indices from palette.ts, so the region mapping cannot
 // live in either of them without a cycle.
 
-import { LOOK, lowMoon, lowSun } from "@/lib/rpg/look";
+import { desertness, fellness, mireness, wasteness } from "@/lib/rpg/lands";
+import { LOOK, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
   applyKey,
+  DEEP_CONTRAST,
   EMBER_DUSK,
+  FAIR_DESERT,
+  FAIR_EAST,
+  FAIR_GROVE,
+  FAIR_MIRE,
+  FAIR_MOOR,
+  FAIR_WASTE,
+  FAIR_WEST,
+  LOW_MOON_DESERT,
   LOW_MOON_EAST,
+  LOW_MOON_FELLS,
   LOW_MOON_GROVE,
+  LOW_MOON_MIRE,
   LOW_MOON_MOOR,
+  LOW_MOON_WASTE,
   LOW_MOON_WEST,
+  LOW_SUN_DESERT,
   LOW_SUN_EAST,
+  LOW_SUN_FELLS,
   LOW_SUN_GROVE,
+  LOW_SUN_MIRE,
   LOW_SUN_MOOR,
+  LOW_SUN_WASTE,
   LOW_SUN_WEST,
   MOONLIT,
   PAL_TELEVISION,
@@ -39,6 +56,10 @@ interface Weathers {
   moor: PaletteTable;
   east: PaletteTable;
   grove: PaletteTable;
+  mire: PaletteTable;
+  fells: PaletteTable;
+  waste: PaletteTable;
+  desert: PaletteTable;
 }
 
 /** The regions as the day and night keys light them. */
@@ -47,6 +68,10 @@ const UNDER_KEY: Weathers = {
   moor: ULA_STANDARD,
   east: PAL_TELEVISION,
   grove: MOONLIT,
+  mire: PAL_TELEVISION,
+  fells: MOONLIT,
+  waste: DEEP_CONTRAST,
+  desert: EMBER_DUSK,
 };
 
 /** The same four under the low sun, which authors its own. */
@@ -55,6 +80,22 @@ const UNDER_LOW_SUN: Weathers = {
   moor: LOW_SUN_MOOR,
   east: LOW_SUN_EAST,
   grove: LOW_SUN_GROVE,
+  mire: LOW_SUN_MIRE,
+  fells: LOW_SUN_FELLS,
+  waste: LOW_SUN_WASTE,
+  desert: LOW_SUN_DESERT,
+};
+
+/** And as the sixteen-bit game has them. */
+const UNDER_FAIR_SUN: Weathers = {
+  west: FAIR_WEST,
+  moor: FAIR_MOOR,
+  east: FAIR_EAST,
+  grove: FAIR_GROVE,
+  mire: FAIR_MIRE,
+  fells: LOW_SUN_FELLS,
+  waste: FAIR_WASTE,
+  desert: FAIR_DESERT,
 };
 
 /** And once it has set. */
@@ -63,6 +104,10 @@ const UNDER_LOW_MOON: Weathers = {
   moor: LOW_MOON_MOOR,
   east: LOW_MOON_EAST,
   grove: LOW_MOON_GROVE,
+  mire: LOW_MOON_MIRE,
+  fells: LOW_MOON_FELLS,
+  waste: LOW_MOON_WASTE,
+  desert: LOW_MOON_DESERT,
 };
 
 /** World units either side of a band edge over which one table becomes another. */
@@ -88,6 +133,9 @@ function newTable(): [number, number, number][] {
 // question from arising at all.
 const banded = newTable();
 const blended = newTable();
+const beyond = newTable();
+const above = newTable();
+const stormy = newTable();
 
 function mix(
   a: PaletteTable,
@@ -112,13 +160,15 @@ function mix(
  * own weather: the old wood is dying under a late warm sun, the moor is the
  * cold electric baseline, the greenwood is softened like a picture on a
  * television. The grove overrides whichever band it sits in — still water is
- * the one place that should not look like the forest around it.
+ * the one place that should not look like the forest around it. The lands beyond
+ * come over the top of all of it, the fells and the desert last, since they cross
+ * the north and the south.
  */
-export function paletteAt(x: number, y: number): PaletteTable {
+export function paletteAt(x: number, y: number, gloom = 0): PaletteTable {
   // The key swaps ground- and sky-row values inside the base tables, so it
   // has to land before any of them is read or blended from.
   applyKey(LOOK.key === "off" ? "off" : LOOK.key === "day" ? "day" : "night");
-  const land = lowMoon() ? UNDER_LOW_MOON : lowSun() ? UNDER_LOW_SUN : UNDER_KEY;
+  const land = lowMoon() ? UNDER_LOW_MOON : lowSun() ? (sixteenBit() ? UNDER_FAIR_SUN : UNDER_LOW_SUN) : UNDER_KEY;
   let out: PaletteTable = land.moor;
   if (x < DEAD_WOOD_X + BAND_FADE) {
     out = mix(
@@ -144,5 +194,22 @@ export function paletteAt(x: number, y: number): PaletteTable {
       blended,
     );
   }
-  return out;
+  const mire = mireness(x, y);
+  const waste = wasteness(x, y);
+  if (mire > 0) out = mix(out, land.mire, mire, beyond);
+  else if (waste > 0) out = mix(out, land.waste, waste, beyond);
+  const desert = desertness(y);
+  if (desert === 0) return mix(out, land.fells, fellness(y), above);
+  out = mix(out, land.desert, desert, above);
+  if (gloom <= 0) return out;
+  // With a storm over it the red and the green go out of the light, and leave the
+  // violet. Only out of the land: what he is wearing and what he reads stay as they are.
+  for (let i = 0; i < out.length; i++) {
+    const [r, g, b] = out[i];
+    const dim = i < 16 ? 0 : gloom;
+    stormy[i][0] = Math.round(r * (1 - dim * 0.26));
+    stormy[i][1] = Math.round(g * (1 - dim * 0.42));
+    stormy[i][2] = Math.round(b * (1 - dim * 0.04));
+  }
+  return stormy;
 }

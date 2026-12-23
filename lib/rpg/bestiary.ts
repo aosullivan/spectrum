@@ -1,8 +1,9 @@
 // The bestiary: everything alive in the world that is not the player.
 // String bitmaps, one char per pixel, '.' transparent — the agreed format.
 
-import { BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { sprite } from "@/lib/rpg/screen";
+import { B, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { REFERENCE_BRUTE, REFERENCE_GOBLIN } from "@/lib/rpg/reference-art.generated";
+import { sprite, type Sprite } from "@/lib/rpg/screen";
 
 /**
  * The great wyrm of the moor. Enormous, and — so far as anyone\n * has dared find out — perfectly civil.
@@ -167,6 +168,44 @@ export const SPIDER = sprite(
     ".w......w.....w.",
   ],
   { w: W, r: BR },
+);
+
+/** A raven on the wing, seen from in front. (17x9) */
+export const RAVEN = sprite(
+  [
+    "kk.............kk",
+    ".kbk.........kbk.",
+    ".kbbk...k...kbbk.",
+    "..kbbkkbbbkkbbk..",
+    "...kbbbrbrbbbk...",
+    "....kkbbybbkk....",
+    "......kbbbk......",
+    ".......kbk.......",
+    "......k.k.k......",
+  ],
+  { k: K, b: B, r: BR, y: BY },
+);
+
+/** A waterspout that has got down off its tower: horns, wings and claws. (18x15) */
+export const GARGOYLE = sprite(
+  [
+    "w....w......w....w",
+    "ww...ww....ww...ww",
+    "wbw...wwwwww...wbw",
+    "wbbw..wrwwrw..wbbw",
+    "wbbbw.wwwwww.wbbbw",
+    "wbbbbw.wkkw.wbbbbw",
+    "wbbbbbwwwwwwbbbbbw",
+    "wb.bbwwwwwwwwbb.bw",
+    "w...wwwbwwbwww...w",
+    "....ww.wwww.ww....",
+    "....ww.wwww.ww....",
+    ".....w.wwww.w.....",
+    "......wwwwww......",
+    ".....www..www.....",
+    "....w.w....w.w....",
+  ],
+  { w: W, b: B, r: BR, k: K },
 );
 
 /**
@@ -426,3 +465,78 @@ export const NPC_SEER = sprite(
   ],
   { y: Y, Y: BY, H: BW, w: W, c: BC, k: K },
 );
+
+/** One of the dead who earned it: a warrior, all light. (14x24) */
+export const HERO_SHADE = sprite(
+  [
+    ".....WW.....C.",
+    "....WCCW....C.",
+    "....WCCW...CWC",
+    "....CkkC...CWC",
+    "....CCCC....C.",
+    ".....CC.....C.",
+    "..WWCCCCWW..C.",
+    ".WCCCCCCCCW.C.",
+    ".WCCcCCcCCW.C.",
+    ".CC.CCCC.CCCC.",
+    ".CCcCCCCc.CCC.",
+    "WWWcCCCCc...C.",
+    "WcWWCCCCC...C.",
+    "WccWCccCC...C.",
+    "WcWWCccCC...C.",
+    "WWW.CccCC...C.",
+    ".W..CccCC...C.",
+    "....CccCC...C.",
+    "....Cc.cC...C.",
+    "....C...C...C.",
+    "...cC...Cc..C.",
+    "...c.....c..C.",
+    "..c.......c...",
+    "..............",
+  ],
+  { c: C, C: BC, W: BW, k: K },
+);
+
+/** Whoever it was that lit the sun, sitting down. (22x26) */
+export const SKY_LORD = sprite(
+  [
+    "..........Y...........",
+    "......Y...Y...Y.......",
+    ".......Y..Y..Y........",
+    "...Y....YYYYY....Y....",
+    "....YY.YWWWWWY.YY.....",
+    "......YWWWWWWWY.......",
+    "......YWWkWkWWY.......",
+    "..YYY.YWWWWWWWY.YYY...",
+    "......YWwwwwwWY.......",
+    ".......WwwwwwW........",
+    ".....WWWwwwwwWWW......",
+    "....WWWWWwwwWWWWW.....",
+    "...WWwWWWWwWWWWwWW....",
+    "...WWwWWYYYYYWWwWW....",
+    "...WWwWWWWWWWWWwWW....",
+    "...WWwWWWWWWWWWwWW....",
+    "...WWWwWWWWWWWwWWW....",
+    "..YWWWYYYYYYYYYWWWY...",
+    "..WWWWWwWWWWWwWWWWW...",
+    "..WWwWWwWWWWWwWWwWW...",
+    "..WWwWWWwWWWwWWWwWW...",
+    "..WWwWWWwWWWwWWWwWW...",
+    "..WWwWWWwWWWwWWWwWW...",
+    ".YYYYYYYYYYYYYYYYYYY..",
+    "......WWW...WWW.......",
+    "......................",
+  ],
+  { Y: BY, W: BW, w: W, k: K },
+);
+
+// These three are only ever seen as figures (cast.ts); what they are here is
+// something to know them by, and near enough for the look that has no figures.
+export const TROLL: Sprite = { ...REFERENCE_BRUTE };
+export const TROLL_COOK: Sprite = { ...REFERENCE_BRUTE };
+export const TROLL_OLD: Sprite = { ...REFERENCE_BRUTE };
+export const BULL: Sprite = { ...REFERENCE_BRUTE };
+export const NPC_WITCH: Sprite = { ...REFERENCE_GOBLIN };
+export const NPC_NOMAD: Sprite = { ...REFERENCE_GOBLIN };
+export const CAT: Sprite = { ...REFERENCE_GOBLIN };
+export const DEVIL: Sprite = { ...REFERENCE_GOBLIN };

@@ -8,14 +8,14 @@ import {
   textWidth,
 } from "@/lib/rpg/assets";
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
-import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { bayer, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
-import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
+import { FLAT, drawBurning, drawCharge, drawFightGlass, drawGrip, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
 import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { DROP, ROBE0, ROBE_N, SKY, mixInk } from "@/lib/rpg/sixteen";
-import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
+import { AT_REST, HERO_TALL, drawMage, heroShade, staffTip, type HeroPose } from "@/lib/rpg/hero";
+import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
+import { FAR_RANGE, SUN } from "@/lib/rpg/lowsun";
 import {
-  T,
   B,
   BC,
   BW,
@@ -35,8 +35,6 @@ import {
 } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import {
-  REFERENCE_HERO_BACK,
-  REFERENCE_HERO_STAFF,
 } from "@/lib/rpg/reference-art.generated";
 import {
   CAM_BACK,
@@ -52,7 +50,9 @@ import {
   type CameraState,
 } from "@/lib/rpg/projection";
 import { drawBoard } from "@/lib/rpg/board";
-import { chrome, drawPanel, type Blip, type DialPlan } from "@/lib/rpg/panel";
+import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/compass";
+import type { Blip, DialPlan } from "@/lib/rpg/dial";
+import { chrome, drawPanel } from "@/lib/rpg/panel";
 import {
   LIGHT_AZIMUTH,
   SHADOW_RANGE,
@@ -61,7 +61,7 @@ import {
 } from "@/lib/rpg/shadow";
 import { collectBuilding, collectVillage } from "@/lib/rpg/facade";
 import { collectFaces, collectLeaf, type FaceDraw } from "@/lib/rpg/structures";
-import { type Sprite, HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
+import { HORIZON, HUD_TOP, SCREEN_W, Screen, hash } from "@/lib/rpg/screen";
 import {
   CIRCLE_POS,
   DOORWAYS,
@@ -82,6 +82,18 @@ import {
   groundLevel,
   groundRamp,
 } from "@/lib/rpg/world";
+import { CAIRN_POS, FORT_POS, RING_POS, TEMPLE_POS, WATCHTOWER_POS, desertness } from "@/lib/rpg/lands";
+import { collectBones } from "@/lib/rpg/bones";
+import { drawDarkRain } from "@/lib/rpg/darkfire";
+import { CRAG_BOXES, CRAG_CULL, CRAG_HEIGHT, collectCrag } from "@/lib/rpg/crag";
+import { HUT_BOXES, HUT_CULL, HUT_HEIGHT, collectWitchHut } from "@/lib/rpg/witchhut";
+import { DARK_BOXES, DARK_CULL, DARK_HEIGHT, collectDarkTower } from "@/lib/rpg/darktower";
+import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { BELFRY, TOWN_BOXES, TOWN_POS } from "@/lib/rpg/town";
+import { collectTown } from "@/lib/rpg/townface";
+import { RUINS } from "@/lib/rpg/ruins";
+import { sward } from "@/lib/rpg/meadow";
+import { collectArches } from "@/lib/rpg/stones";
 import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
 export type { Billboard as WorldEntity, CameraState };
@@ -156,6 +168,8 @@ function ridgeAt(wx: number, range: number): number {
 // keep is exempt on purpose: its distant billboard already draws at any
 // range, and two keeps are worse than one.
 
+const TOWN_CULL = 980;
+
 interface SkySite {
   x: number;
   y: number;
@@ -164,7 +178,7 @@ interface SkySite {
   h: number;
   /** Range its real geometry stops drawing at — the fade-in starts here. */
   cull: number;
-  kind: "village" | "henge" | "grove" | "stones" | "hut";
+  kind: "village" | "henge" | "grove" | "stones" | "hut" | "spire" | "horned";
 }
 
 const SKY_SITES: SkySite[] = [
@@ -173,6 +187,16 @@ const SKY_SITES: SkySite[] = [
   { ...GROVE_POS, w: 360, h: 78, cull: 900, kind: "grove" },
   { ...CIRCLE_POS, w: 300, h: 30, cull: 900, kind: "stones" },
   { ...HERMITAGE_POS, w: 64, h: 34, cull: 700, kind: "hut" },
+  { ...FORT_POS, w: 350, h: 80, cull: 820, kind: "village" },
+  { ...TEMPLE_POS, w: 236, h: 104, cull: 860, kind: "stones" },
+  { ...WATCHTOWER_POS, w: 66, h: 90, cull: 760, kind: "hut" },
+  { ...RING_POS, w: 240, h: 50, cull: 900, kind: "stones" },
+  { ...CAIRN_POS, w: 170, h: 60, cull: 900, kind: "stones" },
+  { ...TOWN_POS, w: 440, h: 84, cull: TOWN_CULL, kind: "village" },
+  { ...BELFRY, w: 36, h: 214, cull: TOWN_CULL, kind: "spire" },
+  { ...TOWER_POS, w: 116, h: DARK_HEIGHT, cull: DARK_CULL, kind: "horned" },
+  { ...CLEFT_POS, w: 230, h: CRAG_HEIGHT, cull: CRAG_CULL, kind: "stones" },
+  { ...HOVEL_POS, w: 100, h: HUT_HEIGHT, cull: HUT_CULL, kind: "hut" },
 ];
 
 /**
@@ -267,6 +291,18 @@ function drawSiteShape(
         if ((j + half) % 3 === 0) top = 2 + (hash(cx + j, 515) % 2);
         break;
       }
+      case "spire": {
+        top = Math.round(sh * (Math.abs(j) < 2 ? 1 : 0.62));
+        break;
+      }
+      case "horned": {
+        // Waisted, and forked at the top.
+        const r = Math.abs(j) / half;
+        top = Math.round(sh * (r > 0.75 ? 0.4 : r > 0.55 ? 1 : r > 0.2 ? 0.84 : 0.9));
+        dark = true;
+        crest = K;
+        break;
+      }
       case "hut": {
         top = sh - Math.min(Math.abs(j), 1);
         break;
@@ -293,7 +329,9 @@ function drawSkylineRing(s: Screen, cam: CameraState): void {
     if (Math.abs(d) > 1.15) continue;
     const cx = Math.round(128 + d * SKY_PX_PER_RAD);
     const scale = SKY_PX_PER_RAD / dist;
-    const sh = Math.max(2, Math.min(16, Math.round(site.h * scale)));
+    // The black tower is meant to be seen, and to be the size it is.
+    const horned = site.kind === "horned";
+    const sh = horned ? Math.round((site.h * FOCAL) / dist) : Math.max(2, Math.min(16, Math.round(site.h * scale)));
     const sw = Math.max(4, Math.min(34, Math.round(site.w * scale)));
     const fade = Math.min(1, (dist - site.cull) / 250);
     drawSiteShape(s, site, cx, sw, sh, fade);
@@ -696,7 +734,8 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
     const wx = (((x + scroll) % SKY_PERIOD) + SKY_PERIOD) % SKY_PERIOD;
     const cell = wx - (wx % 8);
     const t = hash(cell, 1313);
-    if (t >= (deep ? 420 : 210)) continue;
+    // Nothing grows on the skyline of a desert.
+    if (t >= (deep ? 420 : 210) || desertness(cam.y) > 0.5) continue;
     const tx = x + (t % 5) - 2;
     const th = 8 + (t % (deep ? 15 : 11));
     // White deadwood against a black sky; by day the polarity flips and the
@@ -770,10 +809,11 @@ function drawGround(s: Screen, cam: CameraState, t: number): number[] {
         ley.push(rowBase + sx, colour);
         continue;
       }
-      s.fb[rowBase + sx] =
+      const lit =
         LOOK.shadows && shadowReaches(z, sx, sy) && shadowAt(wx, wy)
           ? inShadow(colour)
           : colour;
+      s.fb[rowBase + sx] = lowSun() && sixteenBit() ? sward(lit, wx, wy, z, footprint, sx, sy) : lit;
     }
   }
   return ley;
@@ -847,6 +887,7 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   const gz = s.acquireGroundZ();
   const cast = LOOK.shadows;
   const low = lowSun();
+  const fair = low && sixteenBit();
   /** Ridges may climb this far into the sky before a column stops. */
   const CAP = 14;
   for (let sx = 0; sx < SCREEN_W; sx++) {
@@ -921,11 +962,11 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
           ) {
             colour = inShadow(colour);
           }
-          if (low && z > LOW_SUN_FAR && colour > RAMP_G0 + 1 && colour < RAMP_G0 + RAMP_G_N) {
+          if (low && !fair && z > LOW_SUN_FAR && colour > RAMP_G0 + 1 && colour < RAMP_G0 + RAMP_G_N) {
             // The last light rakes what is near; the far moor sinks a rung.
             colour--;
           }
-          s.fb[idx] = colour;
+          s.fb[idx] = fair ? sward(colour, swx, swy, z, z / FOCAL, sx, y) : colour;
           gz[idx] = z;
         }
         bottom = top;
@@ -943,74 +984,19 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
 
 // --------------------------------------------------------------------- hero
 
-let robed: Sprite | null = null;
-
-/**
- * The mage in five tones of cloth. The figure is line work, white with black
- * folds; here a fold is cloth in shadow, a pixel takes something from its
- * neighbours, and only the outline and the dark of the hood stay black.
- */
-function robedHero(): Sprite {
-  if (robed) return robed;
-  const { w, h, data } = REFERENCE_HERO_BACK;
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? T : data[y * w + x]);
-  const out = new Uint8Array(data);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const c = at(x, y);
-      if (c === T) continue;
-      let sum = 0;
-      let n = 0;
-      let dark = 0;
-      let open = false;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const o = at(x + dx, y + dy);
-          if (o === T) {
-            open = open || dx === 0 || dy === 0;
-            continue;
-          }
-          const k = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 1.4 : 0.7;
-          sum += (o === BW ? 1 : o === W ? 0.62 : 0.05) * k;
-          n += k;
-          if (o === K) dark++;
-        }
-      }
-      if (c === K && (open || dark >= 6)) continue;
-      // Light from the upper left, so the far side of him turns away from it.
-      const turn = 0.16 - (x / w) * 0.34 - (y / h) * 0.06;
-      const tone = Math.max(0, Math.min(0.999, sum / n + turn));
-      out[y * w + x] = ROBE0 + Math.floor(tone * ROBE_N);
-    }
-  }
-  robed = { w, h, data: out };
-  return robed;
-}
-
-/** Where the head of the staff is, with the mage standing still in column 0. */
-const STAFF_TIP = {
-  x: -((REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - 4) >> 1) + REFERENCE_HERO_BACK.w - 4 + Math.round(REFERENCE_HERO_STAFF.w * 0.55),
-  y: HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) + 6,
-};
-
 function drawHero(s: Screen, t: number, fight?: FightView): void {
   const mid = fight?.column ?? 128;
   if (fight && fight.fallen !== null) {
     // Going out: he comes apart upward, as the spirits do.
     const stage = Math.min(5, Math.floor(fight.fallen * 4.2));
     if (fight.fallen > 1.45) return;
-    const gone = spirit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, stage);
+    const gone = spirit(heroShade(), stage);
     s.blit(gone, mid - 4 - (gone.w >> 1), HUD_TOP - gone.h - 2, 1);
     return;
   }
   // Struck a moment ago, and not to be struck again just yet.
   if (fight?.blinking && Math.floor(t * 18) & 1) return;
 
-  const bob = Math.round(Math.sin(t * 2.1) * 2);
-  const overlap = 4;
-  const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const x = mid - (groupW >> 1);
-  const y = HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
   // Ley-glow pools on the ground UNDER the mage, so it goes down first —
   // drawn after, it washed over the robe.
   const glowY = HUD_TOP - 3;
@@ -1023,11 +1009,14 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
       s.px(gx, gy, Math.abs(gx - mid) < 2 ? BC : C);
     }
   }
-  s.blit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, x, y, 1);
-  s.blit(REFERENCE_HERO_STAFF, x + REFERENCE_HERO_BACK.w - overlap, y, 1);
-  if (fight?.burning) drawBurning(s, mid, t);
-  if (fight) drawSpells(s, mid, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight, t);
-  if (fight) drawCharge(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.charge, t);
+  const pose = fight?.pose ?? AT_REST;
+  drawMage(s, mid, t, pose);
+  if (!fight) return;
+  const tip = staffTip(mid, t, pose);
+  if (fight.burning) drawBurning(s, mid, t);
+  if (fight.grip) drawGrip(s, mid, fight.grip, t);
+  drawSpells(s, mid, tip.x, tip.y, fight, t);
+  drawCharge(s, tip.x, tip.y, pose.charge, t);
 }
 
 export interface LightningState {
@@ -1036,8 +1025,10 @@ export interface LightningState {
   y: number;
   height: number;
   hit: boolean;
-  /** Gathered first: thicker, and it goes further. */
-  charged?: boolean;
+  /** How full the charge was, to 1; a single bolt has none. */
+  strength?: number;
+  /** Whom it goes on to from there, one after another, and when it gets to each. */
+  hops?: readonly { foe: Billboard; from: number }[];
   seed: number;
   until: number;
 }
@@ -1074,7 +1065,54 @@ function lightningLine(
   }
 }
 
-/** A jagged cyan-white channel from the staff head to its world-space end. */
+/** One strand of lightning, crooked in the middle and true at both ends. */
+function strand(
+  s: Screen,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  seed: number,
+  wild: number,
+  /** Lines laid side by side, outermost first: how far off, across or down, and the ink. */
+  lay: ReadonlyArray<readonly [number, number, number]>,
+): void {
+  const segments = 9;
+  const pts: [number, number][] = [[x0, y0]];
+  for (let i = 1; i <= segments; i++) {
+    const p = i / segments;
+    const taper = i === segments ? 0 : Math.sin(p * Math.PI) * wild;
+    pts.push([
+      x0 + (x1 - x0) * p + ((hash(seed * 43 + i, 701) % 13) - 6) * taper,
+      y0 + (y1 - y0) * p + ((hash(seed * 71, i * 37) % 7) - 3) * taper,
+    ]);
+  }
+  for (const [ox, oy, ink] of lay) {
+    for (let i = 1; i < pts.length; i++) {
+      lightningLine(s, pts[i - 1][0] + ox, pts[i - 1][1] + oy, pts[i][0] + ox, pts[i][1] + oy, ink);
+    }
+  }
+}
+
+/** Eight rays from where lightning lands. */
+function spark(s: Screen, x: number, y: number, r: number, seed: number): void {
+  const turn = (hash(seed, 7) % 100) / 60;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + turn;
+    lightningLine(s, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r, i % 2 === 0 ? BW : BC);
+  }
+}
+
+/** Fine threads, a bolt, and what is laid round a bolt for a charge that has gathered. */
+const THREAD = [[0, 1, C], [0, 0, BC]] as const;
+const BOLT = [[-1, 0, C], [1, 0, BC], [0, 0, BW]] as const;
+const LAID = [
+  [[-1, 0, C], [1, 0, C], [0, -1, BC], [0, 1, BC], [0, 0, BW]],
+  [[-2, 0, C], [2, 0, C], [0, 2, C], [-1, 0, BC], [1, 0, BC], [0, 1, BW], [0, 0, BW]],
+  [[-3, 0, C], [3, 0, C], [0, -3, C], [0, 3, C], [-2, 0, BC], [2, 0, BC], [0, 2, BC], [0, -1, BW], [0, 1, BW], [0, 0, BW]],
+] as const;
+
+/** The lightning, from the head of the staff to wherever in the world it ends. */
 export function drawLightning(
   s: Screen,
   cam: CameraState,
@@ -1082,61 +1120,56 @@ export function drawLightning(
   bolt: LightningState,
   /** Ground elevation, outdoors: a hill lifts what stands on it. */
   terrain: ((x: number, y: number) => number) | null = null,
+  pose: HeroPose = AT_REST,
 ): void {
   const { fx, fy } = forward(cam.yaw);
   const { ex, ey } = eyeOf(cam);
-  const dx = bolt.x - ex;
-  const dy = bolt.y - ey;
-  const z = dx * fx + dy * fy;
-  if (z < 12) return;
+  const place = (p: { x: number; y: number; height: number }) => {
+    const dx = p.x - ex;
+    const dy = p.y - ey;
+    const z = dx * fx + dy * fy;
+    if (z < 12) return null;
+    const rise = terrain ? terrain(p.x, p.y) - terrain(cam.x, cam.y) : 0;
+    return { x: 128 + ((dx * fy - dy * fx) * FOCAL) / z, y: heightRow(p.height + rise, z, eyeHeight(cam)) };
+  };
+  const end = place(bolt);
+  if (!end) return;
 
-  const lat = dx * fy - dy * fx;
-  const endX = 128 + (lat * FOCAL) / z;
-  const rise = terrain ? terrain(bolt.x, bolt.y) - terrain(cam.x, cam.y) : 0;
-  const endY = heightRow(bolt.height + rise, z, eyeHeight(cam));
-  const bob = Math.round(Math.sin(t * 2.1) * 2);
-  const overlap = 4;
-  const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const heroX = mageColumn(cam) - (groupW >> 1);
-  const heroY =
-    HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
-  const startX =
-    heroX + REFERENCE_HERO_BACK.w - overlap + Math.round(REFERENCE_HERO_STAFF.w * 0.55);
-  const startY = heroY + 8;
-  const segments = 9;
-  let lastX = startX;
-  let lastY = startY;
-  for (let i = 1; i <= segments; i++) {
-    const p = i / segments;
-    const taper = Math.sin(p * Math.PI);
-    const jitterX = i === segments ? 0 : ((hash(bolt.seed * 43 + i, 701) % 13) - 6) * taper;
-    const jitterY = i === segments ? 0 : ((hash(bolt.seed * 71, i * 37) % 7) - 3) * taper;
-    const x = startX + (endX - startX) * p + jitterX;
-    const y = startY + (endY - startY) * p + jitterY;
-    if (bolt.charged) {
-      for (const o of [-3, 3]) lightningLine(s, lastX + o, lastY, x + o, y, C);
-      for (const o of [-2, 2]) lightningLine(s, lastX + o, lastY, x + o, y, BC);
-      for (const o of [-1, 1]) lightningLine(s, lastX, lastY + o, x, y + o, BW);
+  const { x: startX, y: startY } = staffTip(mageColumn(cam), t, pose);
+
+  const { strength = 0 } = bolt;
+  // A charge crackles for as long as it is seen; a bolt is over too soon to.
+  const seed = strength > 0 ? bolt.seed + Math.floor(t * 24) : bolt.seed;
+  if (strength > 0) {
+    // Threads that go their own way round it, and more of them as it builds.
+    for (let i = 0; i < 1 + Math.floor(strength * 3.2); i++) {
+      const wide = 6 + strength * 14;
+      const ox = ((hash(seed, 811 + i) % 100) / 50 - 1) * wide;
+      const oy = ((hash(seed, 823 + i) % 100) / 50 - 1) * wide * 0.6;
+      strand(s, startX, startY, end.x + ox, end.y + oy, seed + i * 7 + 3, 2.6, THREAD);
     }
-    lightningLine(s, lastX - 1, lastY, x - 1, y, C);
-    lightningLine(s, lastX + 1, lastY, x + 1, y, BC);
-    lightningLine(s, lastX, lastY, x, y, BW);
-    lastX = x;
-    lastY = y;
-  }
+    let last: { x: number; y: number } | null = end;
+    for (const [i, { foe, from }] of (bolt.hops ?? []).entries()) {
+      if (t < from) break;
+      const to = place({ x: foe.x, y: foe.y, height: (foe.stands ?? 0) + (foe.elevate ?? 0) + foe.height * 0.6 });
+      if (to && last) {
+        // A thread or two that miss, the body of it, and a star where it lands.
+        strand(s, last.x, last.y, to.x, to.y + 3, seed + i * 11 + 5, 2.4, THREAD);
+        strand(s, last.x, last.y, to.x, to.y, seed + i * 11, 1.5, LAID[strength >= 0.6 ? 1 : 0]);
+        const fresh = Math.max(0, 1 - (t - from) / 0.16);
+        spark(s, to.x, to.y, 4 + Math.round(fresh * 9), seed + i);
+      }
+      last = to;
+    }
+    strand(s, startX, startY, end.x, end.y, seed, 1.2, LAID[Math.min(2, Math.floor(strength * 3))]);
+  } else strand(s, startX, startY, end.x, end.y, seed, 1, BOLT);
 
   if (bolt.hit) {
-    const burst = (bolt.charged ? 14 : 6) + (bolt.seed & 1);
+    const burst = 6 + Math.round(strength * 9) + (seed & 1);
+    const turn = strength > 0 ? (hash(seed, 7) % 100) / 60 : 0;
     for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      lightningLine(
-        s,
-        endX,
-        endY,
-        endX + Math.cos(a) * burst,
-        endY + Math.sin(a) * burst,
-        i % 2 === 0 ? BW : BC,
-      );
+      const a = (i * Math.PI) / 4 + turn;
+      lightningLine(s, end.x, end.y, end.x + Math.cos(a) * burst, end.y + Math.sin(a) * burst, i % 2 === 0 ? BW : BC);
     }
   }
 }
@@ -1179,6 +1212,8 @@ export interface HudState {
   carried: readonly string[];
   /** How many of each scroll she has, in the order of their keys. */
   scrolls: readonly number[];
+  /** How many of the spells she knows, from the first. */
+  known: number;
   /** The one just picked up, or -1. */
   fresh: number;
   /** How much is left, 0 to 1, of a spell that lasts. */
@@ -1187,6 +1222,10 @@ export interface HudState {
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */
   blips: readonly Blip[];
+  /** What there is to do next and where, by the same measure as `cam`; null in a house. */
+  guide: Guide | null;
+  /** Whatever is after her. */
+  after: readonly { x: number; y: number }[];
   /** Set indoors; the dial draws the room instead of the moor. */
   plan?: DialPlan;
 }
@@ -1276,70 +1315,34 @@ export function drawOverlay(
   drawHero(s, t, fight);
   if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
-  if (overlay?.hint) drawPrompt(s, overlay.hint, 5);
+  // In a house there is one room to look at and no north to it.
+  const open = !hud.plan || !!hud.guide;
+  // Mid-fight is no time to be told where else to go.
+  const quiet = hud.after.length > 0 || !!overlay?.dialogue || !hud.guide;
+  if (open) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
+  if (overlay?.hint) drawPrompt(s, overlay.hint, !open ? 5 : quiet ? BELOW_COMPASS : BELOW_COMPASS + 10);
   drawHud(s, hud, t);
 }
 
-/**
- * Stone leads under the mage's feet: a floor plane at `height`, drawn only
- * where it lies inside the platform's footprint so the moor still shows
- * beyond the battlements. Without this you can see the ground straight
- * through the roof you are standing on.
- */
-function drawPlatform(
-  s: Screen,
-  cam: CameraState,
-  plat: { x: number; y: number; halfX: number; halfY: number; height: number },
-): void {
-  const { fx, fy } = forward(cam.yaw);
-  const { ex, ey } = eyeOf(cam);
-  // Height of the eye above the platform, not above the moor.
-  const above = eyeHeight(cam) - plat.height;
-  if (above <= 0) return;
-  for (let sy = HORIZON + 1; sy < HUD_TOP; sy++) {
-    const dist = (above * FOCAL) / (sy - HORIZON);
-    if (dist > Math.max(plat.halfX, plat.halfY) * 3) continue;
-    for (let sx = 0; sx < SCREEN_W; sx++) {
-      const lat = ((sx - 128) * dist) / FOCAL;
-      const wx = ex + fx * dist + fy * lat;
-      const wy = ey + fy * dist - fx * lat;
-      if (Math.abs(wx - plat.x) > plat.halfX || Math.abs(wy - plat.y) > plat.halfY) {
-        continue;
-      }
-      // Big flags, sparse joints — the same language as the floors below.
-      const jx = ((wx % 48) + 48) % 48;
-      const jy = ((wy % 48) + 48) % 48;
-      if (sixteenBit()) {
-        // Weathered leads: slabs a tone apart, in the evening's own stone.
-        const tone = (hash(Math.floor(wx / 48) + 40, Math.floor(wy / 48)) % 100) / 100;
-        const wear = fbm(hash, wx, wy, 17);
-        const joint = Math.min(jx, jy) < Math.max(1.2, dist / FOCAL);
-        const level = joint ? 0.2 : 0.36 + tone * 0.08 + wear * 0.14;
-        s.fb[sy * SCREEN_W + sx] = rampColour(WALL_RAMP, level, sx, sy);
-        continue;
-      }
-      s.fb[sy * SCREEN_W + sx] = jx < 1.4 || jy < 1.4 ? W : K;
-    }
-  }
+/** What is different about how the moor is to be drawn. */
+export interface MoorView {
+  /** Features to leave out: she cannot see the keep from its own roof. */
+  omit?: ReadonlySet<string>;
+  /** How far each door has swung, by doorway id. Absent means shut. */
+  doors?: ReadonlyMap<string, number>;
+  /** Whatever fighting is going on. */
+  fight?: FightView;
+  /** She is up on something, and not on it. */
+  aloft?: boolean;
 }
 
-export function renderFrame(
+/** The moor and everything on it, but for the mage. */
+export function drawMoor(
   s: Screen,
   cam: CameraState,
   entities: readonly Billboard[],
-  hud: HudState,
   t: number,
-  overlay?: OverlayState,
-  /** Features to leave out — you cannot see the keep from its own roof. */
-  omit?: ReadonlySet<string>,
-  /** A raised stone surface you are standing on, e.g. the keep's leads. */
-  platform?: { x: number; y: number; halfX: number; halfY: number; height: number },
-  /** Current cast, if its brief flash has not expired. */
-  lightning?: LightningState,
-  /** How far each door has swung, by doorway id. Absent means shut. */
-  doors?: ReadonlyMap<string, number>,
-  /** Whatever fighting is going on. */
-  fight?: FightView,
+  { omit, doors, fight, aloft }: MoorView,
 ): void {
   s.clear();
   if (LOOK.shadows) {
@@ -1347,8 +1350,7 @@ export function renderFrame(
     // mostly falls behind the sprite or under the HUD, and only shows when
     // the light is off to one side.
     //
-    // Up on the leads nobody does: everyone in the scene is standing on the
-    // platform, and their shadows belong on it, not on the moor below.
+    // Up on the leads she does not: hers belongs on them, not on the moor.
     const near = entities.filter(
       (e) =>
         !e.elevate &&
@@ -1358,33 +1360,33 @@ export function renderFrame(
         Math.abs(e.y - cam.y) < SHADOW_RANGE,
     );
     setShadowCasters(
-      platform
-        ? []
+      aloft
+        ? near
         : [
             ...near,
             {
               x: cam.x,
               y: cam.y,
-              sprite: REFERENCE_HERO_BACK,
-              height: (REFERENCE_HERO_BACK.h * CAM_BACK) / FOCAL,
+              sprite: heroShade(),
+              height: (HERO_TALL * CAM_BACK) / FOCAL,
             },
           ],
     );
   }
   drawSky(s, cam, deadness(cam.x), t);
+  drawDarkRain(s, cam, t);
   const ley = LOOK.hills ? drawGroundRelief(s, cam, t) : drawGround(s, cam, t);
   // The far sites' silhouettes stand where the drawn land actually meets the
   // sky — after the ground pass so the relief cannot swallow them, before
   // the attribute pass so they clash-vote like any background art.
   drawSkylineRing(s, cam);
-  if (platform) drawPlatform(s, cam, platform);
   s.attributePass(0, HUD_TOP);
   // On the sixteen-bit screen the ley's outer light lies over the ground; only
   // the heart of it is a colour by itself.
   const faint = sixteenBit() ? mixInk(C, RAMP_G0 + 3) : C;
   for (let i = 0; i < ley.length; i += 2) s.fb[ley[i]] = ley[i + 1] === C ? faint : ley[i + 1];
   const features = featuresNear(cam.x, cam.y, 900).filter(
-    (f) => !(f.id && omit?.has(f.id)),
+    (f) => !(f.id && omit?.has(f.id)) && !(f.arch && lowSun()),
   ).map((f) =>
     // The inn has a window where its sign used to hang: up over it goes the sign.
     f.sprite === INN_SIGN && lowSun() ? { ...f, x: f.x - 1, elevate: 41 } : f,
@@ -1411,6 +1413,11 @@ export function renderFrame(
   // swung door is at an angle to both world axes, so it cannot be a box.
   const leaves: FaceDraw[] = [];
   const surfaced = lowSun();
+  // Whatever is built stands on level ground; she may not be.
+  const lift = LOOK.hills ? terrainHeight(cam.x, cam.y) : 0;
+  const eye = lift === 0 ? cam : { ...cam, elev: (cam.elev ?? 0) + lift };
+  const townDistance = Math.hypot(cam.x - TOWN_POS.x, cam.y - TOWN_POS.y);
+  const towerDistance = Math.hypot(cam.x - TOWER_POS.x, cam.y - TOWER_POS.y);
   for (const door of surfaced ? [] : DOORWAYS) {
     if (omit?.has("keep") && door.id === "keep-gate") continue;
     if (Math.hypot(cam.x - door.x, cam.y - door.y) > 900) continue;
@@ -1427,18 +1434,29 @@ export function renderFrame(
     ...(omit?.has("keep") || keepDistance > 800
       ? []
       : surfaced
-        ? collectBuilding(cam, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors)
-        : collectFaces(cam, KEEP_BOXES)),
+        ? collectBuilding(eye, KEEP_BOXES, DOORWAYS.find((d) => d.id === "keep-gate"), doors, fight?.seal)
+        : collectFaces(eye, KEEP_BOXES)),
     ...(villageDistance > 850
       ? []
       : surfaced
-        ? collectVillage(cam, HOUSES, DOORWAYS, WELL_BOX, doors)
-        : collectFaces(cam, VILLAGE_BOXES)),
+        ? collectVillage(eye, HOUSES, DOORWAYS, WELL_BOX, doors)
+        : collectFaces(eye, VILLAGE_BOXES)),
     ...(hermitageDistance > 700
       ? []
       : surfaced
-        ? collectBuilding(cam, HERMITAGE_BOXES)
-        : collectFaces(cam, HERMITAGE_BOXES)),
+        ? collectBuilding(eye, HERMITAGE_BOXES)
+        : collectFaces(eye, HERMITAGE_BOXES)),
+    ...(townDistance > TOWN_CULL ? [] : surfaced ? collectTown(eye, doors, t) : collectFaces(eye, TOWN_BOXES)),
+    ...(towerDistance > DARK_CULL
+      ? []
+      : surfaced
+        ? collectDarkTower(eye, doors?.get("black-tower") ?? 0, t)
+        : collectFaces(eye, DARK_BOXES)),
+    ...(Math.hypot(cam.x - CLEFT_POS.x, cam.y - CLEFT_POS.y) > CRAG_CULL ? [] : surfaced ? collectCrag(eye) : collectFaces(eye, CRAG_BOXES)),
+    ...(Math.hypot(cam.x - HOVEL_POS.x, cam.y - HOVEL_POS.y) > HUT_CULL ? [] : surfaced ? collectWitchHut(eye, t) : collectFaces(eye, HUT_BOXES)),
+    ...RUINS.filter((r) => Math.hypot(cam.x - r.x, cam.y - r.y) < r.cull).flatMap((r) =>
+      surfaced ? collectBuilding(eye, r.boxes) : collectFaces(eye, r.boxes),
+    ),
     ...collectBillboards(
       cam,
       [...distantKeep, ...features, ...entities],
@@ -1446,13 +1464,43 @@ export function renderFrame(
       null,
       LOOK.hills ? terrainHeight : null,
     ),
-    ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? terrainHeight : null) : []),
+    ...(surfaced ? collectArches(cam, LOOK.hills ? terrainHeight : null) : []),
+    ...(desertness(cam.y - 500) > 0 ? collectBones(cam, LOOK.hills ? terrainHeight : null) : []),
+    ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? { here: terrainHeight(cam.x, cam.y), at: terrainHeight } : FLAT) : []),
   ];
   jobs.sort((a, b) => b.z - a.z);
   for (const j of jobs) j.paint(s);
-  if (lightning && t < lightning.until) {
-    drawLightning(s, cam, t, lightning, LOOK.hills && !platform ? terrainHeight : null);
-  }
+}
+
+export function renderFrame(
+  s: Screen,
+  cam: CameraState,
+  entities: readonly Billboard[],
+  hud: HudState,
+  t: number,
+  overlay?: OverlayState,
+  /** Current cast, if its brief flash has not expired. */
+  lightning?: LightningState,
+  view: MoorView = {},
+): void {
+  drawMoor(s, cam, entities, t, view);
+  const terrain = LOOK.hills ? terrainHeight : null;
+  if (hud.guide && !overlay?.dialogue) drawGuide(s, cam, hud.guide, t, terrain);
+  drawFront(s, cam, hud, t, overlay, lightning, view.fight, terrain);
+}
+
+/** What is nearer than anything in the place: her lightning, the mage, the words and the panel. */
+export function drawFront(
+  s: Screen,
+  cam: CameraState,
+  hud: HudState,
+  t: number,
+  overlay: OverlayState | undefined,
+  lightning: LightningState | undefined,
+  fight: FightView | undefined,
+  terrain: ((x: number, y: number) => number) | null = null,
+): void {
+  if (lightning && t < lightning.until) drawLightning(s, cam, t, lightning, terrain, fight?.pose);
   if (fight) drawFightGlass(s, cam, fight, t);
   drawOverlay(s, hud, t, overlay, fight);
 }
