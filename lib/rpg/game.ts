@@ -3,8 +3,8 @@
 // animation frame.
 
 import { makeDenizens, roam, type Denizen } from "@/lib/rpg/denizens";
-import { Fray, KINDS, isHunting, type Foe } from "@/lib/rpg/combat";
-import { Mage, TURN_RATE, type Shot } from "@/lib/rpg/mage";
+import { Fray, KINDS, isHunting, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
+import { Mage, TURN_RATE } from "@/lib/rpg/mage";
 import {
   BLAST_HARM,
   BLAST_REACH,
@@ -60,7 +60,8 @@ import { RADAR_RANGE, type Blip } from "@/lib/rpg/panel";
 import { daylight, lowSun, sixteenBit } from "@/lib/rpg/look";
 import type { FightView } from "@/lib/rpg/fx";
 import { BC, C, HALL, type PaletteTable } from "@/lib/rpg/palette";
-import type { Air, Cue } from "@/lib/rpg/sound";
+import type { Air, Cue, Motion } from "@/lib/rpg/sound";
+import type { Cry } from "@/lib/rpg/voices";
 import { roomPalette } from "@/lib/rpg/parlour";
 import { paletteAt } from "@/lib/rpg/regions";
 import {
@@ -69,12 +70,15 @@ import {
   type MarkKind,
 } from "@/lib/rpg/areamap";
 import {
+  CAMP_POS,
   CIRCLE_POS,
   DOORWAYS,
+  GRAVES_POS,
   GROVE_POS,
   HENGE_POS,
   HERMITAGE_POS,
   KEEP_POS,
+  ROOKERY_POS,
   VILLAGE_POS,
   DEAD_WOOD_X,
   resolveMove,
@@ -84,7 +88,7 @@ import {
 export interface InputState {
   forward: boolean;
   back: boolean;
-  /** Turn; or circle, while something is being faced. */
+  /** Turn. It lets go of whatever she was keeping her face to. */
   left: boolean;
   right: boolean;
   slideLeft: boolean;
@@ -94,8 +98,8 @@ export interface InputState {
   interact: boolean;
   /** Edge-triggered: cast the selected spell straight ahead. */
   fire: boolean;
-  /** Held: the fire key is still down, gathering a charge. */
-  charge: boolean;
+  /** Held: the fire key is still down, and it goes on into a stream. */
+  pour: boolean;
   /** Edge-triggered: keep facing the foe ahead, or stop. */
   lock: boolean;
   /** Edge-triggered: opens or closes the area map. */
@@ -115,23 +119,42 @@ export function emptyInput(): InputState {
     boost: false,
     interact: false,
     fire: false,
-    charge: false,
+    pour: false,
     lock: false,
     toggleMap: false,
     cast: 0,
   };
 }
 
-/** How far a quick bolt and a charged one carry. */
+/** How far a bolt carries, and how far it can be poured. */
 const BOLT_RANGE = 210;
-const CHARGED_RANGE = 250;
+const POUR_RANGE = 185;
+/** Bolts' worth of harm a second, when it has come to its strength. */
+const POUR_HARM = 4.2;
+/** Then it goes on to others near by, for this share of it. */
+const FORKS_FROM = 0.6;
+const FORK_REACH = 66;
+const FORK_SHARE = 0.4;
+
+/** What lightning came to: a foe, the wyrm, or the end of its reach. */
+interface Aim {
+  fx: number;
+  fy: number;
+  foe: Foe | null;
+  wyrm: boolean;
+  x: number;
+  y: number;
+  height: number;
+}
+/** The middle of a thing, wherever that is off the ground. */
+const heart = (f: Foe) => ({ x: f.x, y: f.y, height: (f.elevate ?? 0) + f.height * 0.6 });
 /** A lock is lost beyond this, and is looked for within the second. */
 const LOCK_KEEPS = 290;
 const LOCK_FINDS = 240;
 const LOCK_TURN = 5.5; // rad/s
 
 /** The world stops dead for this long when a blow lands. It is what weight is. */
-const STOP = { quick: 0.022, charged: 0.075, kill: 0.07, hurt: 0.1, fall: 0.22 } as const;
+const STOP = { quick: 0.022, blast: 0.075, kill: 0.07, hurt: 0.1, fall: 0.22 } as const;
 
 /** How far to one side the view stands in a fight, in world units. */
 const SHOULDER = 13;
@@ -166,9 +189,9 @@ const sheltered = (x: number, y: number) =>
 
 const HINTS: ReadonlyArray<readonly [string, string]> = [
   ["fire", "SPACE   LOOSE A BOLT"],
+  ["pour", "HOLD SPACE   POUR LIGHTNING"],
   ["slide", "A AND D   SLIDE OUT OF THE WAY"],
-  ["lock", "Q   FACE IT, AND CIRCLE WITH A AND D"],
-  ["charge", "HOLD SPACE, LET GO WHEN IT RINGS"],
+  ["lock", "Q   KEEP FACING IT UNTIL YOU TURN"],
 ];
 
 /** From the leads, the keep is under your feet — never in front of you. */
@@ -228,7 +251,7 @@ export class Game {
   /** The scrolls she has, and the ones she has yet to find. */
   private readonly satchel = new Satchel();
   /** A blast on its way out from where she let it go. */
-  private wave: { x: number; y: number; out: number } | null = null;
+  private wave: { x: number; y: number; out: number; met: Set<string> } | null = null;
   /** The last scroll cast: which, where and when. */
   private last = { spell: -1, x: 0, y: 0, at: -9 };
   /** The last picked up, for the panel to point at. */
@@ -261,6 +284,8 @@ export class Game {
   private woke = 0;
   /** Which of the fighting keys she has found. */
   private readonly learned = new Set<string>();
+  /** Seconds she has spent turning by hand. */
+  private turned = 0;
 
   /** Rewritten in place each frame by refreshPanel; the dial reads it. */
   private readonly dialBlips: Blip[] = [];
@@ -305,9 +330,32 @@ export class Game {
     if (this.cues.length < 16) this.cues.push(name);
   }
 
-  /** How fast she is gliding, 0 to 1, for the sound of it. */
-  glide(): number {
-    return this.down > 0 ? 0 : this.mage.pace();
+  /** Hand over what has cried out: how loud from here, and from which side. */
+  takeCalls(): readonly { cry: Cry; level: number; side: number; pitch: number }[] {
+    const due = this.fray.calls;
+    if (due.length === 0) return [];
+    const { fx, fy } = forward(this.cam.yaw);
+    const heard = due.map((c) => {
+      const dx = c.x - this.cam.x;
+      const dy = c.y - this.cam.y;
+      const d = Math.hypot(dx, dy);
+      return {
+        cry: c.cry,
+        pitch: c.pitch,
+        level: Math.max(0.2, 1 - d / 300),
+        side: ((dx * fy - dy * fx) / Math.max(40, d)) * 0.7,
+      };
+    });
+    due.length = 0;
+    return heard;
+  }
+
+  /** How hard she is doing what makes a sound for as long as it lasts, to 1. */
+  motion(what: Motion): number {
+    if (this.down > 0) return 0;
+    if (what === "glide") return this.mage.pace();
+    const strength = this.mage.stream();
+    return strength > 0 ? 0.4 + strength * 0.6 : 0;
   }
 
   /** How loud the music should be, of 1. It stands back for a death. */
@@ -385,6 +433,11 @@ export class Game {
     }
 
     if (locking) this.toggleLock();
+    // The arrows turn her, whatever else is going on.
+    if (input.left || input.right) {
+      this.lock = null;
+      if ((this.turned += dt) > 0.7) this.learned.add("turn");
+    }
     const target = this.lockedOn();
     if (target) {
       const want = Math.atan2(target.x - this.cam.x, target.y - this.cam.y);
@@ -395,9 +448,7 @@ export class Game {
       if (input.left) this.cam.yaw -= TURN_RATE * dt;
       if (input.right) this.cam.yaw += TURN_RATE * dt;
     }
-    // Facing something is being done for her, so left and right are free to slide.
-    const across =
-      (input.slideRight || (target && input.right) ? 1 : 0) - (input.slideLeft || (target && input.left) ? 1 : 0);
+    const across = (input.slideRight ? 1 : 0) - (input.slideLeft ? 1 : 0);
     if (across !== 0 && this.hunted()) this.learned.add("slide");
 
     const go = this.mage.move(dt, this.cam.yaw, input, across, this.interior !== null);
@@ -429,8 +480,9 @@ export class Game {
     this.checkDoorways();
     const open = !this.interior && !this.onRoof;
     this.mage.tick(dt, open && this.onLey());
-    const shot = this.mage.trigger(dt, fired, input.charge);
-    if (shot) this.loose(shot);
+    if (this.mage.trigger(dt, fired, input.pour)) this.loose();
+    const strength = this.mage.stream();
+    if (strength > 0) this.pour(dt, strength);
     if (casting > 0) this.cast(casting - 1);
     if (open) {
       this.gather();
@@ -611,8 +663,8 @@ export class Game {
     else if (id === "ward") this.mage.ward = WARD_TIME;
     else if (id === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, HUSH_TIME, this.t);
     else {
-      this.wave = { x: this.cam.x, y: this.cam.y, out: 0 };
-      this.pause = STOP.charged;
+      this.wave = { x: this.cam.x, y: this.cam.y, out: 0, met: new Set() };
+      this.pause = STOP.blast;
       this.jolt = 1;
       this.flare = 1;
     }
@@ -622,20 +674,22 @@ export class Game {
   private spread(dt: number): void {
     const w = this.wave;
     if (!w) return;
-    const from = w.out;
-    w.out = Math.min(BLAST_REACH, from + BLAST_SPEED * dt);
-    if (this.fray.sweep(w.x, w.y, from, w.out, BLAST_HARM, this.t) > 0 && sheltered(w.x, w.y)) {
+    w.out = Math.min(BLAST_REACH, w.out + BLAST_SPEED * dt);
+    if (this.fray.sweep(w.x, w.y, w.out, w.met, BLAST_HARM, this.t) > 0 && sheltered(w.x, w.y)) {
       this.provoked = PROVOKED;
     }
     const wyrm = this.wyrm();
     const away = wyrm ? Math.hypot(wyrm.x - w.x, wyrm.y - w.y) : Infinity;
-    if (away > from && away <= w.out) this.wrath.rouse();
+    if (away <= w.out && !this.wrath.angry) this.wrath.rouse();
     if (w.out >= BLAST_REACH) this.wave = null;
   }
 
   /** Pick up any scroll she is walking over, and whatever a band has left. */
   private gather(): void {
-    for (const e of this.fray.ended) this.satchel.leave(e.pack, e.x, e.y);
+    for (const e of this.fray.ended) {
+      this.satchel.leave(e.pack, e.x, e.y);
+      this.say("ALL IS QUIET");
+    }
     this.fray.ended.length = 0;
     const found = this.satchel.gather(this.cam.x, this.cam.y, this.t);
     if (!found) return;
@@ -702,11 +756,8 @@ export class Game {
     this.burnt = false;
   }
 
-  /** Let go a bolt, along the way she faces, into the first thing it meets. */
-  private loose(shot: NonNullable<Shot>): void {
-    const charged = shot === "charged";
-    this.cue(charged ? "blast" : "bolt");
-    if (this.fray.hunted()) this.learned.add(charged ? "charge" : "fire");
+  /** What lightning sent the way she faces would come to within `reach`. */
+  private along(reach: number): Aim {
     // Locked on, it goes to the foe itself, if she has come most of the way
     // round to it: she may still be turning.
     const at = this.lockedOn();
@@ -717,44 +768,81 @@ export class Game {
     }
     const { fx, fy } = forward(yaw);
     const room = this.room();
-    const reach = charged ? CHARGED_RANGE : BOLT_RANGE;
     const range = room ? interiorRayRange(room, this.cam.x, this.cam.y, this.cam.yaw, reach) : reach;
     // Nothing on the moor is drawn from the leads, so nothing there can be hit.
     const open = !room && !this.onRoof;
     const wyrm = open ? this.wyrmAlong(fx, fy, range) : null;
     const foe = open ? this.fray.aimed(this.cam.x, this.cam.y, fx, fy, wyrm ? wyrm.along : range) : null;
-    let endX = this.cam.x + fx * range;
-    let endY = this.cam.y + fy * range;
-    // Level with her, wherever she stands: the roof is a long way up.
-    let endHeight = (this.cam.elev ?? 0) + 18;
-    let outcome: "hit" | "block" | "kill" | null = null;
-    if (foe) {
-      endX = foe.x;
-      endY = foe.y;
-      endHeight = (foe.elevate ?? 0) + foe.height * 0.6;
-      outcome = this.fray.hurt(foe, charged, fx, fy, this.t).outcome;
-      if (outcome === "block") this.baffled = this.t;
-      if (sheltered(this.cam.x, this.cam.y)) this.provoked = PROVOKED;
-      this.pause = outcome === "kill" ? STOP.kill : charged ? STOP.charged : outcome === "hit" ? STOP.quick : 0;
-      if (charged) this.jolt = Math.max(this.jolt, 0.45);
-    } else if (wyrm) {
-      // It glances off. That is not the same as going unnoticed.
-      endX = wyrm.x;
-      endY = wyrm.y;
-      endHeight = 34;
-      this.fray.marks.push({ what: "block", x: endX, y: endY, at: this.t });
-      this.cue("block");
-      this.wrath.rouse();
-    }
-    this.lightning = {
-      x: endX,
-      y: endY,
-      height: endHeight,
-      hit: outcome === "hit" || outcome === "kill",
-      charged,
-      seed: ++this.shotSeed,
-      until: this.t + (charged ? 0.24 : 0.15),
+    if (foe) return { fx, fy, foe, wyrm: false, ...heart(foe) };
+    if (wyrm) return { fx, fy, foe, wyrm: true, x: wyrm.x, y: wyrm.y, height: 34 };
+    return {
+      fx, fy, foe, wyrm: false,
+      x: this.cam.x + fx * range,
+      y: this.cam.y + fy * range,
+      // Level with her, wherever she stands: the roof is a long way up.
+      height: (this.cam.elev ?? 0) + 18,
     };
+  }
+
+  /** Let go a bolt, into the first thing it meets. */
+  private loose(): void {
+    this.cue("bolt");
+    if (this.fray.hunted()) this.learned.add("fire");
+    const at = this.along(BOLT_RANGE);
+    let outcome: Outcome | null = null;
+    if (at.foe) {
+      outcome = this.fray.hurt(at.foe, at.fx, at.fy, this.t);
+      if (outcome === "block") this.baffled = this.t;
+      this.pause = outcome === "kill" ? STOP.kill : outcome === "hit" ? STOP.quick : 0;
+      this.provoke();
+    } else if (at.wyrm) this.glance(at);
+    this.lightning = {
+      x: at.x, y: at.y, height: at.height,
+      hit: outcome === "hit" || outcome === "kill",
+      seed: ++this.shotSeed,
+      until: this.t + 0.15,
+    };
+  }
+
+  /** Go on pouring it out, for as long as this frame lasts. */
+  private pour(dt: number, strength: number): void {
+    if (strength > 0.9 && this.fray.hunted()) this.learned.add("pour");
+    const at = this.along(POUR_RANGE);
+    const forks: Aim[] = [];
+    if (at.foe) {
+      // Whatever it falls on, the world does not stop for it: it never lets up.
+      const harm = POUR_HARM * strength * dt;
+      if (strength > FORKS_FROM) {
+        for (const foe of this.fray.beside(at.foe, FORK_REACH, 2)) forks.push({ ...at, foe, ...heart(foe) });
+      }
+      let killed = this.fray.sear(at.foe, harm, dt, at.fx, at.fy, this.t) === "kill";
+      for (const { foe } of forks) {
+        if (foe && this.fray.sear(foe, harm * FORK_SHARE, dt * FORK_SHARE, at.fx, at.fy, this.t) === "kill") killed = true;
+      }
+      if (killed) this.pause = STOP.kill;
+      this.provoke();
+    } else if (at.wyrm && !this.wrath.angry) this.glance(at);
+    this.lightning = {
+      x: at.x, y: at.y, height: at.height,
+      hit: at.foe !== null,
+      strength,
+      forks,
+      // Fast enough to be alive, and not so fast as to be a blur.
+      seed: Math.floor(this.t * 22),
+      until: this.t + dt * 1.5,
+    };
+  }
+
+  /** It is no use on the wyrm. That is not the same as going unnoticed. */
+  private glance(at: Aim): void {
+    this.fray.marks.push({ what: "block", x: at.x, y: at.y, at: this.t });
+    this.cue("block");
+    this.wrath.rouse();
+  }
+
+  /** She has drawn blood from sheltered ground, and it is not that for a while. */
+  private provoke(): void {
+    if (sheltered(this.cam.x, this.cam.y)) this.provoked = PROVOKED;
   }
 
   /** Where a bolt along (fx, fy) would meet the wyrm's near side, if it would. */
@@ -877,11 +965,12 @@ export class Game {
     if (this.interior || this.onRoof) return null;
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
     if (this.fray.hunted()) {
-      if (this.t - this.baffled < 3) return "SHIELDED   HOLD SPACE TO CHARGE";
+      if (this.t - this.baffled < 3) return "SHIELDED   HOLD SPACE TO BURN THROUGH";
       const next = HINTS.find(([key]) => !this.learned.has(key));
       return next ? next[1] : null;
     }
     if (this.mage.life < 0.6 && this.calm > 0.5 && !this.onLey()) return "THE LEYLINE WILL MEND YOU";
+    if (!this.learned.has("turn")) return "ARROWS TURN   A AND D SLIDE";
     return null;
   }
 
@@ -968,6 +1057,9 @@ export class Game {
     if (near(GROVE_POS, 210)) return "THE GROVE";
     if (near(CIRCLE_POS, 160)) return "STONE CIRCLE";
     if (near(HERMITAGE_POS, 170)) return "THE HERMITAGE";
+    if (near(CAMP_POS, 90)) return "GOBLIN CAMP";
+    if (near(GRAVES_POS, 100)) return "THE GRAVES";
+    if (near(ROOKERY_POS, 110)) return "THE ROOKERY";
     if (this.cam.x < DEAD_WOOD_X) return "ANCIENT WOODS";
     return "THE MOOR";
   }
@@ -1081,7 +1173,7 @@ export class Game {
       marks: open ? this.fray.marks : [],
       lock: this.lock,
       wyrm: open ? this.fireView() : null,
-      charge: this.mage.charge(),
+      stream: this.mage.stream(),
       burning:
         open &&
         this.wrath.mood === "breathing" &&
@@ -1179,7 +1271,7 @@ export class Game {
         ...f,
         energy: f.life < KINDS[f.kind].life || f.id === this.lock ? f.life / KINDS[f.kind].life : undefined,
         stopped: f.state === "held" ? f.heldAt : undefined,
-        stance: f.state === "held" ? f.heldAs : f.state === "warn" ? ("wind" as const) : f.state === "strike" || (f.state === "recover" && f.clock < 0.3) ? ("strike" as const) : undefined,
+        stance: poseOf(f),
         flash:
           f.smart > 0.05
             ? ("hurt" as const)

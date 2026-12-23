@@ -8,13 +8,12 @@
 
 import { MUSIC_RATE, TUNES, play } from "@/lib/rpg/music";
 import { renderSampled } from "@/lib/rpg/sampled";
+import { chipCry, isCry, renderCry, type Cry } from "@/lib/rpg/voices";
 
 /** What the game can ask to be heard. */
 export type Cue =
   | "bolt"
   | "hit"
-  | "slain"
-  | "banished"
   | "doorOpen"
   | "doorShut"
   | "talk"
@@ -24,16 +23,12 @@ export type Cue =
   | "map"
   | "stairs"
   // Fighting.
-  | "alert"
   | "warn"
-  | "warnHeavy"
   | "swing"
   | "slam"
   | "orb"
   | "block"
   | "vanish"
-  | "ready"
-  | "blast"
   | "dry"
   | "hurt"
   | "fall"
@@ -49,8 +44,13 @@ export type Cue =
 /** What is going on all the time behind that. */
 export type Air = "wind" | "night" | "fire" | "hall";
 
-/** The mage under way. He has no feet to hear: it is one unbroken sound. */
-export type Motion = "glide";
+/**
+ * What goes on for as long as the mage does it: being under way, which has no
+ * feet in it to hear, and pouring lightning.
+ */
+export type Motion = "glide" | "storm";
+
+type Sound = Cue | Cry | Air | Motion;
 
 /** One channel for one fiftieth of a second. Zero hertz or noise is off. */
 interface Voice {
@@ -58,7 +58,7 @@ interface Voice {
   noise?: number;
   vol: number;
 }
-interface Program {
+export interface Program {
   frames: number;
   /** How loud its loudest moment is, of 1. */
   gain: number;
@@ -96,25 +96,6 @@ const CUES: Record<Cue, Program> = {
     at: (n) => [
       { hz: 210 - n * 16, vol: fade(n, 14, 1.7) },
       { noise: 12 + n, vol: fade(n, 14, 1.8) },
-    ],
-  },
-  // Flesh goes down heavily, in two falls.
-  slain: {
-    frames: 34,
-    gain: 0.36,
-    at: (n) => [
-      { hz: Math.max(45, 330 - n * 11 + (n % 4) * 14), vol: fade(n, 14, 0.45) },
-      { noise: 14 + (n >> 1), vol: n < 12 ? fade(n, 14, 1.2) : fade(n - 14, n < 14 ? 0 : 13, 1) },
-    ],
-  },
-  // A spirit goes up and out.
-  banished: {
-    frames: 44,
-    gain: 0.26,
-    at: (n) => [
-      { hz: 330 * 1.035 ** n + Math.sin(n * 1.3) * 18, vol: fade(n, 13, 0.3) },
-      { hz: 495 * 1.035 ** n - Math.sin(n * 1.1) * 18, vol: fade(n, 10, 0.24) },
-      { noise: Math.max(1, 14 - n / 3), vol: fade(n, 7, 0.18) },
     ],
   },
   // Dry hinges: short complaints, each a little higher.
@@ -172,16 +153,9 @@ const CUES: Record<Cue, Program> = {
       { noise: 18, vol: fade(n % 6, 9, 3) },
     ],
   },
-  // It has seen her: two notes that do not agree.
-  alert: { frames: 12, gain: 0.24, at: (n) => [tune(n, [15, 21], 5, 13, 1.5), tune(n, [14, 20], 5, 9, 1.5)] },
   // Something is about to happen. Short, high and always the same, because
   // it is the sound she dodges by.
   warn: { frames: 9, gain: 0.26, at: (n) => [{ hz: 700 + n * 95, vol: n % 3 === 2 ? 0 : 13 }] },
-  warnHeavy: {
-    frames: 26,
-    gain: 0.3,
-    at: (n) => [{ hz: 78 + n * 3, vol: Math.min(14, 5 + n * 0.5) }, { noise: 28, vol: Math.min(8, n * 0.4) }],
-  },
   swing: { frames: 8, gain: 0.24, at: (n) => [{ noise: 3 + n * 2, vol: fade(n, 13, 1.7) }] },
   slam: {
     frames: 20,
@@ -195,16 +169,6 @@ const CUES: Record<Cue, Program> = {
   },
   block: { frames: 10, gain: 0.3, at: (n) => [{ hz: 2350, vol: fade(n, 14, 1.5) }, { hz: 3170, vol: fade(n, 11, 1.4) }] },
   vanish: { frames: 14, gain: 0.2, at: (n) => [{ hz: 300 * 1.13 ** n, vol: fade(n, 11, 0.8) }, { noise: 8 - n / 3, vol: fade(n, 7, 0.6) }] },
-  ready: { frames: 8, gain: 0.2, at: (n) => [tune(n, [24, 31], 3, 12, 1.4)] },
-  blast: {
-    frames: 26,
-    gain: 0.4,
-    at: (n) => [
-      { hz: 1500 * 0.86 ** n + (n & 1) * 130, vol: fade(n, 15, 0.6) },
-      { hz: 380 * 0.92 ** n, vol: fade(n, 14, 0.5) },
-      { noise: 4 + n, vol: fade(n, 15, 0.9) },
-    ],
-  },
   // The wyrm. As low as the chip goes, with a rasp over it.
   scroll: { frames: 16, gain: 0.24, at: (n) => [tune(n, [12, 19, 24], 3, 13, 1.1), { noise: 5 + (n >> 1), vol: fade(n, 8, 1.2) }] },
   // The great ones. The blast is the only thing on the moor as loud as the wyrm.
@@ -291,6 +255,16 @@ const swell = (n: number, turns: number, phase = 0) =>
   0.5 + 0.5 * Math.sin((n / LOOP) * Math.PI * 2 * turns + phase);
 
 const AIRS: Record<Air | Motion, Program> = {
+  // Never the same from one fiftieth to the next, over a hum that is.
+  storm: {
+    frames: 100,
+    gain: 0.2,
+    at: (n) => [
+      { noise: 1 + chance(n, 21) * 7, vol: 9 + chance(n, 22) * 6 },
+      { hz: 96 + (n & 1) * 14, vol: 12 },
+      { hz: 900 + chance(n, 23) * 2600, vol: chance(n, 24) > 0.6 ? 12 : 0 },
+    ],
+  },
   // Cloth and air, with nothing in it that repeats often enough to be a pace.
   // The volume never steps; how fast he is going is the player's business.
   glide: {
@@ -346,8 +320,8 @@ export const CUE_NAMES = Object.keys(CUES) as Cue[];
 export const AIR_NAMES = Object.keys(AIRS) as (Air | Motion)[];
 
 /** Run a program through the chip. */
-export function render(name: Cue | Air | Motion, rate: number): Float32Array<ArrayBuffer> {
-  const program = name in CUES ? CUES[name as Cue] : AIRS[name as Air | Motion];
+export function render(name: Sound, rate: number): Float32Array<ArrayBuffer> {
+  const program = isCry(name) ? chipCry(name) : name in CUES ? CUES[name as Cue] : AIRS[name as Air | Motion];
   const out = new Float32Array(Math.ceil(program.frames * FRAME * rate));
   const phase = [0, 0, 0];
   // A seventeen-bit shift register, as on the chip, one per voice that wants it.
@@ -403,7 +377,7 @@ export function render(name: Cue | Air | Motion, rate: number): Float32Array<Arr
   for (const v of out) peak = Math.max(peak, Math.abs(v));
   if (peak > 0) for (let i = 0; i < out.length; i++) out[i] *= program.gain / peak;
   // Take the click off the very end.
-  if (name in CUES) {
+  if (!(name in AIRS)) {
     const tail = Math.min(out.length, Math.floor(rate * 0.004));
     for (let i = 0; i < tail; i++) out[out.length - 1 - i] *= i / tail;
   }
@@ -424,7 +398,7 @@ export class SoundPlayer {
   private sampled = false;
   private echo: GainNode | null = null;
   private air: { name: Air; node: AudioBufferSourceNode; gain: GainNode } | null = null;
-  private gliding: { node: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private readonly going = new Map<Motion, { node: AudioBufferSourceNode; gain: GainNode }>();
   private music: { tune: number; level: number; node: AudioBufferSourceNode; gain: GainNode } | null = null;
   private readonly loops = new Map<number, AudioBuffer>();
   /** A tune part way through being made, and which it is. */
@@ -478,12 +452,13 @@ export class SoundPlayer {
     return this.quiet;
   }
 
-  private buffer(name: Cue | Air | Motion): AudioBuffer | null {
+  private buffer(name: Sound): AudioBuffer | null {
     if (!this.ctx) return null;
     const key = `${this.sampled}|${name}`;
     let hit = this.made.get(key);
     if (!hit) {
-      const data = (this.sampled ? renderSampled : render)(name, this.ctx.sampleRate);
+      const rate = this.ctx.sampleRate;
+      const data = !this.sampled ? render(name, rate) : isCry(name) ? renderCry(name, rate) : renderSampled(name, rate);
       hit = this.ctx.createBuffer(1, data.length, this.ctx.sampleRate);
       hit.copyToChannel(data, 0);
       this.made.set(key, hit);
@@ -491,12 +466,22 @@ export class SoundPlayer {
     return hit;
   }
 
-  play(name: Cue): void {
+  /** Once through: `level` of 1, from -1 on the left to 1, and this much higher. */
+  play(name: Cue | Cry, level = 1, side = 0, pitch = 1): void {
     if (this.quiet || !this.ctx || !this.out || this.ctx.state !== "running") return;
     const node = this.ctx.createBufferSource();
     node.buffer = this.buffer(name);
-    node.connect(this.out);
-    if (this.sampled && this.echo) node.connect(this.echo);
+    node.playbackRate.value = pitch;
+    let from: AudioNode = node;
+    if (level !== 1 || side !== 0) {
+      const gain = this.ctx.createGain();
+      gain.gain.value = level;
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.value = Math.max(-1, Math.min(1, side));
+      from = node.connect(gain).connect(pan);
+    }
+    from.connect(this.out);
+    if (this.sampled && this.echo) from.connect(this.echo);
     node.start();
   }
 
@@ -506,12 +491,12 @@ export class SoundPlayer {
     this.sampled = on;
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    for (const held of [this.air, this.gliding]) {
+    for (const held of [this.air, ...this.going.values()]) {
       held?.gain.gain.setTargetAtTime(0, now, 0.08);
       held?.node.stop(now + 0.6);
     }
     this.air = null;
-    this.gliding = null;
+    this.going.clear();
   }
 
   /** Cross to another place's background; the same one again does nothing. */
@@ -581,21 +566,23 @@ export class SoundPlayer {
     }
   }
 
-  /** How fast he is moving, 0 at rest to 1 at full tilt. */
-  setGlide(speed: number): void {
+  /** How hard he is doing one of the things that go on: 0 not at all, to 1. */
+  setMotion(name: Motion, level: number): void {
     if (!this.ctx || !this.out) return;
-    if (!this.gliding) {
-      if (speed <= 0) return;
+    let held = this.going.get(name);
+    if (!held) {
+      // Made the first time it is asked about and not the first time it is
+      // wanted: that takes long enough to feel, and he would be under fire.
       const gain = this.ctx.createGain();
       gain.gain.value = 0;
       const node = this.ctx.createBufferSource();
-      node.buffer = this.buffer("glide");
+      node.buffer = this.buffer(name);
       node.loop = true;
       node.connect(gain).connect(this.out);
       node.start();
-      this.gliding = { node, gain };
+      this.going.set(name, (held = { node, gain }));
     }
-    this.gliding.gain.gain.setTargetAtTime(speed, this.ctx.currentTime, 0.12);
+    held.gain.gain.setTargetAtTime(level, this.ctx.currentTime, name === "storm" ? 0.03 : 0.12);
   }
 
   close(): void {
@@ -605,7 +592,7 @@ export class SoundPlayer {
     this.out = null;
     this.echo = null;
     this.air = null;
-    this.gliding = null;
+    this.going.clear();
     this.music = null;
   }
 }

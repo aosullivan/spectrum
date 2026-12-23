@@ -110,9 +110,9 @@ export function RpgGame() {
       // Commands are edge-triggered: the game consumes them and key-repeat
       // must not turn one press into several actions.
       if (e.code === "Space") {
-        // A press looses a bolt; keeping it down gathers a stronger one.
+        // A press looses a bolt; keeping it down pours it out.
         if (down && !e.repeat) input.fire = true;
-        input.charge = down;
+        input.pour = down;
         e.preventDefault();
         return;
       }
@@ -185,9 +185,11 @@ export function RpgGame() {
       }
       sound.setSampled(sixteenBit());
       for (const cue of game.takeCues()) sound.play(cue);
+      for (const c of game.takeCalls()) sound.play(c.cry, c.level, c.side, c.pitch);
       sound.setAir(game.air());
       sound.setTune(sixteenBit() && tune < TUNES.length ? tune : null, game.music());
-      sound.setGlide(game.glide());
+      sound.setMotion("glide", game.motion("glide"));
+      sound.setMotion("storm", game.motion("storm"));
       game.render(screen);
       screen.present();
       displayCtx.imageSmoothingEnabled = false;

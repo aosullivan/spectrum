@@ -3,10 +3,10 @@
 // streaks and stars, and the warning at the screen's edge for what is behind
 // her. Combat.ts says what is so; nothing here changes any of it.
 
-import { KINDS, SLAM_AHEAD, SLAM_WIDE, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
+import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
 import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/panel";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BG, BM, BR, BW, BY, G, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { BLAST_REACH, HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
 import type { Mood } from "@/lib/rpg/wyrm";
@@ -22,8 +22,8 @@ export interface FightView {
   burning: boolean;
   /** The foe she is locked on to. */
   lock: string | null;
-  /** 0..1 through gathering a charged bolt. */
-  charge: number;
+  /** How strongly lightning is pouring from the staff, to 1. */
+  stream: number;
   /** The screen column she stands in. */
   column: number;
   /** She has just been hurt and cannot be hurt again yet. */
@@ -250,13 +250,14 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
 
     // Where the club and the spider will come down, drawn on the ground. The
     // inner ring closes on the outer as the time runs out.
-    if (f.state === "warn" || (f.kind === "spider" && f.state === "strike")) {
+    const leaps = f.kind === "spider" || f.kind === "gargoyle";
+    if (f.state === "warn" || (leaps && f.state === "strike")) {
       const falls = f.kind === "orc"
         ? { x: f.x + f.aimX * SLAM_AHEAD, y: f.y + f.aimY * SLAM_AHEAD, r: SLAM_WIDE }
-        : f.kind === "spider" ? { x: f.landX, y: f.landY, r: 15 } : null;
+        : leaps ? { x: f.landX, y: f.landY, r: f.kind === "spider" ? 15 : DROP_WIDE } : null;
       const at = falls && spot(cam, falls.x, falls.y, 0, ground);
       if (falls && at) {
-        const full = f.warning + (f.kind === "spider" ? k.strike : 0);
+        const full = f.warning + (leaps ? k.strike : 0);
         const p = Math.min(1, (f.clock + (f.state === "strike" ? f.warning : 0)) / full);
         jobs.push({
           z: at.z + falls.r,
@@ -268,6 +269,20 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
       }
     }
     if (!foot) continue;
+    // What is off the ground has a shadow on it, or there is no telling where it is.
+    if (k.flies && f.up > 3) {
+      const r = f.height * 0.5 * foot.scale;
+      jobs.push({
+        z: foot.z + 0.5,
+        paint: (s) => {
+          const tall = Math.max(1, Math.round(r * 0.2));
+          for (let i = -tall; i <= tall; i++) {
+            const half = r * Math.sqrt(1 - (i / (tall + 0.5)) ** 2);
+            line(s, foot.x - half, foot.y + i, foot.x + half, foot.y + i, K);
+          }
+        },
+      });
+    }
     const top = foot.y - (f.height + (f.elevate ?? 0)) * foot.scale;
 
     if (f.state === "alert" || f.state === "warn") {
@@ -435,21 +450,11 @@ export function drawSpells(s: Screen, x: number, tipX: number, tipY: number, v: 
   }
 }
 
-/** Light gathering at the head of the staff. */
-export function drawCharge(s: Screen, x: number, y: number, charge: number, t: number): void {
-  if (charge <= 0) return;
-  if (charge < 1) {
-    for (let i = 0; i < 7; i++) {
-      const p = 1 - ((t * 2.6 + i / 7) % 1);
-      const a = i * 2.4 + t * 2;
-      dot(s, x + Math.cos(a) * p * 15, y + Math.sin(a) * p * 15, i & 1 ? BC : C);
-    }
-    disc(s, x, y, 1.5 + charge * 3, BC);
-    disc(s, x, y, charge * 2, BW);
-    return;
-  }
-  const flick = Math.floor(t * 20) & 1;
-  star(s, x, y, 4, flick ? 13 : 10, 8, t * 3, [BW, BC]);
-  disc(s, x, y, 6, flick ? BW : BC);
-  disc(s, x, y, 3.4, BW);
+/** The head of the staff, while lightning is pouring from it. */
+export function drawFlow(s: Screen, x: number, y: number, strength: number, t: number): void {
+  if (strength <= 0) return;
+  const flick = Math.floor(t * 24);
+  star(s, x, y, 3, 5 + strength * 8 + (flick & 1) * 2, 8, flick * 1.1, [BW, BC]);
+  disc(s, x, y, 2 + strength * 3.4, flick & 1 ? BW : BC);
+  disc(s, x, y, 1 + strength * 2, BW);
 }

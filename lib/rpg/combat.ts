@@ -8,11 +8,15 @@
 // which the creature stops and shows what is coming; part way through it the
 // aim is fixed (`locked`), and from there moving out of the way always works.
 // Then the STRIKE. Then a RECOVERY in which it can only stand there, which is
-// the opening the dodge was for. A charged bolt breaks a warning off; a quick one
-// never does. All of the numbers live in KINDS.
+// the opening the dodge was for. A stream of lightning kept on it breaks a
+// warning off; a single bolt never does. All of the numbers live in KINDS.
+//
+// Everything belongs somewhere (LAIRS). It keeps to its own ground, only one
+// lair is ever roused at a time, and when that is dealt with there is a lull in
+// which nothing else comes for her unless she walks right on to it.
 
 import { deathBillboard, type DeathStyle } from "@/lib/rpg/death";
-import { GHOUL, SPIDER } from "@/lib/rpg/bestiary";
+import { GARGOYLE, GHOUL, RAVEN, SPIDER } from "@/lib/rpg/bestiary";
 import type { Billboard } from "@/lib/rpg/projection";
 import {
   REFERENCE_BRUTE,
@@ -22,15 +26,17 @@ import {
 } from "@/lib/rpg/reference-art.generated";
 import { hash, type Sprite } from "@/lib/rpg/screen";
 import type { Cue } from "@/lib/rpg/sound";
-import { resolveMove } from "@/lib/rpg/world";
+import type { Cry, Mood } from "@/lib/rpg/voices";
+import type { Stance } from "@/lib/rpg/sculpt";
+import { CAMP_POS, GRAVES_POS, HENGE_POS, ROOKERY_POS, resolveMove } from "@/lib/rpg/world";
 
-export type Kind = "goblin" | "orc" | "ghoul" | "spider" | "wraith";
+export type Kind = "goblin" | "orc" | "ghoul" | "spider" | "wraith" | "raven" | "gargoyle";
 
 interface Temper {
   sprite: Sprite;
   lod?: ReadonlyArray<{ minH: number; sprite: Sprite }>;
   death: DeathStyle;
-  /** Bolts it takes: a quick one counts one, a charged one CHARGED_WEIGHT. */
+  /** Bolts it takes. The stream is counted in the same. */
   life: number;
   /** World units a second when hunting. She glides at 78 and races at 140. */
   speed: number;
@@ -49,10 +55,9 @@ interface Temper {
   rest: number;
   /** Share of a full life that one blow takes. */
   harm: number;
+  /** How high it keeps, if it has wings. */
+  flies?: number;
 }
-
-/** How much a charged bolt counts for, against a quick one's one. */
-export const CHARGED_WEIGHT = 3;
 
 export const KINDS: Record<Kind, Temper> = {
   // Quick, weak and never alone: runs at where you were standing.
@@ -90,35 +95,76 @@ export const KINDS: Record<Kind, Temper> = {
     warn: 0.8, lock: 0.12, strike: 0.2, recover: 0.7, rest: 1.1,
     harm: 0.18,
   },
+  // Wheels overhead with the rest of its flock and stoops through you.
+  raven: {
+    sprite: RAVEN, death: "corporeal",
+    life: 2, speed: 118, notice: 175, stand: 74, reach: 86,
+    warn: 0.66, lock: 0.36, strike: 0.62, recover: 0.5, rest: 1.5,
+    harm: 0.1, flies: 31,
+  },
+  // Stone until you come close. Hangs over you, then drops like what it is.
+  gargoyle: {
+    sprite: GARGOYLE, death: "corporeal",
+    life: 9, speed: 82, notice: 170, stand: 78, reach: 112,
+    warn: 1.05, lock: 0.46, strike: 0.2, recover: 1.35, rest: 0.9,
+    harm: 0.28, flies: 38,
+  },
 };
 
-/** Who lives where, and who comes when whom is woken. */
-const ROSTER: ReadonlyArray<{
-  id: string; kind: Kind; x: number; y: number; h: number; phase: number; pack: string;
-}> = [
-  // The road north begins with two, off to one side of it.
-  { id: "gob-1", kind: "goblin", x: 96, y: 372, h: 19, phase: 0, pack: "road" },
-  { id: "gob-2", kind: "goblin", x: 142, y: 408, h: 18, phase: 1.3, pack: "road" },
-  { id: "wraith-1", kind: "wraith", x: -96, y: 590, h: 26, phase: 0, pack: "drift" },
-  // A camp of three.
-  { id: "gob-3", kind: "goblin", x: 216, y: 640, h: 19, phase: 2.6, pack: "camp" },
-  { id: "gob-4", kind: "goblin", x: 270, y: 676, h: 18, phase: 0.7, pack: "camp" },
-  { id: "gob-5", kind: "goblin", x: 238, y: 716, h: 20, phase: 4.1, pack: "camp" },
-  { id: "ghoul-1", kind: "ghoul", x: 46, y: 800, h: 23, phase: 1.9, pack: "bones" },
-  // Spiders hunt the dead wood between the stones and the hermitage, clear of
-  // both clearings, so neither place is walked into fighting.
-  { id: "spider-1", kind: "spider", x: -600, y: 610, h: 14, phase: 2.2, pack: "web" },
-  { id: "spider-5", kind: "spider", x: -648, y: 566, h: 15, phase: 5.0, pack: "web" },
-  { id: "spider-2", kind: "spider", x: -330, y: 770, h: 15, phase: 0.3, pack: "hollow" },
-  { id: "spider-4", kind: "spider", x: -378, y: 812, h: 14, phase: 3.6, pack: "hollow" },
-  { id: "spider-3", kind: "spider", x: 300, y: 905, h: 14, phase: 1.1, pack: "verge" },
-  { id: "wraith-2", kind: "wraith", x: 176, y: 890, h: 26, phase: 2.4, pack: "verge" },
-  // The keep's approach.
-  { id: "orc-1", kind: "orc", x: -96, y: 1030, h: 26, phase: 0.4, pack: "gate" },
-  { id: "gob-6", kind: "goblin", x: -138, y: 1064, h: 19, phase: 5.2, pack: "gate" },
-  { id: "orc-2", kind: "orc", x: 126, y: 1130, h: 27, phase: 3.1, pack: "warden" },
-  { id: "ghoul-2", kind: "ghoul", x: -240, y: 1190, h: 22, phase: 0.8, pack: "barrow" },
-];
+/**
+ * Who lives where. Each race keeps to the ground that suits it, and the lairs
+ * stand far enough apart that a fight at one is not a fight at the next.
+ */
+const LAIRS: Readonly<Record<string, ReadonlyArray<{
+  kind: Kind; x: number; y: number; h: number; phase: number;
+  /** What it sits on until it is roused. */
+  perch?: number;
+}>>> = {
+  // Waiting by the road north, off to one side of it.
+  road: [
+    { kind: "goblin", x: 96, y: 462, h: 19, phase: 0 },
+    { kind: "goblin", x: 142, y: 498, h: 18, phase: 1.3 },
+    { kind: "goblin", x: 128, y: 440, h: 18, phase: 3.9 },
+  ],
+  // Round a fire where the moor meets the greenwood.
+  camp: [
+    { kind: "goblin", x: CAMP_POS.x - 26, y: CAMP_POS.y - 38, h: 19, phase: 2.6 },
+    { kind: "goblin", x: CAMP_POS.x + 28, y: CAMP_POS.y - 2, h: 18, phase: 0.7 },
+    { kind: "goblin", x: CAMP_POS.x - 4, y: CAMP_POS.y + 38, h: 20, phase: 4.1 },
+    { kind: "goblin", x: CAMP_POS.x + 40, y: CAMP_POS.y + 36, h: 18, phase: 5.4 },
+    { kind: "goblin", x: CAMP_POS.x + 16, y: CAMP_POS.y - 48, h: 19, phase: 1.8 },
+  ],
+  // A flock over the south of the dead wood.
+  rookery: [0, 1, 2, 3, 4, 5].map((i) => ({ kind: "raven" as const, ...ROOKERY_POS, h: 13 + (i % 2), phase: i * 1.05 })),
+  // Deep in it, clear of the stones and the hermit both.
+  web: [
+    { kind: "spider", x: -600, y: 610, h: 14, phase: 2.2 },
+    { kind: "spider", x: -648, y: 566, h: 15, phase: 5 },
+    { kind: "spider", x: -585, y: 668, h: 14, phase: 0.3 },
+    { kind: "spider", x: -650, y: 640, h: 16, phase: 3.4 },
+  ],
+  // Out of the old graves.
+  graves: [
+    { kind: "ghoul", x: GRAVES_POS.x - 11, y: GRAVES_POS.y - 34, h: 23, phase: 1.9 },
+    { kind: "ghoul", x: GRAVES_POS.x + 37, y: GRAVES_POS.y + 2, h: 22, phase: 0.8 },
+    { kind: "ghoul", x: GRAVES_POS.x - 25, y: GRAVES_POS.y + 32, h: 23, phase: 3.6 },
+  ],
+  // What is left of whoever raised the henge.
+  henge: [
+    { kind: "wraith", x: HENGE_POS.x - 40, y: HENGE_POS.y - 50, h: 26, phase: 0 },
+    { kind: "wraith", x: HENGE_POS.x + 40, y: HENGE_POS.y + 30, h: 26, phase: 2.4 },
+    { kind: "wraith", x: HENGE_POS.x - 10, y: HENGE_POS.y + 50, h: 26, phase: 4.3 },
+  ],
+  // The keep's own: two on the road at the gate, and two on its towers.
+  gate: [
+    { kind: "orc", x: -62, y: 1078, h: 26, phase: 0.4 },
+    { kind: "orc", x: 66, y: 1096, h: 27, phase: 3.1 },
+  ],
+  towers: [
+    { kind: "gargoyle", x: -108, y: 1236, h: 25, phase: 0, perch: 120 },
+    { kind: "gargoyle", x: 108, y: 1236, h: 25, phase: 2, perch: 104 },
+  ],
+};
 
 export type State = "idle" | "alert" | "hunt" | "warn" | "strike" | "recover" | "reel" | "held" | "home" | "dead";
 
@@ -157,9 +203,16 @@ export interface Foe extends Billboard {
   landed: boolean;
   /** Hits taken since a wraith last slipped away. */
   stung: number;
+  /** Seconds of the stream that have gone into it, dying away. */
+  soaked: number;
+  /** Seconds until it will cry out again. */
+  hoarse: number;
+  /** How far off the ground it is, for what has wings; and where it sits. */
+  up: number;
+  perch: number;
   /** When it was stopped where it stood, and how it was standing. */
   heldAt: number;
-  heldAs?: "wind" | "strike";
+  heldAs?: Stance;
   /** Which way round her it drifts while waiting. */
   drift: 1 | -1;
   diedAt: number;
@@ -203,10 +256,16 @@ export interface Blow {
   fromY: number;
 }
 
-export interface CastResult {
-  foe: Foe;
-  /** "block" is a shield doing its job. */
-  outcome: "hit" | "block" | "kill";
+/** "block" is a shield doing its job. */
+export type Outcome = "hit" | "block" | "kill";
+
+/** A voice, and where it came from. */
+export interface Call {
+  cry: Cry;
+  x: number;
+  y: number;
+  /** Every throat is its own: this much higher or lower than its kind's. */
+  pitch: number;
 }
 
 /** The mage's own size, for being struck. */
@@ -218,6 +277,11 @@ export const SLAM_WIDE = 27;
 const SWING_REACH = 44;
 const SWING_COS = Math.cos(1.05);
 const LAND_WIDE = 15;
+const STOOP = 210;
+export const DROP_WIDE = 23;
+const DROP_FROM = 64;
+/** How fast a thing with wings changes its height. */
+const CLIMB = 110;
 const ORB_SPEED = 98;
 const ORB_WIDE = 7;
 /** Seconds from letting fly to arriving, for each unit of distance. */
@@ -227,6 +291,8 @@ const FLIGHT: Record<Kind, number> = {
   ghoul: 0,
   spider: 0.0046,
   wraith: 1 / ORB_SPEED,
+  raven: 1 / STOOP,
+  gargoyle: 0,
 };
 /** No more than this many attack at once, and never two together. */
 const AT_ONCE = 2;
@@ -235,11 +301,20 @@ const STAGGERED = 0.8; // long enough to be out of one's way before the next
 const FIRM = 2.4;
 /** Warnings from behind her are longer by this much. */
 const UNSEEN = 1.6;
-/** How much less they notice while someone else has her. */
-const CROWDED = 0.4;
-const LEASH = 260;
+/** How long the stream must be kept on a thing to shake it out of what it is doing. */
+const SHAKEN = 0.45;
+/** Beyond this from its own ground it lets her go. */
+const LEASH = 230;
+/** With a lair dealt with, how long nothing else comes for her; and if she only ran. */
+const LULL = 24;
+const BREATHER = 12;
+/** In a lull, or with a fight on already, she has to walk on to one to rouse it. */
+const TRODDEN = 44;
+/** And they give ground to her, from this far off and no further than that. */
+const WARY = 115;
+const GIVES = 150;
 /** A dead thing is back on its ground this long after, if she is elsewhere. */
-const RETURN_AFTER = 150;
+const RETURN_AFTER = 240;
 const RETURN_BEYOND = 460;
 
 export class Fray {
@@ -247,26 +322,36 @@ export class Fray {
   readonly orbs: Orb[] = [];
   /** Cleared by whoever reads them. */
   readonly cues: Cue[] = [];
+  readonly calls: Call[] = [];
   marks: Mark[] = [];
   /** Seconds left of nothing here being able to stir. */
   hush = 0;
-  /** The bands whose last has fallen, and where, for whoever wants to know. */
+  /** The lairs whose last has fallen, and where, for whoever wants to know. */
   readonly ended: { pack: string; x: number; y: number }[] = [];
+  /** Seconds left of being let alone. */
+  lull = BREATHER;
+  /** The last of a lair has fallen since anything was last after her. */
+  private won = false;
+  private roused = false;
   private gap = 0;
   private dice = 1;
 
   constructor() {
-    this.foes = ROSTER.map((r) => {
-      const k = KINDS[r.kind];
-      return {
-        id: r.id, kind: r.kind, pack: r.pack, sprite: k.sprite, lod: k.lod, height: r.h,
-        x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
-        state: "idle", clock: 0, warning: k.warn, life: k.life, rest: 0,
-        aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
-        smart: 0, lost: 0, firm: 0, landed: false, stung: 0, heldAt: 0,
-        drift: hash(r.x, r.y) & 1 ? 1 : -1, diedAt: 0,
-      };
-    });
+    this.foes = Object.entries(LAIRS).flatMap(([pack, all]) =>
+      all.map((r, i): Foe => {
+        const k = KINDS[r.kind];
+        const perch = r.perch ?? k.flies ?? 0;
+        return {
+          id: `${pack}-${i + 1}`, kind: r.kind, pack, sprite: k.sprite, lod: k.lod, height: r.h,
+          x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
+          state: "idle", clock: 0, warning: k.warn, life: k.life, rest: 0,
+          aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
+          smart: 0, lost: 0, firm: 0, landed: false, stung: 0, soaked: 0, hoarse: 0,
+          up: perch, perch, elevate: perch || undefined, heldAt: 0,
+          drift: hash(r.x + i * 7, r.y) & 1 ? 1 : -1, diedAt: 0,
+        };
+      }),
+    );
   }
 
   /** Anything awake and after her. */
@@ -280,21 +365,48 @@ export class Fray {
     this.orbs.length = this.ended.length = 0;
     this.marks = [];
     this.hush = 0;
+    this.lull = BREATHER;
+    this.won = this.roused = false;
   }
 
   private revive(f: Foe): void {
     f.x = f.homeX;
     f.y = f.homeY;
     f.life = KINDS[f.kind].life;
-    f.rest = f.smart = f.lost = f.firm = f.stung = f.shoveX = f.shoveY = 0;
-    f.elevate = undefined;
+    f.rest = f.smart = f.lost = f.firm = f.stung = f.soaked = f.shoveX = f.shoveY = 0;
+    f.up = f.perch;
     this.enter(f, "idle");
   }
 
   private enter(f: Foe, state: State): void {
     f.state = state;
     f.clock = 0;
-    if (state !== "strike" && state !== "held") f.elevate = undefined;
+    if (state !== "strike" && state !== "held") f.elevate = f.up || undefined;
+  }
+
+  /** It gives voice. What it says when hurt it cannot say ten times a second. */
+  private cry(f: Foe, mood: Mood): void {
+    if (mood === "hurt") {
+      if (f.hoarse > 0) return;
+      f.hoarse = 0.5;
+    }
+    // With nobody listening they must not pile up.
+    if (this.calls.length < 16) this.calls.push({ cry: `${f.kind}-${mood}`, x: f.x, y: f.y, pitch: 0.92 + (hash(f.homeX | 0, (f.phase * 10) | 0) % 16) / 100 });
+  }
+
+  /** Where something with wings ought to be, off the ground. */
+  private soar(f: Foe, k: Temper, dt: number, t: number): void {
+    if (!k.flies || f.state === "held" || f.state === "strike") return;
+    const want =
+      f.state === "idle" ? f.perch
+      : f.state === "home" ? Math.max(k.flies, f.perch)
+      : f.state === "reel" ? 6
+      : f.state === "warn" ? (f.kind === "gargoyle" ? DROP_FROM : k.flies + 12)
+      : f.state === "recover" && f.kind === "gargoyle" ? 0
+      : k.flies + Math.sin(t * 2.3 + f.phase) * 5;
+    const most = CLIMB * dt;
+    f.up += Math.max(-most, Math.min(most, want - f.up));
+    f.elevate = f.up || undefined;
   }
 
   private roll(): number {
@@ -312,14 +424,21 @@ export class Fray {
     }
     if (this.marks.length > 0) this.marks = this.marks.filter((m) => t - m.at < 1);
     let busy = 0;
-    const packs = new Set<string>();
+    let after: string | null = null;
     for (const f of this.foes) {
       if (f.state === "warn" || f.state === "strike") busy++;
-      if (HUNTING.has(f.state)) packs.add(f.pack);
+      if (HUNTING.has(f.state)) after = f.pack;
     }
-    // One fight at a time: with others already at her, a pack has to be walked
-    // into before it joins them.
-    const heed = (pack: string) => (packs.size > 0 && !packs.has(pack) ? CROWDED : 1);
+    // One fight at a time, and then a rest from it.
+    this.lull = Math.max(0, this.lull - dt);
+    if (this.roused && !after) {
+      this.lull = this.won ? LULL : BREATHER;
+      this.won = false;
+    }
+    this.roused = after !== null;
+    const wary = (f: Foe) => this.lull > 0 || (after !== null && after !== f.pack);
+    // What is up out of her way need not mind her at all.
+    const heed = (f: Foe, far: number) => (!wary(f) ? far : KINDS[f.kind].flies ? 0 : TRODDEN);
 
     for (const f of this.foes) {
       const k = KINDS[f.kind];
@@ -327,6 +446,9 @@ export class Fray {
       f.rest = Math.max(0, f.rest - dt);
       f.smart = Math.max(0, f.smart - dt);
       f.firm = Math.max(0, f.firm - dt);
+      f.hoarse = Math.max(0, f.hoarse - dt);
+      f.soaked = Math.max(0, f.soaked - dt * 0.5);
+      this.soar(f, k, dt, t);
       if (f.state === "dead") {
         const far = Math.hypot(her.x - f.homeX, her.y - f.homeY) > RETURN_BEYOND;
         if (f.clock > RETURN_AFTER && far) this.revive(f);
@@ -356,8 +478,8 @@ export class Fray {
 
       switch (f.state) {
         case "idle":
-          [f.x, f.y] = ground(f, t);
-          if (!her.safe && this.hush <= 0 && d < k.notice * heed(f.pack)) this.wake(f.pack);
+          this.linger(f, k, dt, t, wary(f) && d < WARY, ux, uy);
+          if (!her.safe && this.hush <= 0 && d < heed(f, k.notice)) this.wake((after = f.pack));
           break;
 
         case "home": {
@@ -370,7 +492,7 @@ export class Fray {
             f.life = k.life;
             this.enter(f, "idle");
           } else this.step(f, (gx / far) * pace, (gy / far) * pace, true);
-          if (!her.safe && this.hush <= 0 && d < k.notice * 0.8 * heed(f.pack) && far < LEASH * 0.6) this.wake(f.pack);
+          if (!her.safe && this.hush <= 0 && d < heed(f, k.notice * 0.8) && far < LEASH * 0.6) this.wake((after = f.pack));
           break;
         }
 
@@ -386,7 +508,8 @@ export class Fray {
             const seen = ux * her.fx + uy * her.fy < -0.55;
             f.warning = k.warn * (seen ? 1 : UNSEEN);
             this.enter(f, "warn");
-            this.cues.push(f.kind === "orc" ? "warnHeavy" : "warn");
+            this.cues.push("warn");
+            this.cry(f, "rage");
           }
           break;
         }
@@ -406,6 +529,13 @@ export class Fray {
             f.landX = f.x + f.aimX * leap;
             f.landY = f.y + f.aimY * leap;
           }
+          if (f.kind === "gargoyle") {
+            // It gets over the place before it lets go.
+            const gx = f.landX - f.x;
+            const gy = f.landY - f.y;
+            const go = Math.min(1, (190 * dt) / (Math.hypot(gx, gy) || 1));
+            this.step(f, gx * go, gy * go, true);
+          }
           if (left <= 0) {
             f.landed = false;
             this.enter(f, "strike");
@@ -413,7 +543,7 @@ export class Fray {
               const { aimX: ax, aimY: ay } = f;
               this.orbs.push({ x: f.x + ax * 8, y: f.y + ay * 8, vx: ax * ORB_SPEED, vy: ay * ORB_SPEED, left: 3, harm: k.harm });
               this.cues.push("orb");
-            } else this.cues.push(f.kind === "orc" ? "slam" : "swing");
+            } else this.cues.push(f.kind === "orc" || f.kind === "gargoyle" ? "slam" : "swing");
           }
           break;
         }
@@ -460,6 +590,17 @@ export class Fray {
     return blows;
   }
 
+  /** About its own business; but it has seen what became of the others. */
+  private linger(f: Foe, k: Temper, dt: number, t: number, wary: boolean, ux: number, uy: number): void {
+    const [gx, gy] = ground(f, t);
+    const far = Math.hypot(gx - f.x, gy - f.y);
+    if (wary && !k.flies) {
+      if (Math.hypot(f.x - ux - f.homeX, f.y - uy - f.homeY) < GIVES) this.step(f, -ux * k.speed * dt, -uy * k.speed * dt);
+    } else if (far > k.speed * dt) {
+      this.step(f, ((gx - f.x) / far) * k.speed * 0.6 * dt, ((gy - f.y) / far) * k.speed * 0.6 * dt, true);
+    } else [f.x, f.y] = [gx, gy];
+  }
+
   private wake(pack: string): void {
     let first = true;
     for (const f of this.foes) {
@@ -468,7 +609,7 @@ export class Fray {
       // They do not all come at once.
       f.rest = 0.5 + this.roll() * 0.9;
       this.enter(f, "alert");
-      if (first) this.cues.push("alert");
+      if (first) this.cry(f, "call");
       first = false;
     }
   }
@@ -479,7 +620,7 @@ export class Fray {
     const want = f.rest <= 0 ? Math.min(k.stand, k.reach * 0.85) : k.stand;
     const off = d - want;
     const press = Math.max(-1, Math.min(1, off / 14));
-    const side = Math.abs(off) < 40 ? (f.kind === "spider" ? 0.85 : 0.4) * f.drift : 0;
+    const side = Math.abs(off) < 40 ? (f.kind === "spider" || f.kind === "raven" ? 0.85 : 0.4) * f.drift : 0;
     let vx = ux * press - uy * side;
     let vy = uy * press + ux * side;
     for (const o of this.foes) {
@@ -493,7 +634,7 @@ export class Fray {
       }
     }
     const n = Math.max(1, Math.hypot(vx, vy));
-    if (!this.step(f, (vx / n) * k.speed * dt, (vy / n) * k.speed * dt)) f.drift = f.drift === 1 ? -1 : 1;
+    if (!this.step(f, (vx / n) * k.speed * dt, (vy / n) * k.speed * dt, k.flies !== undefined)) f.drift = f.drift === 1 ? -1 : 1;
   }
 
   /** One frame of an attack under way; true while it is touching her. */
@@ -510,6 +651,21 @@ export class Fray {
       if (p < 1 || f.landed) return false;
       this.marks.push({ what: "land", x: f.x, y: f.y, at: t });
       return Math.hypot(f.x - f.landX, f.y - f.landY) < 12 && d < LAND_WIDE + HER;
+    }
+    if (f.kind === "raven") {
+      // Down through her and up again; only the bottom of it can touch her.
+      this.step(f, f.aimX * STOOP * dt, f.aimY * STOOP * dt, true);
+      const low = Math.sin(p * Math.PI);
+      f.up = (k.flies ?? 0) * (1 - low) + 9 * low;
+      f.elevate = f.up;
+      return low > 0.62 && d < GOBLIN_WIDE + HER;
+    }
+    if (f.kind === "gargoyle") {
+      f.up = DROP_FROM * (1 - p * p);
+      f.elevate = f.up || undefined;
+      if (p < 1 || f.landed) return false;
+      this.marks.push({ what: "slam", x: f.x, y: f.y, at: t });
+      return d < DROP_WIDE + HER;
     }
     if (f.kind === "orc") {
       if (p < 1) return false;
@@ -559,34 +715,71 @@ export class Fray {
   }
 
   /** Put a bolt into something. */
-  hurt(f: Foe, charged: boolean, fx: number, fy: number, t: number): CastResult {
-    const k = KINDS[f.kind];
-    if (f.state === "idle" || f.state === "home") this.wake(f.pack);
-    f.lost = 0;
-    const guarded = f.kind === "ghoul" && (f.state === "hunt" || f.state === "alert");
-    if (guarded && !charged) {
+  hurt(f: Foe, fx: number, fy: number, t: number): Outcome {
+    this.stir(f);
+    if (f.kind === "ghoul" && (f.state === "hunt" || f.state === "alert")) {
       this.cues.push("block");
       this.marks.push({ what: "block", x: f.x, y: f.y, at: t });
-      return { foe: f, outcome: "block" };
+      return "block";
     }
-    f.life -= charged ? CHARGED_WEIGHT : 1;
+    f.life -= 1;
     f.smart = 0.14;
-    if (f.life <= 0) {
-      this.kill(f, t);
-      this.cues.push(k.death === "spirit" ? "banished" : "slain");
-      return { foe: f, outcome: "kill" };
-    }
     this.cues.push("hit");
-    const push = (charged ? 210 : 70) * (f.kind === "orc" ? 0.4 : 1);
+    if (this.spent(f, t)) return "kill";
+    this.cry(f, "hurt");
+    const push = 70 * (f.kind === "orc" ? 0.4 : 1);
     f.shoveX = fx * push;
     f.shoveY = fy * push;
-    if (f.state === "held") return { foe: f, outcome: "hit" };
-    if (charged && f.state !== "strike" && f.firm <= 0) {
+    if (f.state !== "held" && f.kind === "wraith" && ++f.stung >= 2) this.slip(f, t);
+    return "hit";
+  }
+
+  /**
+   * `dt` seconds of the stream, doing `harm`. It goes round a shield, and kept
+   * up it shakes a thing out of whatever it had begun.
+   */
+  sear(f: Foe, harm: number, dt: number, fx: number, fy: number, t: number): Outcome {
+    this.stir(f);
+    f.life -= harm;
+    // It flickers. White for as long as it lasted, there would be nothing to see.
+    if (Math.floor(t * 9) & 1) f.smart = 0.07;
+    if (this.spent(f, t)) return "kill";
+    this.cry(f, "hurt");
+    const push = f.kind === "orc" || f.kind === "gargoyle" ? 14 : 34;
+    f.shoveX = fx * push;
+    f.shoveY = fy * push;
+    f.soaked += dt * 1.5;
+    if (f.state === "held" || f.soaked < SHAKEN) return "hit";
+    if (f.kind === "wraith") {
+      f.soaked = 0;
+      this.slip(f, t);
+    } else if (f.state !== "strike" && f.firm <= 0) {
+      f.soaked = 0;
       f.firm = FIRM;
       this.enter(f, "reel");
     }
-    if (f.kind === "wraith" && (charged || ++f.stung >= 2)) this.slip(f, t);
-    return { foe: f, outcome: "hit" };
+    return "hit";
+  }
+
+  /** Where the stream goes on to from the thing it has hold of: the nearest others after her. */
+  beside(f: Foe, reach: number, most: number): Foe[] {
+    return this.foes
+      .filter((o) => o !== f && HUNTING.has(o.state) && Math.hypot(o.x - f.x, o.y - f.y) < reach)
+      .sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))
+      .slice(0, most);
+  }
+
+  /** Whatever else it was doing, it knows about her now. */
+  private stir(f: Foe): void {
+    if (f.state === "idle" || f.state === "home") this.wake(f.pack);
+    f.lost = 0;
+  }
+
+  private spent(f: Foe, t: number): boolean {
+    if (f.life > 0) return false;
+    this.kill(f, t);
+    this.cry(f, "die");
+    return true;
   }
 
   private kill(f: Foe, t: number): void {
@@ -594,38 +787,41 @@ export class Fray {
     f.diedAt = t;
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
       this.ended.push({ pack: f.pack, x: f.x, y: f.y });
+      this.won = true;
     }
   }
 
   /**
-   * A wave going out from (x, y) that has got from `from` to `to`. No shield
-   * is any use against it. Returns how many it met.
+   * A wave that has got as far as `out` from (x, y). No shield is any use
+   * against it. `had` is everyone it has met already: they run in as it runs
+   * out, and would be over its edge between one frame and the next if only the
+   * edge counted. Returns how many it met this time.
    */
-  sweep(x: number, y: number, from: number, to: number, harm: number, t: number): number {
+  sweep(x: number, y: number, out: number, had: Set<string>, harm: number, t: number): number {
     let met = 0;
-    let fell: DeathStyle | null = null;
+    const fell = new Set<Kind>();
     for (const f of this.foes) {
-      if (f.state === "dead") continue;
+      if (f.state === "dead" || had.has(f.id)) continue;
       const dx = f.x - x;
       const dy = f.y - y;
       const d = Math.hypot(dx, dy) || 0.001;
-      if (d > to || d <= from) continue;
+      if (d > out) continue;
+      had.add(f.id);
       met++;
-      if (f.state === "idle" || f.state === "home") this.wake(f.pack);
+      this.stir(f);
       f.life -= harm;
       f.smart = 0.14;
-      f.lost = 0;
       if (f.life <= 0) {
         this.kill(f, t);
-        fell = KINDS[f.kind].death;
+        // One voice for however many of a kind went together.
+        if (!fell.has(f.kind)) this.cry(f, "die");
+        fell.add(f.kind);
       } else {
         f.shoveX = (dx / d) * 260;
         f.shoveY = (dy / d) * 260;
       }
     }
-    // One sound for however many went together.
-    if (fell) this.cues.push(fell === "spirit" ? "banished" : "slain");
-    this.burst(t, (o) => Math.hypot(o.x - x, o.y - y) <= to);
+    this.burst(t, (o) => Math.hypot(o.x - x, o.y - y) <= out);
     return met;
   }
 
@@ -650,7 +846,7 @@ export class Fray {
       if (f.state === "dead" || Math.hypot(f.x - x, f.y - y) > reach) continue;
       if (f.state !== "held") {
         f.heldAt = t;
-        f.heldAs = f.state === "warn" ? "wind" : f.state === "strike" ? "strike" : undefined;
+        f.heldAs = poseOf(f);
       }
       this.enter(f, "held");
       this.marks.push({ what: "held", x: f.x, y: f.y, at: t });
@@ -693,7 +889,10 @@ export class Fray {
     const out: Billboard[] = [];
     for (const f of this.foes) {
       if (f.state !== "dead") continue;
-      const body = deathBillboard({ x: f.x, y: f.y, sprite: f.sprite, height: f.height }, f.diedAt, t, KINDS[f.kind].death);
+      // What dies in the air comes down.
+      const age = t - f.diedAt;
+      const elevate = f.up > 0 ? Math.max(0, f.up - 170 * age * age) : undefined;
+      const body = deathBillboard({ x: f.x, y: f.y, sprite: f.sprite, height: f.height, elevate }, f.diedAt, t, KINDS[f.kind].death);
       if (body) out.push(body);
     }
     return out;
@@ -704,8 +903,22 @@ export class Fray {
 const HUNTING: ReadonlySet<State> = new Set(["alert", "hunt", "warn", "strike", "recover", "reel", "held"]);
 export const isHunting = (f: Foe) => HUNTING.has(f.state);
 
+/** The pose it is held in, if it is not simply going about. */
+export function poseOf(f: Foe): Stance | undefined {
+  if (f.state === "held") return f.heldAs;
+  if (f.state === "warn") return "wind";
+  if (f.state === "strike" || (f.state === "recover" && f.clock < 0.3)) return "strike";
+  return f.state === "idle" && f.kind === "gargoyle" ? "perch" : undefined;
+}
+
 /** Where it would be if it had never seen her: round its own patch, by the clock. */
 function ground(f: Foe, t: number): [number, number] {
+  if (f.kind === "gargoyle") return [f.homeX, f.homeY];
+  if (f.kind === "raven") {
+    // Round and round on the same air, one behind another.
+    const a = t * 0.9 + f.phase;
+    return [f.homeX + Math.sin(a) * 58, f.homeY + Math.cos(a) * 44];
+  }
   const slow = f.kind === "wraith";
   const rate = slow ? 0.4 : 0.3;
   return [

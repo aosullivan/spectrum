@@ -73,9 +73,9 @@ version, and the drawing the sixteen-bit game is built on. Where they disagree w
 | World | Open biomes (woods, plains, moor) + enterable sites (castles, towers, barrow dungeons). Interiors use the same perspective camera with walls closing in. |
 | Mechanics | Action-RPG: real-time aimed bolts + wards + utility spells; lifeforce; inventory and quest items; light stats that can deepen later. **The fights were built 2026-12-22**: see "Fighting" below. |
 | Spellbook | Dragontorc-style pause-menu spellbook (windowed, runic) + 3–4 quick-select slots. |
-| Input | Keyboard moves (WASD/arrows). `Space` tapped looses a bolt, held and let go a charged one; `A` and `D` slide sideways without turning, the left and right arrows turn, `Shift` goes faster; `Q` keeps facing a foe, with A/D circling it; `1` to `4` cast scrolls. (A dodge-dash on `Shift` was built and taken out the same day: the user did not like it.) The mouse was meant to refine facing, aim and casts; nothing reads it yet. Desktop-first. |
+| Input | Keyboard moves (WASD/arrows). `Space` tapped looses a bolt, held pours lightning; `A` and `D` slide sideways without turning, the left and right arrows always turn, `Shift` goes faster; `Q` keeps facing a foe, with A/D circling it, until an arrow is pressed; `1` to `4` cast scrolls. (A dodge-dash on `Shift` was built and taken out the same day: the user did not like it.) The mouse was meant to refine facing, aim and casts; nothing reads it yet. Desktop-first. |
 | Sound | **The game's own sound is the sampled bank in the row below.** The Spectrum version's: AY-3-8912-style 3-channel chiptune + SFX, synthesized in WebAudio (128K fiction). Effects and a background for each kind of place were built 2026-12-22 in `lib/rpg/sound.ts` (square waves and noise on the chip's own dividers, sixteen volume steps, fifty changes a second); the game only names what happened and the page plays it. `X` mutes. The mage glides, so moving is one continuous sound that follows her speed, never steps. The Spectrum version has no music. |
-| Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `hall.ts` gives the keep and tower lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `V`, the coarse-shading comparison, works only in the Spectrum version. It has 255 colour places and `mixInk` takes a new one for every blend it has not made before, for good; when none are left, blends quietly come out flat. A long session used to run out, so the sky now takes one place, recoloured on every line, and about 29 stay spare after every room, foe and spell at every range, day and night. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
+| Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `hall.ts` gives the keep and tower lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `voices.ts` gives each kind of foe a call, a cry of attack, of pain and of death, for both sets of sounds; they are heard from the side and distance they come from, and only when something happens, so a lair at rest is silent. `V`, the coarse-shading comparison, works only in the Spectrum version. It has 255 colour places and `mixInk` takes a new one for every blend it has not made before, for good; when none are left, blends quietly come out flat. A long session used to run out, so the sky now takes one place, recoloured on every line, and about 29 stay spare after every room, foe and spell at every range, day and night. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
 | Saves | Auto-save at safe moments + named slots, in localStorage. |
 | Lore | "Same soil, new myth": dark-ages Britain, leylines, barrows, stone circles — original hero, antagonist, artifact. No Maroc, no Morag, no Merlyn. |
 | Authoring | World + sprites as readable data files in-repo (text bitmaps, biome maps). A Studio world editor only if data-file friction demands it. |
@@ -103,10 +103,25 @@ table or at the top of those two files.
 - **Kinds.** Goblins rush along a line and come in packs. Orcs slam a patch of
   ground. Ghouls (skeletons) block quick bolts until they lower the shield to
   swing. Spiders leap to where you were. Wraiths keep away, throw a slow bolt,
-  and slip aside when hurt.
+  and slip aside when hurt. Ravens circle overhead and stoop; gargoyles fly up and
+  drop. Both can only touch you at the bottom of it.
+- **Lairs** (`LAIRS`). Each kind has its own ground, which says so before they do:
+  goblins off the road and round a camp fire, ravens over dead pines, spiders deep
+  in the bone wood, skeletons among graves, wraiths in the henge, orcs before the
+  keep gate and gargoyles on its towers. No lair belongs near the wyrm's walk
+  (x -490 to -190, y 190 to 370), or a stray bolt wakes it: the rookery was there
+  first, and was moved.
+- **One lair at a time, and quiet after it.** While one is fighting, and for 24
+  seconds after its last falls (12 if they gave up), others stay asleep and back
+  away; only walking right on to them or shooting them changes that. It was asked for:
+  "too many baddies, there's no respite". Simulated wandering went from a middling
+  rest of 4 seconds between fights to about 23.
 - **The mage.** Sliding starts and turns about at once; it is the whole of the
-  defence. Bolts drain a power bar that refills. A
-  charged bolt counts for three and breaks off an attack, but not twice running.
+  defence. Bolts drain a power bar that refills. Holding `Space` pours lightning
+  for about three seconds on a full bar: it builds over the first, goes round
+  shields, breaks off attacks and forks to others near by, but he moves slower, and
+  a blow starts the building again. Run dry, it wants the key let up. (It replaced a
+  charged bolt let go; the model was Skyrim's.)
 - **The view goes over the shoulder in a fight.** Straight behind, the mage
   covers the very thing being faced, and its warnings with it.
 - **Healing.** Quick on the leyline, indoors and in shelter; slow elsewhere; none
@@ -118,11 +133,11 @@ table or at the top of those two files.
   hurts it. Its reach is longer than you can run from bolt range, so only a roof
   saves you. It bears no grudge once you have woken.
 - **Falling.** You wake at the stone circle, whole, and so is everything else.
-  Otherwise the dead return after two and a half minutes, if you are well away.
+  Otherwise the dead return after four minutes, if you are well away.
 
 Tuned against simulated players with a quarter-second reaction or slower: standing
-still always loses, shooting without dodging mostly loses to the camp of three and
-to the keep's gate, and sliding out of the way beats every group. Whether it is fun is for players.
+still always loses, standing and pouring lightning mostly loses to the camp of five
+and always to the keep's gate, and sliding out of the way beats every group. Whether it is fun is for players.
 
 ## Scrolls (built 2026-12-22)
 
@@ -131,13 +146,13 @@ it, three of a colour at most; the key with its number casts it.
 
 | Key | Scroll | Does |
 |---|---|---|
-| 1 | Red, BLAST | A ring of fire goes out 155 units and kills anything ordinary it meets, shields or not |
+| 1 | Red, BLAST | A ring of fire goes out 155 units and kills anything ordinary it meets, shields or not (it remembers who it has met: testing only its edge let anyone running inward step over it) |
 | 2 | Blue, SHIELD | Nothing hurts the mage for six seconds |
 | 3 | Violet, FREEZE | Everything within 330 units is held for five seconds, shields down |
 | 4 | Green, HEAL | Life and power full |
 
 Nine lie at fixed places (`LYING`), the first on the road at the start; the last
-of each band to fall leaves one (`LEFT_BY`), red from the hard fights. A cast that
+of each lair to fall leaves one (`LEFT_BY`), red from the camp, the henge and the towers. A cast that
 would be wasted is refused and not spent. Falling loses the ones carried and puts
 the rest back. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it
 was asked to kill quickly.

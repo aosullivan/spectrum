@@ -1,7 +1,7 @@
 // The bestiary: everything alive in the world that is not the player.
 // String bitmaps, one char per pixel, '.' transparent — the agreed format.
 
-import { BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { sprite } from "@/lib/rpg/screen";
 
 /**
@@ -167,6 +167,44 @@ export const SPIDER = sprite(
     ".w......w.....w.",
   ],
   { w: W, r: BR },
+);
+
+/** A raven on the wing, seen from in front. (17x9) */
+export const RAVEN = sprite(
+  [
+    "kk.............kk",
+    ".kbk.........kbk.",
+    ".kbbk...k...kbbk.",
+    "..kbbkkbbbkkbbk..",
+    "...kbbbrbrbbbk...",
+    "....kkbbybbkk....",
+    "......kbbbk......",
+    ".......kbk.......",
+    "......k.k.k......",
+  ],
+  { k: K, b: B, r: BR, y: BY },
+);
+
+/** A waterspout that has got down off its tower: horns, wings and claws. (18x15) */
+export const GARGOYLE = sprite(
+  [
+    "w....w......w....w",
+    "ww...ww....ww...ww",
+    "wbw...wwwwww...wbw",
+    "wbbw..wrwwrw..wbbw",
+    "wbbbw.wwwwww.wbbbw",
+    "wbbbbw.wkkw.wbbbbw",
+    "wbbbbbwwwwwwbbbbbw",
+    "wb.bbwwwwwwwwbb.bw",
+    "w...wwwbwwbwww...w",
+    "....ww.wwww.ww....",
+    "....ww.wwww.ww....",
+    ".....w.wwww.w.....",
+    "......wwwwww......",
+    ".....www..www.....",
+    "....w.w....w.w....",
+  ],
+  { w: W, b: B, r: BR, k: K },
 );
 
 /**

@@ -332,8 +332,8 @@ export class Clay {
   }
 }
 
-/** Drawing back to strike, and striking. */
-export type Stance = "wind" | "strike";
+/** Drawing back to strike, and striking; and, for what has wings, sitting. */
+export type Stance = "wind" | "strike" | "perch";
 
 /** Something that can be drawn at any size, from either side, at any moment. */
 export interface Figure {

@@ -10,7 +10,7 @@ import {
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
 import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
-import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
+import { drawBurning, drawFlow, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
 import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { DROP, ROBE0, ROBE_N, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
@@ -1027,7 +1027,7 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
   s.blit(REFERENCE_HERO_STAFF, x + REFERENCE_HERO_BACK.w - overlap, y, 1);
   if (fight?.burning) drawBurning(s, mid, t);
   if (fight) drawSpells(s, mid, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight, t);
-  if (fight) drawCharge(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.charge, t);
+  if (fight) drawFlow(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.stream, t);
 }
 
 export interface LightningState {
@@ -1036,8 +1036,10 @@ export interface LightningState {
   y: number;
   height: number;
   hit: boolean;
-  /** Gathered first: thicker, and it goes further. */
-  charged?: boolean;
+  /** How strongly it is being poured, to 1; a single bolt has none. */
+  strength?: number;
+  /** Where it goes on to from there. */
+  forks?: readonly { x: number; y: number; height: number }[];
   seed: number;
   until: number;
 }
@@ -1074,7 +1076,45 @@ function lightningLine(
   }
 }
 
-/** A jagged cyan-white channel from the staff head to its world-space end. */
+/** One strand of lightning, crooked in the middle and true at both ends. */
+function strand(
+  s: Screen,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  seed: number,
+  wild: number,
+  /** Lines laid side by side, outermost first: how far off, across or down, and the ink. */
+  lay: ReadonlyArray<readonly [number, number, number]>,
+): void {
+  const segments = 9;
+  const pts: [number, number][] = [[x0, y0]];
+  for (let i = 1; i <= segments; i++) {
+    const p = i / segments;
+    const taper = i === segments ? 0 : Math.sin(p * Math.PI) * wild;
+    pts.push([
+      x0 + (x1 - x0) * p + ((hash(seed * 43 + i, 701) % 13) - 6) * taper,
+      y0 + (y1 - y0) * p + ((hash(seed * 71, i * 37) % 7) - 3) * taper,
+    ]);
+  }
+  for (const [ox, oy, ink] of lay) {
+    for (let i = 1; i < pts.length; i++) {
+      lightningLine(s, pts[i - 1][0] + ox, pts[i - 1][1] + oy, pts[i][0] + ox, pts[i][1] + oy, ink);
+    }
+  }
+}
+
+/** Fine threads, a bolt, and what is laid round a bolt as a stream comes to its strength. */
+const THREAD = [[0, 1, C], [0, 0, BC]] as const;
+const BOLT = [[-1, 0, C], [1, 0, BC], [0, 0, BW]] as const;
+const STREAM = [
+  [[-1, 0, C], [1, 0, C], [0, -1, BC], [0, 1, BC], [0, 0, BW]],
+  [[-2, 0, C], [2, 0, C], [0, 2, C], [-1, 0, BC], [1, 0, BC], [0, 1, BW], [0, 0, BW]],
+  [[-3, 0, C], [3, 0, C], [0, -3, C], [0, 3, C], [-2, 0, BC], [2, 0, BC], [0, 2, BC], [0, -1, BW], [0, 1, BW], [0, 0, BW]],
+] as const;
+
+/** The lightning, from the head of the staff to wherever in the world it ends. */
 export function drawLightning(
   s: Screen,
   cam: CameraState,
@@ -1085,15 +1125,17 @@ export function drawLightning(
 ): void {
   const { fx, fy } = forward(cam.yaw);
   const { ex, ey } = eyeOf(cam);
-  const dx = bolt.x - ex;
-  const dy = bolt.y - ey;
-  const z = dx * fx + dy * fy;
-  if (z < 12) return;
+  const place = (p: { x: number; y: number; height: number }) => {
+    const dx = p.x - ex;
+    const dy = p.y - ey;
+    const z = dx * fx + dy * fy;
+    if (z < 12) return null;
+    const rise = terrain ? terrain(p.x, p.y) - terrain(cam.x, cam.y) : 0;
+    return { x: 128 + ((dx * fy - dy * fx) * FOCAL) / z, y: heightRow(p.height + rise, z, eyeHeight(cam)) };
+  };
+  const end = place(bolt);
+  if (!end) return;
 
-  const lat = dx * fy - dy * fx;
-  const endX = 128 + (lat * FOCAL) / z;
-  const rise = terrain ? terrain(bolt.x, bolt.y) - terrain(cam.x, cam.y) : 0;
-  const endY = heightRow(bolt.height + rise, z, eyeHeight(cam));
   const bob = Math.round(Math.sin(t * 2.1) * 2);
   const overlap = 4;
   const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
@@ -1103,40 +1145,29 @@ export function drawLightning(
   const startX =
     heroX + REFERENCE_HERO_BACK.w - overlap + Math.round(REFERENCE_HERO_STAFF.w * 0.55);
   const startY = heroY + 8;
-  const segments = 9;
-  let lastX = startX;
-  let lastY = startY;
-  for (let i = 1; i <= segments; i++) {
-    const p = i / segments;
-    const taper = Math.sin(p * Math.PI);
-    const jitterX = i === segments ? 0 : ((hash(bolt.seed * 43 + i, 701) % 13) - 6) * taper;
-    const jitterY = i === segments ? 0 : ((hash(bolt.seed * 71, i * 37) % 7) - 3) * taper;
-    const x = startX + (endX - startX) * p + jitterX;
-    const y = startY + (endY - startY) * p + jitterY;
-    if (bolt.charged) {
-      for (const o of [-3, 3]) lightningLine(s, lastX + o, lastY, x + o, y, C);
-      for (const o of [-2, 2]) lightningLine(s, lastX + o, lastY, x + o, y, BC);
-      for (const o of [-1, 1]) lightningLine(s, lastX, lastY + o, x, y + o, BW);
+
+  const { strength = 0, seed } = bolt;
+  if (strength > 0) {
+    // Threads that go their own way round it, and more of them as it builds.
+    for (let i = 0; i < 1 + Math.floor(strength * 3.2); i++) {
+      const wide = 6 + strength * 14;
+      const ox = ((hash(seed, 811 + i) % 100) / 50 - 1) * wide;
+      const oy = ((hash(seed, 823 + i) % 100) / 50 - 1) * wide * 0.6;
+      strand(s, startX, startY, end.x + ox, end.y + oy, seed + i * 7 + 3, 2.6, THREAD);
     }
-    lightningLine(s, lastX - 1, lastY, x - 1, y, C);
-    lightningLine(s, lastX + 1, lastY, x + 1, y, BC);
-    lightningLine(s, lastX, lastY, x, y, BW);
-    lastX = x;
-    lastY = y;
-  }
+    for (const f of bolt.forks ?? []) {
+      const to = place(f);
+      if (to) strand(s, end.x, end.y, to.x, to.y, seed + Math.round(f.x), 1.4, BOLT);
+    }
+    strand(s, startX, startY, end.x, end.y, seed, 1.2, STREAM[Math.min(2, Math.floor(strength * 3))]);
+  } else strand(s, startX, startY, end.x, end.y, seed, 1, BOLT);
 
   if (bolt.hit) {
-    const burst = (bolt.charged ? 14 : 6) + (bolt.seed & 1);
+    const burst = 6 + Math.round(strength * 9) + (seed & 1);
+    const turn = strength > 0 ? (hash(seed, 7) % 100) / 60 : 0;
     for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      lightningLine(
-        s,
-        endX,
-        endY,
-        endX + Math.cos(a) * burst,
-        endY + Math.sin(a) * burst,
-        i % 2 === 0 ? BW : BC,
-      );
+      const a = (i * Math.PI) / 4 + turn;
+      lightningLine(s, end.x, end.y, end.x + Math.cos(a) * burst, end.y + Math.sin(a) * burst, i % 2 === 0 ? BW : BC);
     }
   }
 }

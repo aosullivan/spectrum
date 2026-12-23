@@ -72,18 +72,16 @@ const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
   ["mend", 236, 1204],
 ];
 
-/** What the last of each band leaves behind. The great ones come from the hard fights. */
+/** What the last of each lair leaves behind. The great ones come from the hard fights. */
 const LEFT_BY: Readonly<Record<string, Spell>> = {
   road: "ward",
-  drift: "mend",
   camp: "nova",
-  bones: "hush",
-  web: "nova",
-  hollow: "mend",
-  verge: "mend",
-  gate: "nova",
-  warden: "ward",
-  barrow: "hush",
+  rookery: "mend",
+  web: "mend",
+  graves: "hush",
+  henge: "nova",
+  gate: "ward",
+  towers: "nova",
 };
 
 interface Scroll {

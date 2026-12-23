@@ -32,10 +32,13 @@ import {
 } from "@/lib/rpg/flora";
 import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
 import {
+  HEARTH,
+  HEARTH_ALT,
   HERMITAGE_BOXES,
   HERMITAGE_POS,
   HERMITAGE_PROPS,
   HERMITAGE_R,
+  WOODPILE,
 } from "@/lib/rpg/hermitage";
 import { LOOK, allSoilMat, crispDay, daylight, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
@@ -58,6 +61,7 @@ import {
 import { hash, type Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
 import {
+  BARREL,
   VILLAGE_BOXES,
   HOUSES,
   VILLAGE_DOORWAYS,
@@ -103,6 +107,13 @@ const CIRCLE_R = 150;
 export const GROVE_POS = { x: 500, y: 560 };
 const POOL_R = 62;
 export const GROVE_R = 190;
+/**
+ * Where things that hunt her live (see LAIRS in combat.ts), so that the ground
+ * says so before they do: a fire on the moor, graves, and trees full of birds.
+ */
+export const CAMP_POS = { x: 242, y: 678 };
+export const GRAVES_POS = { x: -238, y: 870 };
+export const ROOKERY_POS = { x: 340, y: 350 };
 /**
  * The world splits into three bands. West of WOODS_EDGE_X the moor decays
  * into ancient dead woodland — bare gnarled limbs, nothing living. East of
@@ -709,6 +720,9 @@ export function groundColour(
 // ------------------------------------------------------------------ features
 
 export interface Feature {
+  /** More than one picture of it, and how fast they turn over. */
+  frames?: readonly Sprite[];
+  fps?: number;
   /** Named so a scene can omit it — you cannot see the keep from its roof. */
   id?: string;
   x: number;
@@ -855,6 +869,30 @@ const PLACED: Feature[] = ([
       { x: 386, y: 982, h: 10 },
     ] as const
   ).map((b) => ({ x: b.x, y: b.y, sprite: BUSH, height: b.h })),
+  // The goblins' camp: a stolen barrel, a log to sit on, and a fire.
+  { x: CAMP_POS.x, y: CAMP_POS.y, sprite: HEARTH, frames: [HEARTH, HEARTH_ALT], fps: 5, height: 12 },
+  { x: CAMP_POS.x + 34, y: CAMP_POS.y + 14, sprite: FALLEN_LOGS[0], height: 12 },
+  { x: CAMP_POS.x - 36, y: CAMP_POS.y + 22, sprite: BARREL, height: 15 },
+  { x: CAMP_POS.x - 24, y: CAMP_POS.y + 30, sprite: BARREL, height: 13 },
+  { x: CAMP_POS.x + 8, y: CAMP_POS.y + 44, sprite: WOODPILE, height: 13 },
+  // The graves: a tomb with its mouth open, and rows of stones going over.
+  { x: GRAVES_POS.x + 4, y: GRAVES_POS.y + 74, sprite: DOLMEN, height: 40, solid: 18 },
+  ...(
+    [
+      [-58, -44, 0, 17], [-20, -52, 1, 14], [22, -46, 2, 19], [60, -36, 0, 14],
+      [-66, 2, 1, 16], [-26, -4, 2, 15], [18, 4, 0, 18], [62, 10, 1, 15],
+      [-50, 46, 2, 18], [54, 52, 1, 17],
+    ] as const
+  ).map(([dx, dy, kind, height]) => ({
+    x: GRAVES_POS.x + dx,
+    y: GRAVES_POS.y + dy,
+    sprite: [STONE_LEANING, MENHIR, SARSEN_TALL][kind],
+    height,
+  })),
+  // The rookery: three dead pines standing clear above the wood.
+  { x: ROOKERY_POS.x, y: ROOKERY_POS.y + 6, sprite: TREE_DEAD_PINE, height: 78 },
+  { x: ROOKERY_POS.x - 46, y: ROOKERY_POS.y + 34, sprite: TREE_DEAD_PINE, height: 62 },
+  { x: ROOKERY_POS.x + 40, y: ROOKERY_POS.y + 26, sprite: TREE_DEAD_PINE, height: 66 },
   // Opening tableau: pale sarsens establish the near, middle, and far planes
   // visible in the reference frame while remaining ordinary world objects.
   { x: 126, y: 220, sprite: SARSEN_FALLEN, height: 22 },

@@ -6,7 +6,7 @@
 // are a hundred to the figure's height, feet at the bottom, x from the middle.
 
 import {
-  ELF_ARCHER, GHOUL, NPC_HERMIT, NPC_SEER, NPC_SHADE, SPIDER, WATER_SPIRIT,
+  ELF_ARCHER, GARGOYLE, GHOUL, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, SPIDER, WATER_SPIRIT,
 } from "@/lib/rpg/bestiary";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
@@ -38,6 +38,9 @@ const SHROUD = mat(0.5, K, K, B, BB);
 const SCALE = mat(0.5, K, R, BR, BR);
 const BELLY = mat(0.5, R, Y, BY);
 const CHITIN = mat(0.4, K, K, B, BB);
+const CROW = mat(0.4, K, K, B, BB);
+const ROCK = mat(0.4, K, B, W, W);
+const WEB = mat(0.5, K, B, B);
 const LIGHT: Material = { inks: [C, BC, BW], blend: 0.8, glows: true };
 
 /** A two-legged stride seen from the front: how far each foot is off the ground. */
@@ -235,6 +238,101 @@ const spider: Figure = {
     c.spot(-5, 67 + bob, 3.2, BR).spot(5, 67 + bob, 3.2, BR);
     c.spot(-11, 64 + bob, 2, BR).spot(11, 64 + bob, 2, BR);
     c.spot(-5.6, 66 + bob, 1, BW).spot(4.4, 66 + bob, 1, BW);
+  },
+};
+
+/**
+ * A raven coming at you. At this size a bird is its wings, so they are most of
+ * it: broad, fingered at the ends, and never still but when it stoops.
+ */
+const raven: Figure = {
+  aspect: 2.1, frames: 8, fps: 13,
+  build(c, p, stance) {
+    // How high the wingtips are, 1 up to -1 down.
+    const beat = stance === "wind" ? 1.15 : Math.cos(p * TAU);
+    const b = stance ? 0 : beat * 5;
+    for (const d of [-1, 1]) {
+      if (stance === "strike") {
+        // Folded back, and all of it going one way.
+        c.plate([[d * 8, 40], [d * 44, 8], [d * 58, -2], [d * 50, 22], [d * 30, 52], [d * 10, 64]], CROW, 0.5);
+        c.plate([[d * 14, 44], [d * 42, 16], [d * 34, 40], [d * 12, 58]], CROW, 0.85, { fused: true });
+        continue;
+      }
+      const ex = d * 46;
+      const ey = 46 - beat * 24 + b;
+      const tx = d * (100 - Math.abs(beat) * 12);
+      const ty = 48 - beat * 42 + b;
+      // Flight feathers first, each its own finger; then the arm over them.
+      for (let i = 0; i < 5; i++) {
+        const q = i / 4;
+        const rx = ex + (tx - ex) * (0.25 + q * 0.6);
+        const ry = ey + (ty - ey) * (0.25 + q * 0.6);
+        c.limb(rx, ry, rx + d * (4 + q * 12), ry + 25 - q * 15 + beat * 4, 6.5, 2.4, CROW, { lift: -0.1 });
+      }
+      c.plate([[d * 8, 40 + b], [ex, ey - 5], [ex + d * 8, ey + 23], [d * 10, 68 + b]], CROW, 0.35);
+      c.limb(d * 8, 44 + b, ex, ey, 7, 5.5, CROW, { lift: 0.2 });
+      c.limb(ex, ey, tx, ty, 5.5, 2.2, CROW, { lift: 0.2, fused: true });
+    }
+    c.plate([[-9, 62 + b], [9, 62 + b], [15, 90 + b], [0, 84 + b], [-15, 90 + b]], CROW, 0.3);
+    c.ball(0, 54 + b, 14, 19, CROW, { lift: 0.08 });
+    // Feet out in front when it means it.
+    const claw = stance ? 14 : 4;
+    for (const d of [-1, 1]) {
+      c.limb(d * 6, 68 + b, d * 9, 74 + claw + b, 2, 1.6, GOLD);
+      if (stance) for (const k of [-1, 0, 1]) c.limb(d * 9, 74 + claw, d * 9 + k * 5, 82 + claw, 1.6, 0.7, GOLD);
+    }
+    c.ball(0, 34 + b, 10.5, 10, CROW, { lift: 0.16 });
+    c.limb(0, 35 + b, 0, 48 + b, 4.4, 1, GOLD);
+    c.spot(-5, 32 + b, 2.4, BR).spot(5, 32 + b, 2.4, BR);
+  },
+};
+
+/** Stone that flies. On its tower it is only stone, but for the eyes. */
+const gargoyle: Figure = {
+  aspect: 1.5, frames: 8, fps: 7,
+  build(c, p, stance) {
+    const sitting = stance === "perch";
+    const beat = stance === "wind" ? 1.2 : stance === "strike" ? -0.5 : sitting ? 0.7 : Math.cos(p * TAU);
+    const b = stance ? (stance === "strike" ? 6 : sitting ? 9 : 0) : beat * 4;
+    for (const d of [-1, 1]) {
+      // A bat's wing: one long finger over a web scalloped between the others.
+      const sx = d * 14;
+      const sy = 34 + b;
+      const wx = d * (sitting ? 34 : 44);
+      const wy = sitting ? 2 : 24 - beat * 20 + b;
+      const tx = d * (sitting ? 42 : 73);
+      const ty = sitting ? 62 : 40 - beat * 24 + b;
+      const web = (q: number, drop: number): [number, number] => [wx + (tx - wx) * q, wy + (ty - wy) * q + drop];
+      c.plate([[sx, sy], [wx, wy], [tx, ty], web(0.72, 20), web(0.55, 34), web(0.2, 30), web(0, 46), [d * 22, 52 + b], [d * 13, 62 + b]], WEB, 0.45, { folds: 1, foldDepth: 0.12 });
+      c.limb(wx, wy, ...web(0.55, 33), 2.2, 1, ROCK, { lift: 0.1 });
+      c.limb(wx, wy, ...web(0, 45), 2.2, 1, ROCK, { lift: 0.1 });
+      c.limb(sx, sy, wx, wy, 4.6, 3.4, ROCK, { lift: 0.15 }).limb(wx, wy, tx, ty, 3.2, 1.2, ROCK, { lift: 0.15, fused: true });
+      c.limb(wx, wy, wx + d * 2, wy - 8, 2, 0.7, BONE);
+    }
+    // Haunches drawn up under it, and out straight when it drops.
+    for (const d of [-1, 1]) {
+      const down = stance === "strike" ? 97 : sitting ? 97 : 88 + Math.sin(p * TAU + d) * 3;
+      c.limb(d * 9, 66 + b, d * 21, 74 + b * 0.5, 9, 7, ROCK).limb(d * 21, 74 + b * 0.5, d * 14, down - 3, 5.5, 4, ROCK, { fused: true });
+      for (const k of [-1, 0, 1]) c.limb(d * 14, down - 3, d * 14 + k * 6, down + 2, 2.2, 0.8, BONE);
+    }
+    c.ball(0, 50 + b, 18, 20, ROCK);
+    c.ball(0, 55 + b, 12, 13, ROCK, { lift: 0.14, fused: true });
+    for (const d of [-1, 1]) {
+      const [hx, hy] = stance === "wind" ? [d * 26, 14] : stance === "strike" ? [d * 22, 80] : sitting ? [d * 8, 82] : [d * 25, 66 + b];
+      const [ex, ey] = stance === "wind" ? [d * 30, 34] : [d * 27, 52 + b];
+      c.limb(d * 16, 40 + b, ex, ey, 6.5, 5, ROCK).limb(ex, ey, hx, hy, 5, 4.4, ROCK, { fused: true });
+      for (const k of [-1, 0, 1]) c.limb(hx, hy, hx + k * 5, hy + (stance === "wind" ? -9 : 9), 2.2, 0.7, BONE);
+    }
+    c.ball(0, 24 + b, 13, 12, ROCK, { lift: 0.06 });
+    for (const d of [-1, 1]) {
+      c.limb(d * 8, 15 + b, d * 17, 2 + b, 3.6, 0.9, BONE);
+      c.plate([[d * 11, 22 + b], [d * 25, 14 + b], [d * 13, 30 + b]], ROCK, 0.6);
+    }
+    c.limb(-10, 20 + b, 10, 20 + b, 2.4, 2.4, ROCK, { lift: -0.3 });
+    c.spot(-5, 23.5 + b, 2.3, BY).spot(5, 23.5 + b, 2.3, BY);
+    c.ball(0, 32 + b, 7.5, 5, ROCK, { lift: 0.1 });
+    c.cut(-6, 33 + b, 6, 33 + b);
+    c.limb(-4, 33 + b, -4.5, 38 + b, 1.4, 0.5, BONE).limb(4, 33 + b, 4.5, 38 + b, 1.4, 0.5, BONE);
   },
 };
 
@@ -601,6 +699,8 @@ const CAST = new Map<Sprite, Figure>([
   [REFERENCE_WRAITH, wraith],
   [GHOUL, skeleton],
   [SPIDER, spider],
+  [RAVEN, raven],
+  [GARGOYLE, gargoyle],
   [ELF_ARCHER, warden],
   [NPC_HERMIT, hermit],
   [VILLAGE_INNKEEPER, innkeeper],
