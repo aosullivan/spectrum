@@ -166,7 +166,8 @@ function haloOf(spr: Sprite) {
 }
 
 /**
- * A ghost with its foot at (bx, by). `there` is how much of it there is, 0 to 1:
+ * A ghost with its foot at (bx, by), `tall` pixels high: figures are made to
+ * measure only up to a size, and past that this is to be enlarged. `there` is how much of it there is, 0 to 1:
  * what shines in it is to be seen however little of the rest is. `flash` is as
  * for anything else that is hit, and for that moment it is a solid thing.
  */
@@ -175,6 +176,7 @@ export function drawGhost(
   spr: Sprite,
   bx: number,
   by: number,
+  tall: number,
   g: Ghost,
   there: number,
   t: number,
@@ -182,7 +184,9 @@ export function drawGhost(
   z: number,
   flash: InkMap | null,
 ): void {
-  const { w, h } = spr;
+  const h = Math.max(1, Math.round(tall));
+  const scale = h / spr.h;
+  const w = Math.max(1, Math.round(spr.w * scale));
   const x0 = Math.round(bx - w / 2);
   const y0 = Math.round(by - h);
   const mist = sixteenBit() ? s.haunt(g) : null;
@@ -200,10 +204,12 @@ export function drawGhost(
   if (mist) {
     const { pad, w: wide, data } = haloOf(spr);
     const strong = g.aura * (0.35 + 0.65 * there);
-    for (let y = -pad; y < h + pad; y++) {
+    const out = Math.floor(pad * scale);
+    for (let y = Math.max(-out, -y0); y < Math.min(h + out, SCREEN_H - y0); y++) {
       const shift = x0 + ripple(y);
-      for (let x = -pad; x < w + pad; x++) {
-        const much = data[(y + pad) * wide + x + pad];
+      const row = (Math.floor((y + 0.5) / scale) + pad) * wide + pad;
+      for (let x = Math.max(-out, -shift); x < Math.min(w + out, SCREEN_W - shift); x++) {
+        const much = data[row + Math.floor((x + 0.5) / scale)];
         if (much < 0.01) continue;
         const i = at(shift + x, y0 + y);
         if (i >= 0) mist.shine(s.fb, i, much * strong);
@@ -214,23 +220,25 @@ export function drawGhost(
   // Not a level edge to where it goes, but tongues that come and go.
   const tongue = Float32Array.from({ length: w }, (_, x) =>
     0.05 * (Math.sin((x / w) * 19 + t * 1.3) + Math.sin((x / w) * 7 - t * 0.9)));
-  const [from, gone] = g.goes;
+  const [goes, gone] = g.goes;
   for (let echo = mist ? g.echoes : 0; echo >= 0; echo--) {
     const off = echo * h * 0.055 * Math.sin(t * 1.7 + echo * 1.1);
     const up = Math.round(echo * h * 0.012);
     const share = echo ? 0.2 / echo : 1;
     const lit = echo ? null : flash;
-    for (let y = 0; y < h; y++) {
+    for (let y = Math.max(0, up - y0); y < Math.min(h, SCREEN_H - y0 + up); y++) {
       const v = (y + 0.5) / h;
       const shift = Math.round(x0 + ripple(y) + off);
-      for (let x = 0; x < w; x++) {
-        const c = spr.data[y * w + x];
+      const row = Math.min(spr.h - 1, Math.floor((y + 0.5) / scale)) * spr.w;
+      for (let x = Math.max(0, -shift); x < Math.min(w, SCREEN_W - shift); x++) {
+        const from = row + Math.min(spr.w - 1, Math.floor((x + 0.5) / scale));
+        const c = spr.data[from];
         if (c === T) continue;
         const i = at(shift + x, y0 + y - up);
         if (i < 0) continue;
-        const k = Math.max(0, Math.min(1, (v + tongue[x] - from) / (gone - from)));
+        const k = Math.max(0, Math.min(1, (v + tongue[x] - goes) / (gone - goes)));
         const left = 1 - k * k * (3 - 2 * k);
-        const bright = !echo && spr.bright?.[y * w + x] === 1;
+        const bright = !echo && spr.bright?.[from] === 1;
         const much = bright ? 0.35 + 0.65 * there : lit ? 0.8 * left : g.body * there * left * share;
         const ink = lit ? mapInk(lit, c) : c;
         if (!mist) {

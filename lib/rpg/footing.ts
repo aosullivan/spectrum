@@ -5,7 +5,7 @@
 import { GRAIN, NONE, SOLID } from "@/lib/rpg/chamber";
 import { floorIn, realmAt, walkIn } from "@/lib/rpg/realms";
 import { LAVA } from "@/lib/rpg/skins";
-import { clearOf as clearOnMoor, resolveMove as acrossMoor } from "@/lib/rpg/world";
+import { clearOf as clearOnMoor, resolveMove as acrossMoor, stopsBolts } from "@/lib/rpg/world";
 
 interface Point {
   x: number;
@@ -16,6 +16,14 @@ interface Point {
 export function resolveMove(fromX: number, fromY: number, toX: number, toY: number): Point {
   const r = realmAt(fromX);
   return r ? walkIn(r, fromX, fromY, toX, toY) : acrossMoor(fromX, fromY, toX, toY);
+}
+
+/** Whether a thing thrown can go on that far. Water does not stop one, and a gorge does not. */
+export function openTo(fromX: number, fromY: number, toX: number, toY: number): boolean {
+  const r = realmAt(fromX);
+  if (!r) return !stopsBolts(toX, toY);
+  const to = walkIn(r, fromX, fromY, toX, toY);
+  return to.x === toX && to.y === toY;
 }
 
 /** How high the floor is there. The moor's is nought, whatever the hills look like. */

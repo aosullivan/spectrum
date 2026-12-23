@@ -32,6 +32,8 @@ import {
   TRILITHON,
 } from "@/lib/rpg/flora";
 import { bayer, fbm, noise, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { CROSSINGS, alongBrink, barred, lookAt, nearBorder, walled } from "@/lib/rpg/borders";
+import { brink, molten, stillWater, underfoot } from "@/lib/rpg/brink";
 import {
   HEARTH,
   HEARTH_ALT,
@@ -69,6 +71,15 @@ import {
   mireness,
   offTrack,
   wasteness,
+  onPitch,
+  BAND_POS,
+  FROST_POS,
+  GALLOWS_POS,
+  REEDS_POS,
+  SOUTHROAD_POS,
+  STATUES_POS,
+  THICKET_POS,
+  WATCHERS_POS,
 } from "@/lib/rpg/lands";
 import { LOOK, allSoilMat, crispDay, daylight, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
@@ -76,9 +87,7 @@ import {
   BB,
   BC,
   BG,
-  BR,
   BW,
-  BY,
   C,
   E,
   G,
@@ -87,8 +96,6 @@ import {
   RAMP_G0,
   RAMP_G_N,
   RAMP_L0,
-  RAMP_S0,
-  RAMP_S_N,
   W,
   Y,
 } from "@/lib/rpg/palette";
@@ -122,52 +129,54 @@ export { HERMITAGE_BOXES, HERMITAGE_POS } from "@/lib/rpg/hermitage";
 
 /**
  * Places are laid out as a journey, not a cluster. The leyline is the spine:
- * it runs due north from spawn to the keep, and the named places alternate
- * east and west of it in bands, one destination per band. Nothing shares a
- * band with anything else, so from any of them the next is a walk across
- * open ground rather than a step sideways — and the ancient wood west of the
- * line gets two of its own, or it is half the map with nothing in it.
+ * it runs due north from spawn to the keep, and the named places lie east and
+ * west of it. No two are nearer than about 450 units, six seconds' glide: they
+ * were at half that once, with the village, the keep, a wood and a camp all in
+ * one view, and it was "too crammed in". From any of them the next should be a
+ * walk across open ground, begun before what is there can be made out.
  *
- *      y 1400   THE KEEP ......................... on the line
- *      y 1100   .............. THE VILLAGE ....... east
- *      y  900   THE HERMITAGE ..... THE HENGE .... west / far east
- *      y  500   STONE CIRCLE ...... THE GROVE .... west / east
+ *      y 2450   THE KEEP ......................... on the line
+ *      y 2065   BLACK TOWER ...................... far west
+ *      y 1925   .............. THE VILLAGE ....... east
+ *      y 1650   THE HERMITAGE ..... THE HENGE .... west / far east
+ *      y 1000   STONE CIRCLE ...... THE GROVE .... west / east
+ *      y  150   ............... THE TOWN ......... east
  *      y   40   spawn ............................ on the line
  */
 
 /** The keep the player can see from spawn and walk to. */
-export const KEEP_POS = { x: 0, y: 1400 };
+export const KEEP_POS = { x: 0, y: 2450 };
 /** Shared exterior/interior footprint. */
 export const KEEP_SIZE = { width: 288, depth: 320 } as const;
 /** The visible south threshold where the leyline enters the keep. */
 export const KEEP_GATE_Y = KEEP_POS.y - KEEP_SIZE.depth / 2;
 /** A stone circle off the leyline — landmark and future save shrine. */
-export const CIRCLE_POS = { x: -340, y: 520 };
+export const CIRCLE_POS = { x: -600, y: 910 };
 /** Trees stand off the stones, or the circle is invisible inside the wood. */
 const CIRCLE_R = 150;
 /** The sacred grove: still water, living ground, and the lady who rises. */
-export const GROVE_POS = { x: 500, y: 560 };
+export const GROVE_POS = { x: 1020, y: 1060 };
 export const POOL_R = 62;
 export const GROVE_R = 190;
 /**
  * Where things that hunt her live (see LAIRS in combat.ts), so that the ground
  * says so before they do: a fire on the moor, graves, and trees full of birds.
  */
-export const CAMP_POS = { x: 242, y: 678 };
-export const GRAVES_POS = { x: -238, y: 870 };
-export const ROOKERY_POS = { x: 340, y: 350 };
+export const CAMP_POS = { x: 425, y: 1185 };
+export const GRAVES_POS = { x: -415, y: 1520 };
+export const ROOKERY_POS = { x: 630, y: 610 };
 /**
  * The world splits into three bands. West of WOODS_EDGE_X the moor decays
  * into ancient dead woodland — bare gnarled limbs, nothing living. East of
  * GREENWOOD_EDGE_X it becomes living greenwood: oak, birch, bracken, and
  * the henge. Between them lies the open moor with the leyline running north.
  */
-export const DEAD_WOOD_X = -260;
+export const DEAD_WOOD_X = -450;
 const WOODS_EDGE_X = DEAD_WOOD_X;
-export const GREENWOOD_X = 260;
+export const GREENWOOD_X = 450;
 export const GREENWOOD_EDGE_X = GREENWOOD_X;
 /** The henge stands deep in the greenwood. */
-export const HENGE_POS = { x: 840, y: 980 };
+export const HENGE_POS = { x: 1470, y: 1715 };
 const HENGE_R = 210;
 
 // ------------------------------------------------------------------ terrain
@@ -336,7 +345,7 @@ export function wetness(wx: number, wy: number): number {
 /** And how near a place in the burnt land is to where it is still alight. */
 export function heat(wx: number, wy: number): number {
   // Nobody could have lived, or fought, on top of it.
-  for (const p of [LASTPOST_POS, RAIDERS_POS, FORT_POS]) {
+  for (const p of [LASTPOST_POS, RAIDERS_POS, FORT_POS, STATUES_POS]) {
     if (Math.abs(wx - p.x) < 170 && Math.abs(wy - p.y) < 170) return 0;
   }
   return (fbm(hash, wx + 1300, wy - 40, 120) - 0.75) / 0.1 + 1;
@@ -358,19 +367,12 @@ export function onLava(wx: number, wy: number): boolean {
   return wasteness(wx, wy) > 0.5 && heat(wx, wy) > 1.05 && trodden(wx, wy) < 0.2;
 }
 
-/** Still water, which is whatever sky it lies under: the zenith at her feet, the horizon far off. */
-function stillWater(wx: number, wy: number, t: number, far: number, deep: number): number {
-  const lap = noise(hash, wx + t * 5, wy * 2.4, 13) - 0.5;
-  const sky = (1 - far) * 7.5 + lap * 1.5 + (deep < 1.12 ? 1.4 : 0);
-  return RAMP_S0 + 1 + Math.max(0, Math.min(RAMP_S_N - 2, Math.round(sky)));
-}
-
 /** Lamplight on the street before an occupied house, 0 to 1. */
 export function streetLamp(wx: number, wy: number): number {
   if (inTown(wx, wy)) return townLamp(wx, wy);
   let best = 0;
   // Asked of every pixel of ground there is, so say no quickly.
-  if (wx < 360 || wx > 660 || wy < 940 || wy > 1150) return 0;
+  if (wx < VILLAGE_POS.x - 70 || wx > VILLAGE_POS.x + 230 || wy < VILLAGE_POS.y - 160 || wy > VILLAGE_POS.y + 50) return 0;
   for (const h of HOUSES) {
     if (!h.lived) continue;
     const out = h.y - h.d / 2 - wy;
@@ -588,6 +590,12 @@ export function groundColour(
   lie.mire = false;
   lie.green = 0;
 
+  const over = brink(wx, wy, footprint, t, sx, sy, far);
+  if (over >= 0) {
+    lie.earth = underfoot.earth;
+    return over;
+  }
+
   // --- the sacred pool: black glass under the moon ---
   // Still water is not painted water. It is deliberate black — K returned
   // here passes through every look untouched, unlike the mat's darkness,
@@ -682,7 +690,7 @@ export function groundColour(
   const yy = (wy - VILLAGE_YARD.y) / VILLAGE_YARD.ry;
   const yard = Math.sqrt(yx * yx + yy * yy);
   const southLane =
-    Math.abs(wx - VILLAGE_POS.x) < 17 && wy > 846 && wy < VILLAGE_YARD.y;
+    Math.abs(wx - VILLAGE_POS.x) < 17 && wy > VILLAGE_POS.y - 254 && wy < VILLAGE_YARD.y;
   if (
     yard < 1 - (hash(ix >> 3, iy >> 3) % 80) / 1000 ||
     southLane ||
@@ -764,12 +772,7 @@ export function groundColour(
   if (wet < 1) return stillWater(wx, wy, t, far, wet > 0.86 ? 1.05 : 2);
   lie.green = Math.max(0, Math.min(1, (3.3 - wet) / 1.1));
   const hot = waste > 0.5 && trod < 0.2 ? heat(wx, wy) : 0;
-  if (hot > 1) {
-    // Dark plates adrift on it, slowly, and the light coming up between them.
-    const plate = noise(hash, wx + t * 1.6, wy - t, 17) * 0.75 + noise(hash, wx, wy + t * 2, 6) * 0.25;
-    const glow = 1 - Math.abs(plate - 0.5) * 5 + Math.min(0.35, (hot - 1) * 0.5);
-    return glow > 1.1 ? BY : glow > 0.8 ? Y : glow > 0.42 ? BR : glow > 0.05 ? R : RAMP_G0 + 1;
-  }
+  if (hot > 1) return molten(wx, wy, t, hot);
 
   // --- the mat: two octaves of noise dithered into a ramp ---
   let level = (fbm(hash, wx, wy, 90) * 0.62 + fbm(hash, wx, wy, 26) * 0.38) * MAT_DENSITY;
@@ -1109,23 +1112,23 @@ const PLACED: Feature[] = ([
   // square itself or in front of a frontage.
   ...(
     [
-      { x: 372, y: 1032, sprite: TREE_OAK, height: 96 },
-      { x: 686, y: 1220, sprite: TREE_OAK, height: 78 },
-      { x: 202, y: 1266, sprite: TREE_BIRCH, height: 66 },
-      { x: 300, y: 1310, sprite: TREE_OAK, height: 72 },
-      { x: 352, y: 966, sprite: TREE_BIRCH, height: 62 },
-      { x: 512, y: 966, sprite: TREE_OAK, height: 70 },
-      { x: 664, y: 1002, sprite: TREE_BIRCH, height: 58 },
+      { x: VILLAGE_POS.x - 58, y: VILLAGE_POS.y - 68, sprite: TREE_OAK, height: 96 },
+      { x: VILLAGE_POS.x + 256, y: VILLAGE_POS.y + 120, sprite: TREE_OAK, height: 78 },
+      { x: VILLAGE_POS.x - 228, y: VILLAGE_POS.y + 166, sprite: TREE_BIRCH, height: 66 },
+      { x: VILLAGE_POS.x - 130, y: VILLAGE_POS.y + 210, sprite: TREE_OAK, height: 72 },
+      { x: VILLAGE_POS.x - 78, y: VILLAGE_POS.y - 134, sprite: TREE_BIRCH, height: 62 },
+      { x: VILLAGE_POS.x + 82, y: VILLAGE_POS.y - 134, sprite: TREE_OAK, height: 70 },
+      { x: VILLAGE_POS.x + 234, y: VILLAGE_POS.y - 98, sprite: TREE_BIRCH, height: 58 },
     ] as const
   ).map((t) => ({ ...t })),
   // Scrub along the verge, where the swept ground gives out.
   ...(
     [
-      { x: 322, y: 1332, h: 13 },
-      { x: 556, y: 1330, h: 12 },
-      { x: 198, y: 1148, h: 11 },
-      { x: 674, y: 1136, h: 12 },
-      { x: 386, y: 982, h: 10 },
+      { x: VILLAGE_POS.x - 108, y: VILLAGE_POS.y + 232, h: 13 },
+      { x: VILLAGE_POS.x + 126, y: VILLAGE_POS.y + 230, h: 12 },
+      { x: VILLAGE_POS.x - 232, y: VILLAGE_POS.y + 48, h: 11 },
+      { x: VILLAGE_POS.x + 244, y: VILLAGE_POS.y + 36, h: 12 },
+      { x: VILLAGE_POS.x - 44, y: VILLAGE_POS.y - 118, h: 10 },
     ] as const
   ).map((b) => ({ x: b.x, y: b.y, sprite: BUSH, height: b.h })),
   // The goblins' camp: a log to sit on and a fire. Their barrels are in KEGS.
@@ -1185,8 +1188,8 @@ const PLACED: Feature[] = ([
     height: 42,
     lod: [{ minH: 11, sprite: SARSEN_TALL }],
   },
-  { x: -236, y: 410, sprite: SARSEN_TALL, height: 70 },
-  { x: 178, y: 390, sprite: SARSEN_TALL, height: 68 },
+  { x: -330, y: 700, sprite: SARSEN_TALL, height: 70 },
+  { x: 260, y: 600, sprite: SARSEN_TALL, height: 68 },
 
   {
     x: CIRCLE_POS.x - 34,
@@ -1306,6 +1309,14 @@ const PLACED: Feature[] = ([
   })),
 
   // ---- beyond the moor (lands.ts)
+  // A pair of lit stones at each end of every way across, to be steered by.
+  ...CROSSINGS.flatMap((c) =>
+    [c.near, c.far].flatMap((end) => {
+      const long = Math.hypot(c.far.x - c.near.x, c.far.y - c.near.y);
+      const [ox, oy] = [((c.far.y - c.near.y) / long) * (c.w + 8), (-(c.far.x - c.near.x) / long) * (c.w + 8)];
+      return [-1, 1].map((s) => ({ x: end.x + ox * s, y: end.y + oy * s, sprite: MENHIR_LEY, height: 38 }));
+    }),
+  ),
   ...WAYMARKS.map((p, i) => ({ ...p, ...(landAt(p.x, p.y) === "desert" ? { sprite: POST } : { sprite: MENHIR_LEY }), height: 26 + (i % 3) * 5 })),
   ...DESERT_THINGS,
   { x: OASIS_POS.x - 8, y: OASIS_POS.y - 10, sprite: HEARTH, frames: [HEARTH, HEARTH_ALT], fps: 5, height: 12 },
@@ -1343,6 +1354,22 @@ const PLACED: Feature[] = ([
   // The goblins have a fire even up here.
   ...campfire(SNOWCAMP_POS),
   ...campfire(RAIDERS_POS),
+  // Beside the long bare stretches, whoever has taken to waiting there.
+  ...campfire(BAND_POS),
+  ...campfire(SOUTHROAD_POS),
+  ...[0, 1, 2, 3, 4].map((i) => ({
+    x: THICKET_POS.x + Math.sin(i * 1.26 + 0.5) * (66 + (i % 2) * 16),
+    y: THICKET_POS.y + Math.cos(i * 1.26 + 0.5) * (66 + (i % 3) * 10),
+    sprite: TREE_BONE_FAR,
+    lod: [{ minH: 20, sprite: i & 1 ? TREE_GNARLED_A : TREE_GNARLED_C }],
+    height: 48 + (i % 3) * 9,
+  })),
+  { x: GALLOWS_POS.x + 4, y: GALLOWS_POS.y + 16, sprite: TREE_DEAD_PINE, height: 76 },
+  ...rows(GALLOWS_POS, [[-48, -6, 0, 15], [-20, 30, 2, 17], [40, -12, 1, 14], [58, 26, 0, 13]]),
+  ...rows(WATCHERS_POS, [[-46, 0, 2, 58], [42, -14, 0, 40], [4, 46, 2, 50]]),
+  ...rows(REEDS_POS, [[-50, -14, 1, 14], [-8, 30, 0, 16], [46, -4, 2, 15]]),
+  ...rows(FROST_POS, [[-56, 8, 0, 16], [-20, 38, 2, 20], [22, 34, 1, 17], [58, 2, 0, 15]]),
+  ...rows(STATUES_POS, [[-70, 24, 2, 44], [0, 52, 2, 52], [70, 20, 2, 40]]),
   // The high cairn: a way up to it between stones, and the tomb at the end.
   ...[-250, -170, -90].flatMap((y, i) =>
     [-1, 1].map((side) => ({
@@ -1365,11 +1392,20 @@ const PLACED: Feature[] = ([
 /** Off the ways, and out of the places that are meant to be open. */
 function standsClear(f: Feature): boolean {
   // Nor where the wyrm turns over in its sleep: nothing tall is left there.
-  if (f.height > 30 && Math.hypot((f.x + 340) / 235, (f.y - 280) / 165) < 1) return false;
+  if (f.height > 30 && Math.hypot((f.x + 520) / 235, (f.y - 420) / 165) < 1) return false;
   return (
     offTrack(f.x, f.y) > TRACK_HALF + 9 &&
+    !onPitch(f.x, f.y) &&
+    offBrink(f.x, f.y, f.height) &&
     !PLACES_BEYOND.some((p) => Math.abs(f.x - p.x) < p.open && Math.hypot(f.x - p.x, f.y - p.y) < p.open)
   );
+}
+
+/** Nothing grows on a bridge, or out of the water, or where it would hide the way over. */
+function offBrink(x: number, y: number, height: number): boolean {
+  if (!nearBorder(x, y)) return true;
+  const { free, on } = lookAt(x, y);
+  return on === null && free > (height > 20 ? 16 : 7);
 }
 
 /** What grows, or did, in the lands beyond the moor. */
@@ -1421,6 +1457,15 @@ function beyondFeatures(cx: number, cy: number, land: Exclude<Land, "moor">): Fe
   return out;
 }
 
+/**
+ * How thickly the wood stands about a place, 0 to 1. It grows in stands with
+ * open glades between, so there is always somewhere to be out of the trees and
+ * somewhere else to be seen from it.
+ */
+function woodAt(x: number, y: number): number {
+  return Math.max(0, Math.min(1, (noise(hash, x + 410, y - 230, 330) - 0.38) / 0.26));
+}
+
 function chunkFeatures(cx: number, cy: number): Feature[] {
   const key = `${cx},${cy}`;
   const hit = chunkCache.get(key);
@@ -1451,6 +1496,9 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     if (h < (greenwood ? 600 : woods ? 640 : 260)) {
       const kind = h % 8;
       const inWood = greenwood || woods;
+      const x = baseX + (h % CHUNK);
+      const y = baseY + ((h >> 3) % CHUNK);
+      if (inWood && (h * 7) % 100 > 8 + woodAt(x, y) * 92) continue;
       const tree =
         kind < 3
           ? {
@@ -1468,8 +1516,8 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
               ? { sprite: TREE_GNARLED_B, height: 14 + (h % 3) * 6 }
               : { sprite: TREE_DEAD_PINE, height: 28 + (h % 4) * 6 };
       out.push({
-        x: baseX + (h % CHUNK),
-        y: baseY + ((h >> 3) % CHUNK),
+        x,
+        y,
         ...tree,
       });
     }
@@ -1678,18 +1726,21 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
   [CAMP_POS.x - 24, CAMP_POS.y + 30, 13],
   [CAMP_POS.x + 34, CAMP_POS.y - 34, 15],
   // Off the back of the cart the road goblins stopped.
-  [104, 486, 15],
-  [116, 494, 13],
+  [132, 840, 15],
+  [144, 848, 13],
   // Stores for the guard, stacked where the guard stands.
-  [-74, 1186, 15],
-  [-84, 1176, 13],
-  [76, 1184, 15],
+  [KEEP_POS.x - 74, KEEP_POS.y - 214, 15],
+  [KEEP_POS.x - 84, KEEP_POS.y - 224, 13],
+  [KEEP_POS.x + 76, KEEP_POS.y - 216, 15],
   // And wherever else anything has been carried off to.
   [SNOWCAMP_POS.x - 34, SNOWCAMP_POS.y + 26, 15],
   [SNOWCAMP_POS.x + 40, SNOWCAMP_POS.y - 24, 14],
   [RAIDERS_POS.x - 44, RAIDERS_POS.y + 18, 15],
   [RAIDERS_POS.x - 34, RAIDERS_POS.y + 30, 13],
   [RAIDERS_POS.x + 46, RAIDERS_POS.y - 26, 15],
+  [BAND_POS.x - 36, BAND_POS.y + 22, 15],
+  [SOUTHROAD_POS.x + 40, SOUTHROAD_POS.y - 22, 15],
+  [SOUTHROAD_POS.x + 51, SOUTHROAD_POS.y - 12, 13],
   [FORT_POS.x - 92, FORT_POS.y - 104, 15],
   [FORT_POS.x + 118, FORT_POS.y + 26, 15],
   [FORT_POS.x + 128, FORT_POS.y + 38, 13],
@@ -1699,6 +1750,15 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
 ];
 
 function blocked(x: number, y: number): boolean {
+  return built(x, y) || barred(x, y);
+}
+
+/** Whatever would stop a thing thrown. */
+export function stopsBolts(x: number, y: number): boolean {
+  return built(x, y) || walled(x, y);
+}
+
+function built(x: number, y: number): boolean {
   // Only the handful of authored megaliths are solid; the scattered woodland
   // stays walk-through, or the greenwood becomes a maze of invisible posts.
   return (
@@ -1746,6 +1806,10 @@ export function resolveMove(
 ): { x: number; y: number } {
   // Whatever is already inside a wall can always walk out of it.
   if (!blocked(toX, toY) || blocked(fromX, fromY)) return { x: toX, y: toY };
+  if (barred(toX, toY)) {
+    const at = alongBrink(fromX, fromY, toX, toY);
+    return built(at.x, at.y) ? { x: fromX, y: fromY } : at;
+  }
   if (!blocked(toX, fromY)) return { x: toX, y: fromY };
   if (!blocked(fromX, toY)) return { x: fromX, y: toY };
   return { x: fromX, y: fromY };

@@ -53,9 +53,9 @@ function denizen(d: Omit<Denizen, "x" | "y">): Denizen {
  * The dragon crosses the western moor in sight of the starting leyline, and
  * south of the stone circle so its orbit never carries it into the stones.
  */
-export const DRAGON_HOME = { x: -340, y: 280 };
+export const DRAGON_HOME = { x: -520, y: 420 };
 /** The elves keep to a grove east of the line. */
-const GROVE = { x: 380, y: 150 };
+const GROVE = { x: 540, y: 230 };
 
 const DENIZENS: readonly Denizen[] = [
   denizen({
@@ -209,7 +209,7 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
   denizen({
-    id: "reeve", originX: 818, originY: 126, roamX: 12, roamY: 9, rate: 0.16, phase: 0.8,
+    id: "reeve", originX: 1218, originY: 126, roamX: 12, roamY: 9, rate: 0.16, phase: 0.8,
     sprite: TOWN_REEVE, height: 27, reach: 44, label: "SPEAK TO THE REEVE",
     interaction: {
       kind: "talk", name: "THE REEVE",
@@ -217,7 +217,7 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
   denizen({
-    id: "baker", originX: 700, originY: 168, roamX: 9, roamY: 0, rate: 0.3, phase: 2,
+    id: "baker", originX: 1100, originY: 168, roamX: 9, roamY: 0, rate: 0.3, phase: 2,
     sprite: TOWN_BAKER, height: 25, reach: 46, label: "SPEAK TO THE BAKER",
     interaction: {
       kind: "talk", name: "THE BAKER",
@@ -225,7 +225,7 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
   denizen({
-    id: "smith", originX: 836, originY: 75, roamX: 8, roamY: 0, rate: 0.24, phase: 1,
+    id: "smith", originX: 1236, originY: 75, roamX: 8, roamY: 0, rate: 0.24, phase: 1,
     sprite: VILLAGE_INNKEEPER, height: 26, reach: 46, label: "SPEAK TO THE SMITH",
     interaction: {
       kind: "talk", name: "THE SMITH",
@@ -236,7 +236,7 @@ const DENIZENS: readonly Denizen[] = [
     },
   }),
   denizen({
-    id: "child", originX: 868, originY: 118, roamX: 22, roamY: 26, rate: 0.9, phase: 0,
+    id: "child", originX: 1268, originY: 118, roamX: 22, roamY: 26, rate: 0.9, phase: 0,
     sprite: TOWN_CHILD, height: 17, reach: 38, label: "SPEAK TO THE CHILD",
     interaction: {
       kind: "talk", name: "A CHILD",
@@ -371,7 +371,7 @@ const DENIZENS: readonly Denizen[] = [
     { id: "wisp-1", x: HENGE_POS.x - 60, y: HENGE_POS.y + 40, p: 0.0 },
     { id: "wisp-2", x: HENGE_POS.x + 80, y: HENGE_POS.y - 30, p: 1.7 },
     { id: "wisp-3", x: HENGE_POS.x + 10, y: HENGE_POS.y + 120, p: 3.0 },
-    { id: "wisp-5", x: 620, y: 260, p: 0.9 },
+    { id: "wisp-5", x: 700, y: 420, p: 0.9 },
   ] as const).map((w) =>
     denizen({
       id: w.id,

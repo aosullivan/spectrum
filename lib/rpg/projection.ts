@@ -464,7 +464,7 @@ export function collectBillboards(
           return;
         }
         if (it.ghost) {
-          drawGhost(s, it.sprite, it.screenX, footY, it.ghost, it.there ?? 1, t, depth, it.z, it.flash ? FLASH[it.flash] : null);
+          drawGhost(s, it.sprite, it.screenX, footY, it.h, it.ghost, it.there ?? 1, t, depth, it.z, it.flash ? FLASH[it.flash] : null);
         } else {
           s.blitScaled(
             art,

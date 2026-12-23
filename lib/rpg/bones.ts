@@ -6,11 +6,10 @@
 
 import { bayer } from "@/lib/rpg/dither";
 import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
-import { sixteenBit } from "@/lib/rpg/look";
+import { LIGHT_AZIMUTH, sixteenBit } from "@/lib/rpg/look";
 import { B, BM, BW, DIM0, K, M, RAMP_K0, W } from "@/lib/rpg/palette";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
-import { LIGHT_AZIMUTH } from "@/lib/rpg/shadow";
 import { between } from "@/lib/rpg/sixteen";
 import type { FaceDraw } from "@/lib/rpg/structures";
 

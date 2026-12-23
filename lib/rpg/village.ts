@@ -13,7 +13,7 @@ import type { Billboard } from "@/lib/rpg/projection";
 import { sprite } from "@/lib/rpg/screen";
 import type { Box, DoorLeaf } from "@/lib/rpg/structures";
 
-export const VILLAGE_POS = { x: 430, y: 1100 } as const;
+export const VILLAGE_POS = { x: 750, y: 1925 } as const;
 
 /**
  * The gap the village keeps in the greenwood, and the swept ground inside it.
@@ -23,8 +23,8 @@ export const VILLAGE_POS = { x: 430, y: 1100 } as const;
  * verge is what makes the treeline read as a treeline rather than as the edge
  * of a hole cut in the map.
  */
-export const VILLAGE_CLEARING = { x: 430, y: 1167, rx: 302, ry: 228 } as const;
-export const VILLAGE_YARD = { x: 430, y: 1167, rx: 252, ry: 190 } as const;
+export const VILLAGE_CLEARING = { x: VILLAGE_POS.x, y: VILLAGE_POS.y + 67, rx: 302, ry: 228 } as const;
+export const VILLAGE_YARD = { x: VILLAGE_POS.x, y: VILLAGE_POS.y + 67, rx: 252, ry: 190 } as const;
 
 /**
  * True inside the gap the village keeps in the wood.
@@ -171,7 +171,7 @@ const INN: House = {
   lived: true,
   windows: { south: [47, 113], west: [80], east: [80] },
   x: VILLAGE_POS.x,
-  y: 1240,
+  y: VILLAGE_POS.y + 140,
   w: 160,
   d: 192,
   eave: 72,
@@ -185,8 +185,8 @@ const WEST: House = {
   id: "west-cottage",
   lived: false,
   windows: { south: [47, 113], west: [80], east: [64] },
-  x: 268,
-  y: 1078,
+  x: VILLAGE_POS.x - 162,
+  y: VILLAGE_POS.y - 22,
   w: 160,
   d: 160,
   eave: 52,
@@ -200,8 +200,8 @@ const EAST: House = {
   id: "east-cottage",
   lived: true,
   windows: { south: [47, 113], west: [], east: [64] },
-  x: 592,
-  y: 1088,
+  x: VILLAGE_POS.x + 162,
+  y: VILLAGE_POS.y - 12,
   w: 160,
   d: 160,
   eave: 52,
@@ -217,7 +217,7 @@ const EAST: House = {
  * dead centre it is the first thing you walk into coming up from the south,
  * and its curb is solid.
  */
-export const WELL_POS = { x: 480, y: 1058 } as const;
+export const WELL_POS = { x: VILLAGE_POS.x + 50, y: VILLAGE_POS.y - 42 } as const;
 
 export const HOUSES: readonly House[] = [INN, WEST, EAST];
 /** The well's stone curb is low but still stops movement. */

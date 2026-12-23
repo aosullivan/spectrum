@@ -11,28 +11,11 @@ import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
 import { bayer, rampColour, type Ramp } from "@/lib/rpg/dither";
 import { spirit } from "@/lib/rpg/death";
 import { FLAT, drawBurning, drawCharge, drawFightGlass, drawGrip, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
-import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
+import { LIGHT_AZIMUTH, LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { AT_REST, HERO_TALL, drawMage, heroShade, staffLight, staffTip, type HeroPose } from "@/lib/rpg/hero";
 import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN } from "@/lib/rpg/lowsun";
-import {
-  B,
-  BC,
-  BW,
-  BY,
-  C,
-  G,
-  K,
-  R,
-  RAMP_G0,
-  RAMP_G_N,
-  RAMP_S0,
-  RAMP_S_N,
-  W,
-  Y,
-  dimmed,
-  isLeyLight,
-} from "@/lib/rpg/palette";
+import { B, BC, BG, BW, BY, C, G, K, R, RAMP_G0, RAMP_G_N, RAMP_S0, RAMP_S_N, W, Y, dimmed, isLeyLight } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import {
 } from "@/lib/rpg/reference-art.generated";
@@ -54,7 +37,6 @@ import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/com
 import type { Blip, DialPlan } from "@/lib/rpg/dial";
 import { chrome, drawPanel } from "@/lib/rpg/panel";
 import {
-  LIGHT_AZIMUTH,
   SHADOW_RANGE,
   setShadowCasters,
   shadowAt,
@@ -96,6 +78,8 @@ import { BELFRY, TOWN_BOXES, TOWN_POS } from "@/lib/rpg/town";
 import { collectTown } from "@/lib/rpg/townface";
 import { RUINS } from "@/lib/rpg/ruins";
 import { sward } from "@/lib/rpg/meadow";
+import { drawBreath, drawFrost, drawGale, drawStormBank } from "@/lib/rpg/weather";
+import { collectRails } from "@/lib/rpg/rails";
 import { collectArches } from "@/lib/rpg/stones";
 import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
@@ -891,8 +875,11 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   const cast = LOOK.shadows;
   const low = lowSun();
   const fair = low && sixteenBit();
-  /** Ridges may climb this far into the sky before a column stops. */
-  const CAP = 14;
+  /** Up to the top of the glass: a mountain close by has no sky over it. */
+  const CAP = 0;
+  // Her back to a cliff, the eye would be inside it. What is between the two of
+  // them is never higher than what she stands on.
+  const under = eyeAbs - eyeHeight(cam) + 3;
   for (let sx = 0; sx < SCREEN_W; sx++) {
     let bottom = HUD_TOP;
     let prevRow = HUD_TOP + 8;
@@ -904,7 +891,8 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
       const l = ((sx - 128) * z) / FOCAL;
       const wx = cx + sin * z + cos * l;
       const wy = cy + cos * z - sin * l;
-      const h = terrainHeight(wx, wy);
+      let h = terrainHeight(wx, wy);
+      if (z < CAM_BACK + 4 && h > under) h = under;
       const row = HORIZON + ((eyeAbs - h) * FOCAL) / z;
       if (row < bottom) {
         // Slopes rising away present their face to the viewer and catch
@@ -1229,6 +1217,11 @@ export interface HudState {
   blips: readonly Blip[];
   /** What there is to do next and where, by the same measure as `cam`; null in a house. */
   guide: Guide | null;
+  /** How much running she has left in her, and whether she has run right out. */
+  breath: number;
+  spent: boolean;
+  /** How cold she has got, to 1. */
+  chill: number;
   /** Whatever is after her. */
   after: readonly { x: number; y: number }[];
   /** Set indoors; the dial draws the room instead of the moor. */
@@ -1270,6 +1263,8 @@ export interface OverlayState {
    * width. An empty `name` renders as a plain message with no speaker.
    */
   dialogue: { name: string; lines: readonly string[]; more: boolean } | null;
+  /** A list to pick one from, and which of them the mark is against. */
+  choice?: { title: string; of: readonly string[]; at: number };
 }
 
 function drawPrompt(s: Screen, text: string, y = 132): void {
@@ -1303,6 +1298,23 @@ function drawDialogue(
   }
 }
 
+function drawChoice(s: Screen, c: NonNullable<OverlayState["choice"]>): void {
+  const foot = "ARROWS CHOOSE   E GO   M STAY";
+  const w = Math.max(textWidth(foot, 1), ...c.of.map((o) => textWidth(o, 1) + 12)) + 24;
+  const h = 34 + c.of.length * 10;
+  const x = 128 - (w >> 1);
+  const y = Math.max(4, (HUD_TOP >> 1) - (h >> 1));
+  drawWindow(s, x, y, w, h);
+  drawText(s, c.title, x + 12, y + 7, 1, BC);
+  s.rect(x + 12, y + 14, w - 24, 1, chrome().line);
+  c.of.forEach((text, i) => {
+    const on = i === c.at;
+    if (on) s.blit(SPELL_DOT, x + 12, y + 20 + i * 10);
+    drawText(s, text, x + 24, y + 19 + i * 10, 1, on ? BY : W);
+  });
+  drawText(s, foot, x + 12, y + h - 11, 1, BG);
+}
+
 // -------------------------------------------------------------------- frame
 
 /**
@@ -1318,7 +1330,11 @@ export function drawOverlay(
   fight?: FightView,
 ): void {
   drawHero(s, t, fight);
-  if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
+  drawBreath(s, hud.breath, hud.spent);
+  if (!hud.plan) drawGale(s, hud.cam, t);
+  drawFrost(s, hud.chill);
+  if (overlay?.choice) drawChoice(s, overlay.choice);
+  else if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
   // In a house there is one room to look at and no north to it.
   const open = !hud.plan || !!hud.guide;
@@ -1385,6 +1401,7 @@ export function drawMoor(
   // sky — after the ground pass so the relief cannot swallow them, before
   // the attribute pass so they clash-vote like any background art.
   drawSkylineRing(s, cam);
+  drawStormBank(s, cam, t);
   s.attributePass(0, HUD_TOP);
   // On the sixteen-bit screen the ley's outer light lies over the ground; only
   // the heart of it is a colour by itself.
@@ -1475,6 +1492,7 @@ export function drawMoor(
       null,
       LOOK.hills ? terrainHeight : null,
     ),
+    ...collectRails(eye),
     ...(surfaced ? collectArches(cam, LOOK.hills ? terrainHeight : null) : []),
     ...(desertness(cam.y - 500) > 0 ? collectBones(cam, LOOK.hills ? terrainHeight : null) : []),
     ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? { here: terrainHeight(cam.x, cam.y), at: terrainHeight } : FLAT) : []),
