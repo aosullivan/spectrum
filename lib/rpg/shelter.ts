@@ -1,5 +1,6 @@
 // Ground nothing hostile will follow her on to.
 
+import { FOREST_POS } from "@/lib/rpg/boughs";
 import { HERMITAGE_POS } from "@/lib/rpg/hermitage";
 import { LASTPOST_POS, LOOKOUT_POS, OASIS_POS, REEDCUTTER_POS } from "@/lib/rpg/lands";
 import { realmAt } from "@/lib/rpg/realms";
@@ -20,6 +21,7 @@ export const SHELTER: ReadonlyArray<{ x: number; y: number; r: number }> = [
   { ...LOOKOUT_POS, r: 120 },
   { ...LASTPOST_POS, r: 115 },
   { ...OASIS_POS, r: 150 },
+  { ...FOREST_POS, r: 330 },
 ];
 
 export function sheltered(x: number, y: number): boolean {

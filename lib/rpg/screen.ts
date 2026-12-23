@@ -141,6 +141,9 @@ function inFlatField(spr: Sprite, sx: number, sy: number): boolean {
   return same >= 2;
 }
 
+/** No colour, nor the want of one. */
+const UNCAST = -99;
+
 export class Screen {
   readonly fb = new Uint16Array(SCREEN_W * SCREEN_H);
   /**
@@ -377,19 +380,22 @@ export class Screen {
     const stepX = spr.w / w;
     const stepY = spr.h / h;
     const shrunk = stepX > 1.3 && stepY > 1.3;
+    // Every pixel is asked about for itself and again by its neighbours, and
+    // a vote is a good deal of counting, so each is only taken once.
+    const votes = shrunk ? this.ballot(w * h) : null;
     const sample = (dx: number, dy: number): number => {
       if (dx < 0 || dy < 0 || dx >= w || dy >= h) return T;
+      if (votes && votes[dy * w + dx] !== UNCAST) return votes[dy * w + dx];
       const sx = Math.floor(dx * stepX);
       const sy = Math.floor(dy * stepY);
-      return shrunk
-        ? this.vote(
-            spr,
-            sx,
-            Math.min(spr.w, Math.max(sx + 1, Math.ceil((dx + 1) * stepX))),
-            sy,
-            Math.min(spr.h, Math.max(sy + 1, Math.ceil((dy + 1) * stepY))),
-          )
-        : spr.data[Math.min(spr.h - 1, sy) * spr.w + Math.min(spr.w - 1, sx)];
+      if (!votes) return spr.data[Math.min(spr.h - 1, sy) * spr.w + Math.min(spr.w - 1, sx)];
+      return (votes[dy * w + dx] = this.vote(
+        spr,
+        sx,
+        Math.min(spr.w, Math.max(sx + 1, Math.ceil((dx + 1) * stepX))),
+        sy,
+        Math.min(spr.h, Math.max(sy + 1, Math.ceil((dy + 1) * stepY))),
+      ));
     };
     const sun = side === "left" ? -1 : 1;
     const reach = h > 170 ? 2 : 1;
@@ -415,6 +421,14 @@ export class Screen {
         this.fb[py * SCREEN_W + px] = lit ? rim : mapInk(map, colour);
       }
     }
+  }
+
+  private votes = new Int32Array(4096);
+  /** Room for so many votes, none of them cast. */
+  private ballot(n: number): Int32Array {
+    if (this.votes.length < n) this.votes = new Int32Array(n);
+    this.votes.fill(UNCAST, 0, n);
+    return this.votes;
   }
 
   /**

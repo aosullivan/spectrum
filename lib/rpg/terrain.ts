@@ -4,6 +4,7 @@
 // determinism rule as the rest of the terrain.
 
 import { CROSSINGS, lieAt } from "@/lib/rpg/borders";
+import { FOREST_POS, REACH } from "@/lib/rpg/boughs";
 import { HERMITAGE_POS, HERMITAGE_R } from "@/lib/rpg/hermitage";
 import {
   BONES_POS,
@@ -71,6 +72,8 @@ const APRONS: ReadonlyArray<{ x: number; y: number; r0: number; r1: number }> = 
   { x: MOUTH_POS.x, y: MOUTH_POS.y, r0: 165, r1: 290 },
   // So that a bridge is seen before he is on it.
   ...CROSSINGS.map((c) => ({ x: (c.near.x + c.far.x) / 2, y: (c.near.y + c.far.y) / 2, r0: 100, r1: 270 })),
+  // All of what is over it is drawn from ground at nought, so it is all level.
+  { ...FOREST_POS, r0: REACH, r1: REACH + 170 },
 ];
 
 /**

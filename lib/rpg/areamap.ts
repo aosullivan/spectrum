@@ -19,6 +19,7 @@
 // looking for a key in the east alcove.
 
 import { wrapText } from "@/lib/rpg/interact";
+import { FOREST_POS, FOREST_R, GLADE_R } from "@/lib/rpg/boughs";
 import { CLIFF_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { CROSSINGS, lieAt, nearBorder, routeTo, storminess, type Step } from "@/lib/rpg/borders";
@@ -36,7 +37,7 @@ import { MARK_INK, type MarkKind } from "@/lib/rpg/dial";
 import { textWidth } from "@/lib/rpg/assets";
 import { noise } from "@/lib/rpg/dither";
 import { sixteenBit } from "@/lib/rpg/look";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, R, RAMP_F0, RAMP_G0, RAMP_K0, RAMP_S0, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, R, RAMP_F0, RAMP_G0, RAMP_K0, RAMP_L0, RAMP_S0, W, Y } from "@/lib/rpg/palette";
 import { DROP, MAP, TIMBER0, mixInk, stone } from "@/lib/rpg/sixteen";
 import { SCREEN_H, SCREEN_W, hash, type Screen } from "@/lib/rpg/screen";
 import {
@@ -162,6 +163,7 @@ const ON_THE_MOOR: readonly Place[] = [
   { pos: HERMITAGE_POS, name: "THE HERMITAGE", built: true },
   { pos: GROVE_POS, name: "GROVE", built: false },
   { pos: CIRCLE_POS, name: "STONE CIRCLE", built: false },
+  { pos: FOREST_POS, name: "ENCHANTED FOREST", built: false },
   { pos: CLIFF_POS, name: "THE CLIFF", built: false, found: true },
 ];
 /** The rest: a question mark until she has been there. */
@@ -377,6 +379,13 @@ function drawLand(s: Screen, sheet: Sheet): void {
         continue;
       }
 
+      const forest = forested(wx, wy);
+      if (forest > 0) {
+        if (forest < 2 && (px + py) % 4 === 0) s.px(px, py, (px & 4) === 0 ? BM : BG);
+        else if ((px + py) % 2 === 0) s.px(px, py, forest < 2 ? G : C);
+        continue;
+      }
+
       // A treeline is not a ruled boundary; fray both of them.
       const fray = Math.sin(wy * 0.011) * 46 + Math.sin(wy * 0.031) * 22;
       const east = Math.sin(wy * 0.009) * 40 + Math.sin(wy * 0.027) * 26;
@@ -404,6 +413,12 @@ function drawLand(s: Screen, sheet: Sheet): void {
       }
     }
   }
+}
+
+/** The enchanted forest: 1 among the trees of it, 2 in the glade, and nought outside. */
+function forested(wx: number, wy: number): number {
+  const d = Math.hypot(wx - FOREST_POS.x, wy - FOREST_POS.y);
+  return d > FOREST_R + 20 ? 0 : d > GLADE_R * 0.72 ? 1 : 2;
 }
 
 /** The land as painted country, for the sixteen-bit look: one colour a pixel. */
@@ -496,6 +511,12 @@ function drawPaintedLand(s: Screen, sheet: Sheet): void {
         else if (pool < 3.6) shade(RAMP_F0, 2.6 + crown, px, py);
         // The dunes, by the side of them the sun is on.
         else shade(RAMP_G0, 3.5 + relief * 0.5 + (terrainHeight(wx, wy) - terrainHeight(wx - 26, wy + 26)) * 0.09, px, py);
+      } else if (forested(wx, wy) > 0) {
+        // Every colour there is, by the crown, and a hole in the middle of it.
+        const own = hash(px >> 2, py >> 2) % 10;
+        if (forested(wx, wy) > 1) shade(RAMP_L0, 1 + relief * 0.4, px, py);
+        else if (crown > 0 && own < 4) s.px(px, py, own < 2 ? BM : BY);
+        else shade(RAMP_F0, 2 + crown + relief * 0.4, px, py);
       } else if (grove < 190) shade(RAMP_F0, 2.4 + crown + relief * 0.4, px, py);
       else if (green && !glade) shade(RAMP_F0, 1.1 + crown * 0.8 + relief * 0.45, px, py);
       else if (west && !glade) shade(RAMP_G0, 1 + crown * 0.7 + relief * 0.4, px, py);

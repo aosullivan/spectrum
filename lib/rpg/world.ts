@@ -3,6 +3,8 @@
 // east, +y is north. Everything is derived from hashes — no stored map yet
 // (authored biome data arrives with the first dungeon milestone).
 
+import { HOSTS } from "@/lib/rpg/boughs";
+import { PLANTED, enchantment, growthIn } from "@/lib/rpg/enchanted";
 import {
   BOULDER_MOSSY,
   DEAD_BRACKEN,
@@ -1308,6 +1310,8 @@ const PLACED: Feature[] = ([
     height: 4 + (i % 2),
   })),
 
+  ...PLANTED,
+
   // ---- beyond the moor (lands.ts)
   // A pair of lit stones at each end of every way across, to be steered by.
   ...CROSSINGS.flatMap((c) =>
@@ -1611,6 +1615,8 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
   const clear = out.filter((f) => {
     if (Math.abs(f.x) < 14 && f.y < KEEP_POS.y) return false;
     if (!standsClear(f)) return false;
+    // Where the enchanted forest is, nothing of this is: it has its own (enchanted.ts).
+    if (enchantment(f.x, f.y) > 0.1) return false;
     // The village needs this more than any of them. It stands east of
     // GREENWOOD_EDGE_X, where the chunk roll is at its densest — four
     // attempts a chunk at better than even odds — and it was the one named
@@ -1628,6 +1634,7 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     }
     return true;
   });
+  for (const g of growthIn(baseX, baseY, CHUNK)) clear.push({ ...g, scenery: true });
   chunkCache.set(key, clear);
   return clear;
 }
@@ -1718,6 +1725,7 @@ const MEGALITHS: ReadonlyArray<{ x: number; y: number; solid?: number }> = [
   ...SPURS.map(([x, y, r]) => ({ x: CLEFT_POS.x + x, y: CLEFT_POS.y + y, solid: r * 0.8 })),
   ...HUT_POSTS.map(([x, y]) => ({ x: HOVEL_POS.x + x, y: HOVEL_POS.y + y, solid: 2 })),
   ...ARCHES.flatMap((arch) => archPosts(arch).map((p) => ({ ...p, solid: arch.girth * 0.8 }))),
+  ...HOSTS.map((t) => ({ x: t.x, y: t.y, solid: t.girth * 1.15 })),
 ];
 
 /** Barrels, and what is in them does not like lightning (see drops.ts). */

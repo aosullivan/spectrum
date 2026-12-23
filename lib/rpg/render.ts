@@ -66,6 +66,8 @@ import {
 } from "@/lib/rpg/world";
 import { CAIRN_POS, FORT_POS, RING_POS, TEMPLE_POS, WATCHTOWER_POS, desertness } from "@/lib/rpg/lands";
 import { collectBones } from "@/lib/rpg/bones";
+import { FOREST_POS } from "@/lib/rpg/boughs";
+import { BOUGHS_CULL, drawBoughs } from "@/lib/rpg/treehouses";
 import { drawDarkRain } from "@/lib/rpg/darkfire";
 import { CRAG_BOXES, CRAG_CULL, CRAG_HEIGHT, collectCrag } from "@/lib/rpg/crag";
 import { HUT_BOXES, HUT_CULL, HUT_HEIGHT, collectWitchHut } from "@/lib/rpg/witchhut";
@@ -165,7 +167,7 @@ interface SkySite {
   h: number;
   /** Range its real geometry stops drawing at — the fade-in starts here. */
   cull: number;
-  kind: "village" | "henge" | "grove" | "stones" | "hut" | "spire" | "horned";
+  kind: "village" | "henge" | "grove" | "stones" | "hut" | "spire" | "horned" | "boughs";
 }
 
 const SKY_SITES: SkySite[] = [
@@ -184,6 +186,7 @@ const SKY_SITES: SkySite[] = [
   { ...TOWER_POS, w: 116, h: DARK_HEIGHT, cull: DARK_CULL, kind: "horned" },
   { ...CLEFT_POS, w: 230, h: CRAG_HEIGHT, cull: CRAG_CULL, kind: "stones" },
   { ...HOVEL_POS, w: 100, h: HUT_HEIGHT, cull: HUT_CULL, kind: "hut" },
+  { ...FOREST_POS, w: 760, h: 236, cull: BOUGHS_CULL, kind: "boughs" },
 ];
 
 /**
@@ -276,6 +279,16 @@ function drawSiteShape(
       case "stones": {
         // A ring seen edge-on: pale nubs in a row, sky between them.
         if ((j + half) % 3 === 0) top = 2 + (hash(cx + j, 515) % 2);
+        break;
+      }
+      case "boughs": {
+        // The wood, and the few great crowns over it, each a dome.
+        const u = (j + half) / Math.max(1, sw);
+        const crowns = [[0.14, 0.12, 0.8], [0.36, 0.11, 0.78], [0.52, 0.15, 1], [0.74, 0.11, 0.78], [0.9, 0.09, 0.84]];
+        const over = Math.max(...crowns.map(([at, wide, high]) => high * Math.sqrt(Math.max(0, 1 - ((u - at) / wide) ** 2))));
+        top = Math.max(1, Math.round(sh * Math.max(over, (0.4 + (hash(j >> 1, 313) % 100) / 900) * Math.min(1, 6 * Math.min(u, 1 - u)))));
+        crest = hash(j, 714) < 560 ? G : W;
+        dark = true;
         break;
       }
       case "spire": {
@@ -1407,6 +1420,10 @@ export function drawMoor(
   // the heart of it is a colour by itself.
   const faint = sixteenBit() ? mixInk(C, RAMP_G0 + 3) : C;
   for (let i = 0; i < ley.length; i += 2) s.fb[ley[i]] = ley[i + 1] === C ? faint : ley[i + 1];
+  // Before whatever stands about, which is hidden by what of it is nearer.
+  if (Math.hypot(cam.x - FOREST_POS.x, cam.y - FOREST_POS.y) < BOUGHS_CULL) {
+    drawBoughs(s, LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, t);
+  }
   // The cliff is the same rock from here as it is to climb, and goes down before
   // whatever is in front of it or behind it: how far off it is, is written down.
   if (!omit?.has("cliff") && Math.hypot(cam.x - CLIFF_POS.x, cam.y - CLIFF_POS.y) < CLIFF_CULL) {

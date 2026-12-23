@@ -374,6 +374,11 @@ export function collectBillboards(
     });
   }
 
+  // From up a tree or a tower, the foot of anything near on the ground below is
+  // far under the picture and must stay there. Held at the bottom of it, a tree
+  // is pushed up into the air as she comes towards it. It is let go by degrees
+  // as she climbs, or everything about her would drop at once.
+  const lowest = HUD_TOP + (terrain ? (cam.elev ?? 0) * 12 : 0);
   const standing = drawn.map((it) => {
     const w = (it.h * it.sprite.w) / it.sprite.h;
     // Ordinary props continue below the HUD as the player passes them. A
@@ -381,7 +386,7 @@ export function collectBillboards(
     // reached; otherwise the HUD hides more of it and creates false shrinkage.
     const footY = it.framedAtHud
       ? Math.max(it.h + 2, Math.min(it.baseY, HUD_TOP))
-      : Math.min(it.baseY, HUD_TOP);
+      : Math.min(it.baseY, lowest);
     // Aerial perspective. Far billboards thin into the dark like the terrain
     // does, and they have to start doing it much nearer than the old eight
     // hundred units: once stone was drawn as solid pale mass rather than as

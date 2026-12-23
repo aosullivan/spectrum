@@ -10,7 +10,7 @@ import type { Inks } from "@/lib/rpg/skins";
 
 export type RealmId =
   | "keep" | "tower" | "loft" | "summit" | "under" | "heavens" | "roof"
-  | "gulch" | "trolls" | "maze" | "chasm" | "hovel" | "cliff";
+  | "gulch" | "trolls" | "maze" | "chasm" | "hovel" | "cliff" | "boughs";
 
 /**
  * Where a way goes: into another such place, or out of doors. `flush` is when
@@ -53,7 +53,9 @@ export interface Aloft {
   y: number;
   up: number;
   /** What of the moor is not to be drawn, being this. */
-  omit: string;
+  omit?: string;
+  /** Or it is part of the moor, which draws it from up here as it does from below. */
+  part?: boolean;
   /** The moor's map does for it, and it has none of its own. */
   mapless?: boolean;
 }
@@ -86,6 +88,8 @@ export interface Plan {
   ley?: number;
   /** The size of square it is mapped by, if it has passages narrower than most. */
   fine?: number;
+  /** Where she gets down from it to the moor, if that is not a way she can walk through. */
+  down?: { x: number; y: number };
   /** Nobody has a map of it: hers has only as much on it as she has walked. */
   unmapped?: boolean;
 }

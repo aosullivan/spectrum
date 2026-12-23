@@ -64,10 +64,10 @@ export function RpgGame() {
     let game = new Game(keeper);
     const input = emptyInput();
     const sound = new SoundPlayer();
-    // Which tune to play: whatever suits the place and what is happening in it,
-    // unless T has been pressed, and then none, or one of them.
+    // Which tune to play. None to begin with, for now: the user asked for the
+    // music off. T brings on whatever suits the place, then each by itself.
     const conductor = new Conductor();
-    const choices = ["suits", "none", ...TUNE_IDS] as const;
+    const choices = ["none", "suits", ...TUNE_IDS] as const;
     let choice = 0;
 
     // Dev escape hatch: the browser pane throttles hidden tabs and swallows

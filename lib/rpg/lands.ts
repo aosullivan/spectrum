@@ -7,6 +7,7 @@
 // there is to be done about it by errands.ts, and all of them ask here.
 
 import { lookAt, nearBorder, sideOf } from "@/lib/rpg/borders";
+import { FOREST_POS } from "@/lib/rpg/boughs";
 import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 
@@ -149,6 +150,7 @@ export const PLACES_BEYOND: ReadonlyArray<Spot & { r: number; name: string; open
   { ...CLEFT_POS, r: 200, name: "THE CLEFT", open: 185 },
   { ...HOVEL_POS, r: 130, name: "THE WITCH'S HOVEL", open: 120 },
   { ...TOWN_POS, r: 245, name: "THE TOWN", open: 0 },
+  { ...FOREST_POS, r: 400, name: "ENCHANTED FOREST", open: 0 },
 ];
 
 // ------------------------------------------------------------------ the ways
@@ -162,6 +164,8 @@ export const TRACKS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[-1970, 1134], [-2028, 1212], [-2162, 1315], [-2270, 1586]],
   [[0, 128], [238, 156], [490, 212], [876, 128]],
   [[1045, 376], [1064, 402], [1140, 520], [1270, 760], [1330, 1010], [1290, 1180], [1270, 1293]],
+  // Off the east road and north, between the village and the henge, to the ladder.
+  [[1028, 1559], [1060, 1760], [1112, 1950], [1158, 2080], [1218, 2142], [1252, 2164]],
   [[-20, 2200], [-190, 2254], [-222, 2450], [-208, 2642], [-137, 2903], [-40, 3280], [70, 3745], [105, 4270], [140, 4930]],
   // South, and in among the dunes.
   [[24, 20], [51, -139], [182, -525], [161, -822], [258, -1209], [280, -1286]],
