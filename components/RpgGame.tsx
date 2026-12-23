@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Game, emptyInput, type InputState } from "@/lib/rpg/game";
+import { TUNES } from "@/lib/rpg/music";
 import { LOOK, setLook, sixteenBit, swapMachine } from "@/lib/rpg/look";
 import { SCREEN_H, SCREEN_W, Screen } from "@/lib/rpg/screen";
 import { SoundPlayer } from "@/lib/rpg/sound";
@@ -40,6 +41,8 @@ export function RpgGame() {
     const game = new Game();
     const input = emptyInput();
     const sound = new SoundPlayer();
+    // Which tune is playing; one past the last is none of them.
+    let tune = 0;
 
     // Dev escape hatch: the browser pane throttles hidden tabs and swallows
     // scripted key events unreliably, so verification sessions teleport the
@@ -57,9 +60,9 @@ export function RpgGame() {
       ArrowUp: "forward",
       KeyS: "back",
       ArrowDown: "back",
-      KeyA: "left",
+      KeyA: "slideLeft",
       ArrowLeft: "left",
-      KeyD: "right",
+      KeyD: "slideRight",
       ArrowRight: "right",
       ShiftLeft: "boost",
       ShiftRight: "boost",
@@ -70,6 +73,12 @@ export function RpgGame() {
       if (down) sound.wake();
       if (down && !e.repeat && e.code === "KeyX") {
         sound.toggle();
+        return;
+      }
+      // Round the tunes and off, for choosing between them.
+      if (down && !e.repeat && e.code === "KeyT" && sixteenBit()) {
+        tune = (tune + 1) % (TUNES.length + 1);
+        game.say(tune < TUNES.length ? `TUNE ${tune + 1}   ${TUNES[tune].name}` : "NO MUSIC");
         return;
       }
       // V drops back to the four-step ramps the Relief look shipped with,
@@ -101,13 +110,25 @@ export function RpgGame() {
       // Commands are edge-triggered: the game consumes them and key-repeat
       // must not turn one press into several actions.
       if (e.code === "Space") {
+        // A press looses a bolt; keeping it down gathers a stronger one.
         if (down && !e.repeat) input.fire = true;
+        input.charge = down;
         e.preventDefault();
         return;
       }
       if (e.code === "KeyE" || e.code === "Enter") {
         if (down && !e.repeat) input.interact = true;
         e.preventDefault();
+        return;
+      }
+      // The four scrolls, on the four keys the panel numbers them by.
+      if (/^(Digit|Numpad)[1-4]$/.test(e.code)) {
+        if (down && !e.repeat) input.cast = Number(e.code.slice(-1));
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "KeyQ") {
+        if (down && !e.repeat) input.lock = true;
         return;
       }
       // The area map. Escape closes it too, but only closes.
@@ -125,6 +146,10 @@ export function RpgGame() {
     const onKeyDown = onKey(true);
     const onKeyUp = onKey(false);
 
+    // A key let go in another window is never heard to come up.
+    const onBlur = () => Object.assign(input, emptyInput());
+
+    window.addEventListener("blur", onBlur);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     const onClick = () => sound.wake();
@@ -161,6 +186,7 @@ export function RpgGame() {
       sound.setSampled(sixteenBit());
       for (const cue of game.takeCues()) sound.play(cue);
       sound.setAir(game.air());
+      sound.setTune(sixteenBit() && tune < TUNES.length ? tune : null, game.music());
       sound.setGlide(game.glide());
       game.render(screen);
       screen.present();
@@ -182,6 +208,7 @@ export function RpgGame() {
       cancelAnimationFrame(initialResizeRaf);
       cancelAnimationFrame(raf);
       observer.disconnect();
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("pointerdown", onClick);

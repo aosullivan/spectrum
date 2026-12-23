@@ -118,6 +118,147 @@ const PATCHES: Record<Cue, Patch> = {
     gain: 0.24,
     notes: [0, 1, 2, 3].map((i): Note => ({ say: "drum", at: i * 0.15, len: 0.1, hz: 150 + i * 22, to: 80 + i * 10, vol: 1 - i * 0.14 })),
   },
+  alert: {
+    gain: 0.26,
+    notes: [
+      { say: "string", len: 0.1, hz: step(15), vol: 0.8, attack: 0.006 },
+      { say: "string", at: 0.1, len: 0.2, hz: step(21), attack: 0.006, release: 0.14 },
+      { say: "string", at: 0.1, len: 0.2, hz: step(20), vol: 0.7, attack: 0.006, release: 0.14 },
+    ],
+  },
+  // High, short and always the same: it is the sound she dodges by.
+  warn: {
+    gain: 0.28,
+    notes: [
+      { say: "bell", len: 0.09, hz: 1480, release: 0.05 },
+      { say: "bell", at: 0.08, len: 0.16, hz: 1975, release: 0.1 },
+    ],
+  },
+  warnHeavy: {
+    gain: 0.32,
+    notes: [
+      { say: "string", len: 0.55, hz: 73, to: 116, attack: 0.05, release: 0.12, vibrato: 0.03 },
+      { say: "string", len: 0.55, hz: 110, to: 175, vol: 0.6, attack: 0.1, release: 0.12, vibrato: 0.03 },
+      { say: "bell", len: 0.14, hz: 980, vol: 0.5, release: 0.1 },
+    ],
+  },
+  swing: { gain: 0.26, notes: [{ say: "breath", len: 0.16, hz: 900, to: 3400, attack: 0.03, release: 0.09 }] },
+  slam: {
+    gain: 0.46,
+    notes: [
+      { say: "drum", len: 0.34, hz: 120, to: 32 },
+      { say: "breath", len: 0.1, hz: 1500, to: 220, vol: 0.9, attack: 0.002, release: 0.2 },
+      { say: "drum", at: 0.05, len: 0.2, hz: 70, to: 38, vol: 0.7 },
+    ],
+  },
+  orb: {
+    gain: 0.26,
+    notes: [
+      { say: "flute", len: 0.34, hz: 620, to: 250, attack: 0.02, release: 0.16, vibrato: 0.05 },
+      { say: "breath", len: 0.26, hz: 2400, to: 600, vol: 0.5, attack: 0.01, release: 0.14 },
+    ],
+  },
+  block: {
+    gain: 0.32,
+    notes: [
+      { say: "bell", len: 0.22, hz: 2210, release: 0.14 },
+      { say: "bell", len: 0.16, hz: 3050, vol: 0.6, release: 0.1 },
+      { say: "drum", len: 0.05, hz: 420, to: 240, vol: 0.6 },
+    ],
+  },
+  vanish: {
+    gain: 0.22,
+    notes: [
+      { say: "flute", len: 0.24, hz: 440, to: 1500, attack: 0.02, release: 0.14 },
+      { say: "breath", len: 0.24, hz: 900, to: 4600, vol: 0.6, attack: 0.04, release: 0.12 },
+    ],
+  },
+  ready: { gain: 0.22, notes: run("harp", [24, 31], 0.06, 0.26) },
+  blast: {
+    gain: 0.44,
+    notes: [
+      { say: "bell", len: 0.5, hz: 1600, to: 330, vol: 0.8, release: 0.3 },
+      { say: "breath", len: 0.36, hz: 6000, to: 500, attack: 0.004, release: 0.2 },
+      { say: "string", len: 0.4, hz: 330, to: 65, vol: 0.9, attack: 0.004, release: 0.16 },
+      { say: "drum", len: 0.3, hz: 150, to: 40, vol: 0.9 },
+    ],
+  },
+  scroll: {
+    gain: 0.26,
+    notes: [
+      { say: "breath", len: 0.12, hz: 1500, to: 4200, vol: 0.6, attack: 0.02, release: 0.08 },
+      ...run("harp", [12, 19, 24], 0.055, 0.4, 0.9),
+    ],
+  },
+  // A breath drawn in, then everything at once and a long time going.
+  nova: {
+    gain: 0.56,
+    notes: [
+      { say: "drum", at: 0.03, len: 0.75, hz: 110, to: 27 },
+      { say: "drum", at: 0.1, len: 0.5, hz: 74, to: 30, vol: 0.8 },
+      { say: "breath", at: 0.02, len: 0.95, hz: 5200, to: 180, attack: 0.006, release: 0.4 },
+      { say: "string", at: 0.02, len: 0.8, hz: 220, to: 41, vol: 0.8, attack: 0.004, release: 0.4 },
+      { say: "bell", len: 0.9, hz: 1900, to: 210, vol: 0.6, release: 0.5 },
+    ],
+  },
+  ward: {
+    gain: 0.3,
+    notes: [
+      ...[0, 7, 12, 19].map((n, i): Note => ({ say: "bell", at: i * 0.05, len: 0.7, hz: step(n + 12), vol: 0.4, release: 0.5 })),
+      ...[-12, 0, 7].map((n): Note => ({ say: "string", len: 0.7, hz: step(n), vol: 0.45, attack: 0.12, release: 0.5, vibrato: 0.008 })),
+    ],
+  },
+  // Glass, and the air going out of everything.
+  hush: {
+    gain: 0.3,
+    notes: [
+      ...[34, 31, 27, 22].map((n, i): Note => ({ say: "bell", at: i * 0.07, len: 0.6, hz: step(n), vol: 0.45, release: 0.5 })),
+      { say: "breath", len: 0.7, hz: 5200, to: 500, vol: 0.6, attack: 0.02, release: 0.35 },
+      { say: "flute", at: 0.05, len: 0.7, hz: step(22), to: step(10), vol: 0.4, attack: 0.05, release: 0.4 },
+    ],
+  },
+  mend: {
+    gain: 0.3,
+    notes: [
+      ...run("harp", [3, 7, 10, 15, 19, 22, 27], 0.07, 0.7, 0.9),
+      ...[3, 10, 15].map((n): Note => ({ say: "string", len: 0.9, hz: step(n), vol: 0.3, attack: 0.25, release: 0.5, vibrato: 0.006 })),
+    ],
+  },
+  roar: {
+    gain: 0.5,
+    notes: [
+      { say: "string", len: 0.95, hz: 62, to: 44, attack: 0.09, release: 0.3, vibrato: 0.09 },
+      { say: "string", len: 0.95, hz: 93, to: 61, vol: 0.8, attack: 0.05, release: 0.3, vibrato: 0.12 },
+      { say: "string", len: 0.7, hz: 187, to: 98, vol: 0.45, attack: 0.03, release: 0.3, vibrato: 0.14 },
+      { say: "breath", len: 0.9, hz: 700, to: 260, vol: 0.9, attack: 0.08, release: 0.35 },
+      { say: "drum", len: 0.4, hz: 80, to: 30, vol: 0.8 },
+    ],
+  },
+  flame: {
+    gain: 0.42,
+    notes: [
+      { say: "breath", len: 0.95, hz: 1300, to: 800, attack: 0.05, release: 0.22 },
+      { say: "breath", len: 0.95, hz: 340, to: 240, attack: 0.03, release: 0.22 },
+      { say: "string", len: 0.9, hz: 49, to: 41, vol: 0.5, attack: 0.06, release: 0.2, vibrato: 0.1 },
+    ],
+  },
+  dry: { gain: 0.18, notes: [{ say: "drum", len: 0.09, hz: 150, to: 95 }] },
+  hurt: {
+    gain: 0.42,
+    notes: [
+      { say: "string", len: 0.24, hz: 392, to: 185, attack: 0.004, release: 0.1, vibrato: 0.05 },
+      { say: "drum", len: 0.18, hz: 160, to: 60, vol: 0.9 },
+      { say: "breath", len: 0.06, hz: 2600, to: 700, vol: 0.7, attack: 0.002, release: 0.08 },
+    ],
+  },
+  fall: {
+    gain: 0.36,
+    notes: [
+      ...run("harp", [12, 8, 5, 1, -4], 0.2, 0.9),
+      ...[-16, -9, -4].map((n): Note => ({ say: "string", len: 1.4, hz: step(n), vol: 0.4, attack: 0.3, release: 0.6, vibrato: 0.01 })),
+      { say: "drum", len: 0.4, hz: 90, to: 34, vol: 0.9 },
+    ],
+  },
 };
 
 /** One cycle of each looped voice, by how strong its overtones are. */
@@ -136,7 +277,7 @@ const CYCLES: Record<Exclude<Timbre, "breath" | "drum" | "bell">, Float32Array> 
 };
 
 /** The same roll of the dice every time, so a sound is itself every time. */
-function dice(seed: number): () => number {
+export function dice(seed: number): () => number {
   let s = seed | 1;
   return () => {
     s ^= s << 13;

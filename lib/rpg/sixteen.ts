@@ -20,10 +20,10 @@ import {
 } from "@/lib/rpg/palette";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
-/** One index for each line of sky. */
-export const SKY0 = 64;
+/** The sky: one index, whose colour `compose` changes on every line. */
+export const SKY = 64;
 /** One index for each line of a window forty deep; deeper ones stretch it. */
-export const PANE0 = SKY0 + HORIZON;
+export const PANE0 = SKY + 1;
 export const PANE_N = 40;
 /** Window furniture and the mage's robe. */
 export const EDGE_LIGHT = PANE0 + PANE_N;
@@ -76,6 +76,8 @@ export function between(a: number, b: number, f: number): number {
 // ----------------------------------------------------------------- colours
 
 const RGB = new Float32Array(256 * 3);
+/** What the sky's one index is worth on each line. */
+const SKY_LINES = new Float32Array(HORIZON * 3);
 
 const set = (i: number, r: number, g: number, b: number) => {
   RGB[i * 3] = r;
@@ -102,7 +104,8 @@ function loadColours(palette: PaletteTable): void {
   for (let y = 0; y < HORIZON; y++) {
     const l = Math.pow(y / (HORIZON - 1), 1.05) * (RAMP_S_N - 1);
     const i = Math.min(RAMP_S_N - 2, Math.floor(l));
-    blend(SKY0 + y, RAMP_S0 + i, RAMP_S0 + i + 1, l - i);
+    blend(SKY, RAMP_S0 + i, RAMP_S0 + i + 1, l - i);
+    for (let c = 0; c < 3; c++) SKY_LINES[y * 3 + c] = RGB[SKY * 3 + c];
   }
   for (let y = 0; y < PANE_N; y++) {
     const t = y / (PANE_N - 1);
@@ -246,6 +249,7 @@ export function compose(
   const lit = gatherGlow(fb);
   for (let y = 0; y < SCREEN_H; y++) {
     const view = y < HUD_TOP;
+    if (y < HORIZON) for (let c = 0; c < 3; c++) RGB[SKY * 3 + c] = SKY_LINES[y * 3 + c];
     for (let x = 0; x < SCREEN_W; x++) {
       const i = y * SCREEN_W + x;
       const c = fb[i];

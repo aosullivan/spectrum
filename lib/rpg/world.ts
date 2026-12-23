@@ -1245,6 +1245,7 @@ const WORLD_COLLIDERS = [
     box.detail !== "opening",
 );
 const OUTDOOR_BODY_R = 10;
+const MEGALITHS = PLACED.filter((f) => f.solid !== undefined);
 
 /**
  * Slide a move against solid footprints: try the full move, then each axis
@@ -1258,20 +1259,20 @@ export function resolveMove(
 ): { x: number; y: number } {
   // Only the handful of authored megaliths are solid; the scattered woodland
   // stays walk-through, or the greenwood becomes a maze of invisible posts.
-  const stones = PLACED.filter((f) => f.solid !== undefined);
   const blocked = (x: number, y: number) =>
     WORLD_COLLIDERS.some(
       (box) =>
         Math.abs(x - box.x) < box.w / 2 + OUTDOOR_BODY_R &&
         Math.abs(y - box.y) < box.d / 2 + OUTDOOR_BODY_R,
     ) ||
-    stones.some((f) => {
+    MEGALITHS.some((f) => {
       const dx = x - f.x;
       const dy = y - f.y;
       const reach = (f.solid ?? 0) + OUTDOOR_BODY_R;
       return dx * dx + dy * dy < reach * reach;
     });
-  if (!blocked(toX, toY)) return { x: toX, y: toY };
+  // Whatever is already inside a wall can always walk out of it.
+  if (!blocked(toX, toY) || blocked(fromX, fromY)) return { x: toX, y: toY };
   if (!blocked(toX, fromY)) return { x: toX, y: fromY };
   if (!blocked(fromX, toY)) return { x: fromX, y: toY };
   return { x: fromX, y: fromY };

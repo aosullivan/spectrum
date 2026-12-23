@@ -3,18 +3,16 @@
 
 import {
   MOON,
-  RUNE_GATE,
-  RUNE_LEY,
-  RUNE_MOON,
-  RUNE_WARD,
   SPELL_DOT,
   glyph,
   textWidth,
 } from "@/lib/rpg/assets";
 import { KEEP_MID, KEEP_NEAR } from "@/lib/rpg/art";
 import { bayer, fbm, rampColour, type Ramp } from "@/lib/rpg/dither";
+import { spirit } from "@/lib/rpg/death";
+import { drawBurning, drawCharge, drawFightGlass, drawSpells, fightJobs, type FightView } from "@/lib/rpg/fx";
 import { LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { DROP, ROBE0, ROBE_N, SKY0, mixInk } from "@/lib/rpg/sixteen";
+import { DROP, ROBE0, ROBE_N, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN, WALL_RAMP } from "@/lib/rpg/lowsun";
 import {
   T,
@@ -47,11 +45,13 @@ import {
   collectBillboards,
   eyeHeight,
   eyeOf,
+  mageColumn,
   forward,
   heightRow,
   type Billboard,
   type CameraState,
 } from "@/lib/rpg/projection";
+import { drawBoard } from "@/lib/rpg/board";
 import { chrome, drawPanel, type Blip, type DialPlan } from "@/lib/rpg/panel";
 import {
   LIGHT_AZIMUTH,
@@ -434,7 +434,7 @@ function drawSky(s: Screen, cam: CameraState, dead: number, t = 0): void {
     const top = SKY_RAMP_SHADED.length - 1;
     for (let y = 0; y < HORIZON; y++) {
       if (sixteenBit()) {
-        s.rect(0, y, SCREEN_W, 1, SKY0 + y);
+        s.rect(0, y, SCREEN_W, 1, SKY);
         continue;
       }
       const level = Math.pow(y / (HORIZON - 1), 1.05) * top;
@@ -744,8 +744,7 @@ function drawGround(s: Screen, cam: CameraState, t: number): number[] {
   const ley: number[] = [];
   const sin = Math.sin(cam.yaw);
   const cos = Math.cos(cam.yaw);
-  const cx = cam.x - sin * CAM_BACK;
-  const cy = cam.y - cos * CAM_BACK;
+  const { ex: cx, ey: cy } = eyeOf(cam);
   const eyeY = eyeHeight(cam);
   for (let sy = HORIZON; sy < HUD_TOP; sy++) {
     const depth = sy - HORIZON || 0.5;
@@ -840,8 +839,7 @@ function drawGroundRelief(s: Screen, cam: CameraState, t: number): number[] {
   const ley: number[] = [];
   const sin = Math.sin(cam.yaw);
   const cos = Math.cos(cam.yaw);
-  const cx = cam.x - sin * CAM_BACK;
-  const cy = cam.y - cos * CAM_BACK;
+  const { ex: cx, ey: cy } = eyeOf(cam);
   const eyeAbs = eyeHeight(cam) + terrainHeight(cam.x, cam.y);
   // Ridges occlude what stands behind them: every painted ground pixel
   // records its depth, and blitScaled refuses to paint a farther sprite
@@ -989,11 +987,29 @@ function robedHero(): Sprite {
   return robed;
 }
 
-function drawHero(s: Screen, t: number): void {
+/** Where the head of the staff is, with the mage standing still in column 0. */
+const STAFF_TIP = {
+  x: -((REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - 4) >> 1) + REFERENCE_HERO_BACK.w - 4 + Math.round(REFERENCE_HERO_STAFF.w * 0.55),
+  y: HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) + 6,
+};
+
+function drawHero(s: Screen, t: number, fight?: FightView): void {
+  const mid = fight?.column ?? 128;
+  if (fight && fight.fallen !== null) {
+    // Going out: he comes apart upward, as the spirits do.
+    const stage = Math.min(5, Math.floor(fight.fallen * 4.2));
+    if (fight.fallen > 1.45) return;
+    const gone = spirit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, stage);
+    s.blit(gone, mid - 4 - (gone.w >> 1), HUD_TOP - gone.h - 2, 1);
+    return;
+  }
+  // Struck a moment ago, and not to be struck again just yet.
+  if (fight?.blinking && Math.floor(t * 18) & 1) return;
+
   const bob = Math.round(Math.sin(t * 2.1) * 2);
   const overlap = 4;
   const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const x = 128 - (groupW >> 1);
+  const x = mid - (groupW >> 1);
   const y = HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
   // Ley-glow pools on the ground UNDER the mage, so it goes down first —
   // drawn after, it washed over the robe.
@@ -1001,14 +1017,17 @@ function drawHero(s: Screen, t: number): void {
   for (let gy = glowY - 3; gy <= glowY + 1; gy++) {
     const dy = gy - glowY;
     const half = Math.max(3, Math.round(Math.sqrt(Math.max(0, 1 - (dy * dy) / 16)) * 13));
-    for (let gx = 128 - half; gx <= 128 + half; gx++) {
-      const edge = Math.abs(gx - 128) > half - 3;
+    for (let gx = mid - half; gx <= mid + half; gx++) {
+      const edge = Math.abs(gx - mid) > half - 3;
       if (!edge && !sixteenBit() && ((gx + gy) & 1) !== 0) continue;
-      s.px(gx, gy, Math.abs(gx - 128) < 2 ? BC : C);
+      s.px(gx, gy, Math.abs(gx - mid) < 2 ? BC : C);
     }
   }
   s.blit(sixteenBit() ? robedHero() : REFERENCE_HERO_BACK, x, y, 1);
   s.blit(REFERENCE_HERO_STAFF, x + REFERENCE_HERO_BACK.w - overlap, y, 1);
+  if (fight?.burning) drawBurning(s, mid, t);
+  if (fight) drawSpells(s, mid, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight, t);
+  if (fight) drawCharge(s, mid + STAFF_TIP.x, STAFF_TIP.y - 2 + bob, fight.charge, t);
 }
 
 export interface LightningState {
@@ -1017,6 +1036,8 @@ export interface LightningState {
   y: number;
   height: number;
   hit: boolean;
+  /** Gathered first: thicker, and it goes further. */
+  charged?: boolean;
   seed: number;
   until: number;
 }
@@ -1059,6 +1080,8 @@ export function drawLightning(
   cam: CameraState,
   t: number,
   bolt: LightningState,
+  /** Ground elevation, outdoors: a hill lifts what stands on it. */
+  terrain: ((x: number, y: number) => number) | null = null,
 ): void {
   const { fx, fy } = forward(cam.yaw);
   const { ex, ey } = eyeOf(cam);
@@ -1069,11 +1092,12 @@ export function drawLightning(
 
   const lat = dx * fy - dy * fx;
   const endX = 128 + (lat * FOCAL) / z;
-  const endY = heightRow(bolt.height, z, eyeHeight(cam));
+  const rise = terrain ? terrain(bolt.x, bolt.y) - terrain(cam.x, cam.y) : 0;
+  const endY = heightRow(bolt.height + rise, z, eyeHeight(cam));
   const bob = Math.round(Math.sin(t * 2.1) * 2);
   const overlap = 4;
   const groupW = REFERENCE_HERO_BACK.w + REFERENCE_HERO_STAFF.w - overlap;
-  const heroX = 128 - (groupW >> 1);
+  const heroX = mageColumn(cam) - (groupW >> 1);
   const heroY =
     HUD_TOP - Math.max(REFERENCE_HERO_BACK.h, REFERENCE_HERO_STAFF.h) - 2 + bob;
   const startX =
@@ -1089,6 +1113,11 @@ export function drawLightning(
     const jitterY = i === segments ? 0 : ((hash(bolt.seed * 71, i * 37) % 7) - 3) * taper;
     const x = startX + (endX - startX) * p + jitterX;
     const y = startY + (endY - startY) * p + jitterY;
+    if (bolt.charged) {
+      for (const o of [-3, 3]) lightningLine(s, lastX + o, lastY, x + o, y, C);
+      for (const o of [-2, 2]) lightningLine(s, lastX + o, lastY, x + o, y, BC);
+      for (const o of [-1, 1]) lightningLine(s, lastX, lastY + o, x, y + o, BW);
+    }
     lightningLine(s, lastX - 1, lastY, x - 1, y, C);
     lightningLine(s, lastX + 1, lastY, x + 1, y, BC);
     lightningLine(s, lastX, lastY, x, y, BW);
@@ -1097,7 +1126,7 @@ export function drawLightning(
   }
 
   if (bolt.hit) {
-    const burst = 5 + (bolt.seed & 1);
+    const burst = (bolt.charged ? 14 : 6) + (bolt.seed & 1);
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
       lightningLine(
@@ -1135,18 +1164,25 @@ function drawText(
   }
 }
 
-const RUNES = [RUNE_LEY, RUNE_GATE, RUNE_MOON, RUNE_WARD];
 
 export interface HudState {
-  spellName: string;
-  selectedRune: number;
   /** 0..1. */
   lifeforce: number;
+  /** What it was a moment ago, catching up. */
+  trail: number;
+  /** 0..1, what she has to cast with. */
+  power: number;
   gems: [boolean, boolean, boolean];
   /** Where she is, named. Captions the area map. */
   place: string;
   /** What she is carrying. */
   carried: readonly string[];
+  /** How many of each scroll she has, in the order of their keys. */
+  scrolls: readonly number[];
+  /** The one just picked up, or -1. */
+  fresh: number;
+  /** How much is left, 0 to 1, of a spell that lasts. */
+  working: readonly number[];
   /** Where she stands and which way she looks, for the corner dial. */
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */
@@ -1156,18 +1192,8 @@ export interface HudState {
 }
 
 /** The control panel lives in its own module. */
-function drawHud(s: Screen, hud: HudState): void {
-  drawPanel(s, {
-    spellName: hud.spellName,
-    runes: RUNES,
-    selectedRune: hud.selectedRune,
-    lifeforce: hud.lifeforce,
-    gems: hud.gems,
-    carried: hud.carried,
-    cam: hud.cam,
-    blips: hud.blips,
-    plan: hud.plan,
-  });
+function drawHud(s: Screen, hud: HudState, t: number): void {
+  (sixteenBit() ? drawBoard : drawPanel)(s, { ...hud, t });
 }
 
 // ------------------------------------------------------------ text windows
@@ -1193,6 +1219,8 @@ function drawWindow(s: Screen, x: number, y: number, w: number, h: number): void
 export interface OverlayState {
   /** One-line "walk up to it" hint, e.g. "E  SPEAK TO THE HERMIT". */
   prompt: string | null;
+  /** What a key does, while there is a fight to learn it in: up out of the way. */
+  hint?: string | null;
   /**
    * An open conversation or a wrapped notice, already broken to the window
    * width. An empty `name` renders as a plain message with no speaker.
@@ -1200,10 +1228,9 @@ export interface OverlayState {
   dialogue: { name: string; lines: readonly string[]; more: boolean } | null;
 }
 
-function drawPrompt(s: Screen, text: string): void {
+function drawPrompt(s: Screen, text: string, y = 132): void {
   const w = Math.min(244, textWidth(text, 1) + 22);
   const x = 128 - (w >> 1);
-  const y = 132;
   drawWindow(s, x, y, w, 18);
   s.blit(SPELL_DOT, x + 6, y + 7);
   drawText(s, text, x + 13, y + 6, 1, BY);
@@ -1244,11 +1271,13 @@ export function drawOverlay(
   hud: HudState,
   t: number,
   overlay: OverlayState | undefined,
+  fight?: FightView,
 ): void {
-  drawHero(s, t);
+  drawHero(s, t, fight);
   if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
-  drawHud(s, hud);
+  if (overlay?.hint) drawPrompt(s, overlay.hint, 5);
+  drawHud(s, hud, t);
 }
 
 /**
@@ -1309,6 +1338,8 @@ export function renderFrame(
   lightning?: LightningState,
   /** How far each door has swung, by doorway id. Absent means shut. */
   doors?: ReadonlyMap<string, number>,
+  /** Whatever fighting is going on. */
+  fight?: FightView,
 ): void {
   s.clear();
   if (LOOK.shadows) {
@@ -1415,9 +1446,13 @@ export function renderFrame(
       null,
       LOOK.hills ? terrainHeight : null,
     ),
+    ...(fight ? fightJobs(cam, fight, t, LOOK.hills ? terrainHeight : null) : []),
   ];
   jobs.sort((a, b) => b.z - a.z);
   for (const j of jobs) j.paint(s);
-  if (lightning && t < lightning.until) drawLightning(s, cam, t, lightning);
-  drawOverlay(s, hud, t, overlay);
+  if (lightning && t < lightning.until) {
+    drawLightning(s, cam, t, lightning, LOOK.hills && !platform ? terrainHeight : null);
+  }
+  if (fight) drawFightGlass(s, cam, fight, t);
+  drawOverlay(s, hud, t, overlay, fight);
 }

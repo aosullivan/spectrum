@@ -332,6 +332,9 @@ export class Clay {
   }
 }
 
+/** Drawing back to strike, and striking. */
+export type Stance = "wind" | "strike";
+
 /** Something that can be drawn at any size, from either side, at any moment. */
 export interface Figure {
   aspect: number;
@@ -339,8 +342,8 @@ export interface Figure {
   frames: number;
   fps: number;
   outline?: boolean;
-  /** `p` runs 0..1 through the cycle. */
-  build: (c: Clay, p: number) => void;
+  /** `p` runs 0..1 through the cycle; `stance` is a pose held instead of it. */
+  build: (c: Clay, p: number, stance?: Stance) => void;
 }
 
 const CACHE_LIMIT = 700;
@@ -355,16 +358,17 @@ export function sculpt(
   side: "left" | "right",
   rim: number | undefined,
   t = 0,
+  stance?: Stance,
 ): Sprite {
   let id = ids.get(fig);
   if (id === undefined) ids.set(fig, (id = nextId++));
   const px = Math.max(2, Math.round(h));
-  const frame = fig.frames > 1 ? Math.floor(t * fig.fps) % fig.frames : 0;
-  const key = `${id}|${px}|${side}|${rim}|${frame}|${sixteenBit()}`;
+  const frame = fig.frames > 1 && !stance ? Math.floor(t * fig.fps) % fig.frames : 0;
+  const key = `${id}|${px}|${side}|${rim}|${frame}|${stance ?? ""}|${sixteenBit()}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const clay = new Clay({ h: px, aspect: fig.aspect, side, rim, outline: fig.outline ?? true });
-  fig.build(clay, frame / fig.frames);
+  fig.build(clay, frame / fig.frames, stance);
   const made = clay.finish();
   if (cache.size >= CACHE_LIMIT) {
     // Oldest first: a Map keeps insertion order, and sizes you have walked

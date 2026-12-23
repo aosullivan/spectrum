@@ -6,6 +6,7 @@
 // pitch, the noise and the volume of each channel? `render` runs one into
 // samples with no browser in sight; SoundPlayer is the only part that needs one.
 
+import { MUSIC_RATE, TUNES, play } from "@/lib/rpg/music";
 import { renderSampled } from "@/lib/rpg/sampled";
 
 /** What the game can ask to be heard. */
@@ -21,7 +22,29 @@ export type Cue =
   | "take"
   | "bless"
   | "map"
-  | "stairs";
+  | "stairs"
+  // Fighting.
+  | "alert"
+  | "warn"
+  | "warnHeavy"
+  | "swing"
+  | "slam"
+  | "orb"
+  | "block"
+  | "vanish"
+  | "ready"
+  | "blast"
+  | "dry"
+  | "hurt"
+  | "fall"
+  | "roar"
+  | "flame"
+  // Scrolls: finding one, and each of the four being read.
+  | "scroll"
+  | "nova"
+  | "ward"
+  | "hush"
+  | "mend";
 
 /** What is going on all the time behind that. */
 export type Air = "wind" | "night" | "fire" | "hall";
@@ -147,6 +170,111 @@ const CUES: Record<Cue, Program> = {
     at: (n) => [
       { hz: 110 + Math.floor(n / 6) * 14, vol: fade(n % 6, 11, 2.6) },
       { noise: 18, vol: fade(n % 6, 9, 3) },
+    ],
+  },
+  // It has seen her: two notes that do not agree.
+  alert: { frames: 12, gain: 0.24, at: (n) => [tune(n, [15, 21], 5, 13, 1.5), tune(n, [14, 20], 5, 9, 1.5)] },
+  // Something is about to happen. Short, high and always the same, because
+  // it is the sound she dodges by.
+  warn: { frames: 9, gain: 0.26, at: (n) => [{ hz: 700 + n * 95, vol: n % 3 === 2 ? 0 : 13 }] },
+  warnHeavy: {
+    frames: 26,
+    gain: 0.3,
+    at: (n) => [{ hz: 78 + n * 3, vol: Math.min(14, 5 + n * 0.5) }, { noise: 28, vol: Math.min(8, n * 0.4) }],
+  },
+  swing: { frames: 8, gain: 0.24, at: (n) => [{ noise: 3 + n * 2, vol: fade(n, 13, 1.7) }] },
+  slam: {
+    frames: 20,
+    gain: 0.42,
+    at: (n) => [{ hz: Math.max(34, 130 - n * 9), vol: fade(n, 15, 0.8) }, { noise: 20 + (n >> 1), vol: fade(n, 15, 1) }],
+  },
+  orb: {
+    frames: 18,
+    gain: 0.24,
+    at: (n) => [{ hz: 520 - n * 17 + Math.sin(n * 1.9) * 40, vol: fade(n, 12, 0.6) }, { hz: 347 - n * 11, vol: fade(n, 9, 0.5) }],
+  },
+  block: { frames: 10, gain: 0.3, at: (n) => [{ hz: 2350, vol: fade(n, 14, 1.5) }, { hz: 3170, vol: fade(n, 11, 1.4) }] },
+  vanish: { frames: 14, gain: 0.2, at: (n) => [{ hz: 300 * 1.13 ** n, vol: fade(n, 11, 0.8) }, { noise: 8 - n / 3, vol: fade(n, 7, 0.6) }] },
+  ready: { frames: 8, gain: 0.2, at: (n) => [tune(n, [24, 31], 3, 12, 1.4)] },
+  blast: {
+    frames: 26,
+    gain: 0.4,
+    at: (n) => [
+      { hz: 1500 * 0.86 ** n + (n & 1) * 130, vol: fade(n, 15, 0.6) },
+      { hz: 380 * 0.92 ** n, vol: fade(n, 14, 0.5) },
+      { noise: 4 + n, vol: fade(n, 15, 0.9) },
+    ],
+  },
+  // The wyrm. As low as the chip goes, with a rasp over it.
+  scroll: { frames: 16, gain: 0.24, at: (n) => [tune(n, [12, 19, 24], 3, 13, 1.1), { noise: 5 + (n >> 1), vol: fade(n, 8, 1.2) }] },
+  // The great ones. The blast is the only thing on the moor as loud as the wyrm.
+  nova: {
+    frames: 62,
+    gain: 0.5,
+    at: (n) => [
+      { hz: Math.max(30, 210 * 0.93 ** n + (n & 1) * 18), vol: fade(n, 15, 0.26) },
+      { hz: 1900 * 0.9 ** n + (n % 3) * 90, vol: fade(n, 14, 0.5) },
+      { noise: Math.min(31, 3 + n), vol: fade(n, 15, 0.27) },
+    ],
+  },
+  ward: {
+    frames: 36,
+    gain: 0.26,
+    at: (n) => [
+      tune(n, [0, 7, 12, 19], 4, 12, n < 16 ? 1 : 0.5),
+      { hz: note(-12) + Math.sin(n * 0.9) * 3, vol: Math.min(11, n) * Math.min(1, (36 - n) / 14) },
+    ],
+  },
+  hush: {
+    frames: 44,
+    gain: 0.26,
+    at: (n) => [
+      { hz: 2600 * 0.965 ** n, vol: fade(n, 13, 0.3) },
+      { hz: 2600 * 1.335 * 0.965 ** n, vol: fade(n, 11, 0.3) },
+      { noise: 1 + n / 9, vol: fade(n, 9, 0.35) },
+    ],
+  },
+  mend: {
+    frames: 48,
+    gain: 0.27,
+    at: (n) => [
+      tune(n, [3, 7, 10, 15, 19, 22], 5, 13, n < 25 ? 0.8 : 0.45),
+      { hz: note(n < 20 ? -9 : -2), vol: Math.min(9, n * 0.5) * Math.min(1, (48 - n) / 20) },
+    ],
+  },
+  roar: {
+    frames: 52,
+    gain: 0.46,
+    at: (n) => {
+      const swell = Math.min(1, n / 9) * Math.min(1, (52 - n) / 18);
+      return [
+        { hz: 58 + Math.sin(n * 0.12) * 26 + (n % 3) * 7, vol: Math.round(15 * swell) },
+        { hz: 87 + Math.sin(n * 0.12) * 34 + (n % 2) * 9, vol: Math.round(13 * swell) },
+        { noise: 24 + (n % 4) * 2, vol: Math.round(11 * swell) },
+      ];
+    },
+  },
+  flame: {
+    frames: 50,
+    gain: 0.4,
+    at: (n) => [
+      { noise: 6 + ((n * 7) % 9), vol: Math.round(14 * Math.min(1, n / 5) * Math.min(1, (50 - n) / 10)) },
+      { hz: 46 + ((n * 5) % 7) * 4, vol: Math.round(9 * Math.min(1, (50 - n) / 10)) },
+    ],
+  },
+  dry: { frames: 5, gain: 0.16, at: (n) => [{ hz: 130 - n * 9, vol: fade(n, 10, 2) }] },
+  hurt: {
+    frames: 16,
+    gain: 0.4,
+    at: (n) => [{ hz: 380 - n * 19 + (n & 1) * 45, vol: fade(n, 15, 0.9) }, { noise: 9 + n, vol: fade(n, 13, 1.6) }],
+  },
+  fall: {
+    frames: 80,
+    gain: 0.34,
+    at: (n) => [
+      tune(n, [12, 8, 5, 1, -4], 11, 13, n < 44 ? 0.8 : 0.36),
+      { hz: note(-16) + Math.sin(n) * 2, vol: Math.min(10, n * 0.4) * Math.min(1, (80 - n) / 30) },
+      { noise: 26, vol: fade(n, 12, 0.7) },
     ],
   },
 };
@@ -297,6 +425,10 @@ export class SoundPlayer {
   private echo: GainNode | null = null;
   private air: { name: Air; node: AudioBufferSourceNode; gain: GainNode } | null = null;
   private gliding: { node: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private music: { tune: number; level: number; node: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private readonly loops = new Map<number, AudioBuffer>();
+  /** A tune part way through being made, and which it is. */
+  private making: { tune: number; steps: ReturnType<typeof play> } | null = null;
   private quiet = false;
   private closed = false;
 
@@ -401,6 +533,54 @@ export class SoundPlayer {
     this.air = { name, node, gain };
   }
 
+  /**
+   * Keep this tune going, or none. Asked every frame, because making one takes
+   * longer than a frame has: each time it is asked it does a little more.
+   */
+  setTune(tune: number | null, level = 1): void {
+    if (!this.ctx || !this.out) return;
+    const now = this.ctx.currentTime;
+    if (this.music && this.music.tune !== tune) {
+      this.music.gain.gain.setTargetAtTime(0, now, 0.2);
+      this.music.node.stop(now + 1.4);
+      this.music = null;
+    }
+    if (tune === null) return;
+    if (this.music) {
+      if (this.music.level !== level) this.music.gain.gain.setTargetAtTime(level, now, 0.3);
+      this.music.level = level;
+      return;
+    }
+    const loop = this.loops.get(tune);
+    if (!loop) {
+      this.compose(tune);
+      return;
+    }
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(level, now, 0.1);
+    const node = this.ctx.createBufferSource();
+    node.buffer = loop;
+    node.loop = true;
+    node.connect(gain).connect(this.out);
+    node.start();
+    this.music = { tune, level, node, gain };
+  }
+
+  private compose(tune: number): void {
+    if (this.making?.tune !== tune) this.making = { tune, steps: play(TUNES[tune]) };
+    const until = performance.now() + 4;
+    while (performance.now() < until) {
+      const step = this.making.steps.next();
+      if (!step.done) continue;
+      const loop = this.ctx!.createBuffer(2, step.value[0].length, MUSIC_RATE);
+      step.value.forEach((side, c) => loop.copyToChannel(side, c));
+      this.loops.set(tune, loop);
+      this.making = null;
+      return;
+    }
+  }
+
   /** How fast he is moving, 0 at rest to 1 at full tilt. */
   setGlide(speed: number): void {
     if (!this.ctx || !this.out) return;
@@ -426,5 +606,6 @@ export class SoundPlayer {
     this.echo = null;
     this.air = null;
     this.gliding = null;
+    this.music = null;
   }
 }

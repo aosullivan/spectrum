@@ -68,7 +68,7 @@ function fallen(source: Sprite, dissolveStage: number): Sprite {
   });
 }
 
-function spirit(source: Sprite, stage: number): Sprite {
+export function spirit(source: Sprite, stage: number): Sprite {
   return cached(source, `spirit-${stage}`, () => {
     const pad = 6;
     const w = source.w + pad * 2;

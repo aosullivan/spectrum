@@ -189,7 +189,7 @@ const MAX = 220;
 export function gateSprite(kind: GateKind, h: number): Sprite {
   const px = Math.max(4, Math.min(MAX, Math.round(h)));
   const night = lowMoon();
-  const key = `${kind}|${px}|${night}`;
+  const key = `${kind}|${px}|${night}|${sixteenBit()}`;
   let hit = cache.get(key);
   if (!hit) {
     if (cache.size > 160) cache.clear();

@@ -71,11 +71,11 @@ version, and the drawing the sixteen-bit game is built on. Where they disagree w
 | Authenticity | Designed clash — 2 colours per 8×1 strip on backgrounds (Timex hi-colour fiction), enforced as a screen-space pass over the framebuffer; the ULAplus ramps vote in it like any ink; sprites are clash-free. Non-sprite palette rows, all derived from the sixteen colours and four soil / four sky tones a region table authors (the low sun's tables author four stone tones as well, since its walls are not its white taken down): index 8 earth tone, then ground (16–26), sky (27–33), stone (34–40), leaf (41–47), ley-light (48–54) and a dim rung per hue (55–62); a key swaps those anchors and re-derives the ladders from them, a ULAplus reload. At night black stays black for water, swept earth and sprite work; under the day key those surfaces take real colours, because black is not a surface the sun can produce. New shades interleave *between* the shipped ones, so the earlier four-step ladders are the even rungs and the look A/Bs against itself. Sites and the leyline road sit on level aprons of the heightfield. Subtle CRT presentation, on by default, toggleable (C). |
 | Camera | Smooth Mode-7-style rotation; hero at your back; the attribute grid stays fixed to the "glass" while the world turns beneath it. |
 | World | Open biomes (woods, plains, moor) + enterable sites (castles, towers, barrow dungeons). Interiors use the same perspective camera with walls closing in. |
-| Mechanics | Action-RPG: real-time aimed bolts + wards + utility spells; lifeforce; inventory and quest items; light stats that can deepen later. |
+| Mechanics | Action-RPG: real-time aimed bolts + wards + utility spells; lifeforce; inventory and quest items; light stats that can deepen later. **The fights were built 2026-12-22**: see "Fighting" below. |
 | Spellbook | Dragontorc-style pause-menu spellbook (windowed, runic) + 3–4 quick-select slots. |
-| Input | Keyboard moves (WASD/arrows), mouse refines facing / aims / casts. Desktop-first. |
-| Sound | **The game's own sound is the sampled bank in the row below.** The Spectrum version's: AY-3-8912-style 3-channel chiptune + SFX, synthesized in WebAudio (128K fiction). Effects and a background for each kind of place were built 2026-12-22 in `lib/rpg/sound.ts` (square waves and noise on the chip's own dividers, sixteen volume steps, fifty changes a second); the game only names what happened and the page plays it. `X` mutes. The mage glides, so moving is one continuous sound that follows her speed, never steps. **There is no music yet.** |
-| Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `hall.ts` gives the keep and tower lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `V`, the coarse-shading comparison, works only in the Spectrum version. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
+| Input | Keyboard moves (WASD/arrows). `Space` tapped looses a bolt, held and let go a charged one; `A` and `D` slide sideways without turning, the left and right arrows turn, `Shift` goes faster; `Q` keeps facing a foe, with A/D circling it; `1` to `4` cast scrolls. (A dodge-dash on `Shift` was built and taken out the same day: the user did not like it.) The mouse was meant to refine facing, aim and casts; nothing reads it yet. Desktop-first. |
+| Sound | **The game's own sound is the sampled bank in the row below.** The Spectrum version's: AY-3-8912-style 3-channel chiptune + SFX, synthesized in WebAudio (128K fiction). Effects and a background for each kind of place were built 2026-12-22 in `lib/rpg/sound.ts` (square waves and noise on the chip's own dividers, sixteen volume steps, fifty changes a second); the game only names what happened and the page plays it. `X` mutes. The mage glides, so moving is one continuous sound that follows her speed, never steps. The Spectrum version has no music. |
+| Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `hall.ts` gives the keep and tower lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `V`, the coarse-shading comparison, works only in the Spectrum version. It has 255 colour places and `mixInk` takes a new one for every blend it has not made before, for good; when none are left, blends quietly come out flat. A long session used to run out, so the sky now takes one place, recoloured on every line, and about 29 stay spare after every room, foe and spell at every range, day and night. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
 | Saves | Auto-save at safe moments + named slots, in localStorage. |
 | Lore | "Same soil, new myth": dark-ages Britain, leylines, barrows, stone circles — original hero, antagonist, artifact. No Maroc, no Morag, no Merlyn. |
 | Authoring | World + sprites as readable data files in-repo (text bitmaps, biome maps). A Studio world editor only if data-file friction demands it. |
@@ -89,6 +89,70 @@ contour/tuft terrain floating in black; gnarled leafless trees; a keep silhouett
 a lit gate on the horizon; a cyan leyline running down the path; the hooded hero
 hovering (no legs, robe tapering to a wisp); a dark HUD with a yellow spell name in
 blocky pixel text, a green LIFEFORCE bar, and rune icons.
+
+## Fighting (built 2026-12-22)
+
+Rules in `lib/rpg/combat.ts` (foes) and `lib/rpg/mage.ts` (the mage), drawing in
+`lib/rpg/fx.ts`, attack poses in `cast.ts`. Every tuning number is in the `KINDS`
+table or at the top of those two files.
+
+- **Every attack is warning, strike, recovery.** Partway through the warning the
+  aim is fixed, and from then on moving out of the way always works. Foes aim
+  ahead of you, so steady circling alone is no answer. At most two attack at once,
+  and their warnings start far enough apart to slide clear of one before the next.
+- **Kinds.** Goblins rush along a line and come in packs. Orcs slam a patch of
+  ground. Ghouls (skeletons) block quick bolts until they lower the shield to
+  swing. Spiders leap to where you were. Wraiths keep away, throw a slow bolt,
+  and slip aside when hurt.
+- **The mage.** Sliding starts and turns about at once; it is the whole of the
+  defence. Bolts drain a power bar that refills. A
+  charged bolt counts for three and breaks off an attack, but not twice running.
+- **The view goes over the shoulder in a fight.** Straight behind, the mage
+  covers the very thing being faced, and its warnings with it.
+- **Healing.** Quick on the leyline, indoors and in shelter; slow elsewhere; none
+  while hunted. The stones, hermitage, village, pool and starting ground are safe,
+  until you shoot from them: that opens them to everyone for six seconds.
+- **The wyrm** (`lib/rpg/wyrm.ts`). Friendly until a bolt lands on it. Then it
+  rears for three quarters of a second and breathes fire that follows you, does
+  not wait between bites and cannot be outrun: dead in about two seconds. Nothing
+  hurts it. Its reach is longer than you can run from bolt range, so only a roof
+  saves you. It bears no grudge once you have woken.
+- **Falling.** You wake at the stone circle, whole, and so is everything else.
+  Otherwise the dead return after two and a half minutes, if you are well away.
+
+Tuned against simulated players with a quarter-second reaction or slower: standing
+still always loses, shooting without dodging mostly loses to the camp of three and
+to the keep's gate, and sliding out of the way beats every group. Whether it is fun is for players.
+
+## Scrolls (built 2026-12-22)
+
+Four spells that are used up, in `lib/rpg/spells.ts`. Walk over a scroll to take
+it, three of a colour at most; the key with its number casts it.
+
+| Key | Scroll | Does |
+|---|---|---|
+| 1 | Red, BLAST | A ring of fire goes out 155 units and kills anything ordinary it meets, shields or not |
+| 2 | Blue, SHIELD | Nothing hurts the mage for six seconds |
+| 3 | Violet, FREEZE | Everything within 330 units is held for five seconds, shields down |
+| 4 | Green, HEAL | Life and power full |
+
+Nine lie at fixed places (`LYING`), the first on the road at the start; the last
+of each band to fall leaves one (`LEFT_BY`), red from the hard fights. A cast that
+would be wasted is refused and not spent. Falling loses the ones carried and puts
+the rest back. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it
+was asked to kill quickly.
+
+## Music and panel (built 2026-12-22)
+
+Three tunes in `lib/rpg/music.ts`, made in the browser in small steps and looped:
+The Long Moor, Ride for the Keep, Ley Lights. `T` goes round them and off, until
+one is chosen. The Spectrum version has no music.
+
+The control panel is the portrait (`lib/rpg/board.ts`), chosen from four rendered
+side by side; a rack of slots, two orbs and a row of hearts were declined. It shows
+the mage's face, life and power, the four scrolls lit in their own colours with key
+and count, and the dial. The face's frame goes red when he is hit, and his eyes when
+he is nearly dead. The Spectrum version has a panel of its own (`panel.ts`).
 
 ## V1 slice (agreed scope)
 

@@ -16,10 +16,10 @@ import {
 } from "@/lib/rpg/lowsun";
 import { gateSprite, type GateKind } from "@/lib/rpg/gates";
 import { redrawn } from "@/lib/rpg/redrawn";
-import { sculpt } from "@/lib/rpg/sculpt";
+import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
-import { BC, BG, BR, BW, BY, C, K, T } from "@/lib/rpg/palette";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, T } from "@/lib/rpg/palette";
 import {
   HORIZON,
   HUD_TOP,
@@ -46,6 +46,12 @@ export interface CameraState {
    * toward it, which is exactly what looking out from a tower looks like.
    */
   elev?: number;
+  /**
+   * How far to the mage's left the eye stands, in world units. In a fight the
+   * view comes over the shoulder: straight behind, the mage covers exactly the
+   * thing being faced, and a warning that cannot be seen is no warning.
+   */
+  aside?: number;
 }
 
 /** Unit forward vector for a yaw. +y is north at yaw 0. */
@@ -61,7 +67,13 @@ export function eyeHeight(cam: CameraState): number {
 /** The eye sits behind the hero, so the hero is visible in frame. */
 export function eyeOf(cam: CameraState): { ex: number; ey: number } {
   const { fx, fy } = forward(cam.yaw);
-  return { ex: cam.x - fx * CAM_BACK, ey: cam.y - fy * CAM_BACK };
+  const aside = cam.aside ?? 0;
+  return { ex: cam.x - fx * CAM_BACK - fy * aside, ey: cam.y - fy * CAM_BACK + fx * aside };
+}
+
+/** The screen column the mage stands in. */
+export function mageColumn(cam: CameraState): number {
+  return Math.round(128 + ((cam.aside ?? 0) * FOCAL) / CAM_BACK);
 }
 
 /**
@@ -82,6 +94,24 @@ export function groundRow(z: number, eyeY = CAM_HEIGHT): number {
 export function heightRow(h: number, z: number, eyeY = CAM_HEIGHT): number {
   return HORIZON + ((eyeY - h) * FOCAL) / z;
 }
+
+/** Every ink but the outline gone white, or gone hot. */
+const lightUp = (to: number) => {
+  const map = new Uint8Array(PALETTE_N).fill(to);
+  map[K] = K;
+  return map;
+};
+/** Held fast: what it was, by its light alone, in violet. */
+const frosted = (() => {
+  const map = new Uint8Array(PALETTE_N);
+  for (let i = 0; i < PALETTE_N; i++) {
+    const [r, g, b] = PALETTE_RGB[i];
+    const light = r * 0.3 + g * 0.55 + b * 0.15;
+    map[i] = i === K || light < 34 ? K : light < 84 ? B : light < 140 ? BB : light < 205 ? BM : BW;
+  }
+  return map;
+})();
+const FLASH = { hurt: lightUp(BW), glint: lightUp(BY), held: frosted };
 
 export interface Billboard {
   x: number;
@@ -124,6 +154,12 @@ export interface Billboard {
   glow?: boolean;
   /** Within arm's reach — draw it haloed, so "now" is unmistakable. */
   highlight?: boolean;
+  /** An attack being drawn back or let go, for figures that can pose. */
+  stance?: Stance;
+  /** Lit up all over for a moment: just hurt, or about to strike. */
+  flash?: "hurt" | "glint" | "held";
+  /** Stopped at this moment: it does not breathe or sway. */
+  stopped?: number;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
   /**
@@ -177,6 +213,7 @@ export function collectBillboards(
     glow?: boolean;
     highlight?: boolean;
     energy?: number;
+    flash?: "hurt" | "glint" | "held";
     mirror?: boolean;
     /** Screen pixels between the foot line and the surface it hovers over. */
     hoverPx?: number;
@@ -242,9 +279,9 @@ export function collectBillboards(
     const figure = redrawn(it.sprite, it.frames !== undefined);
     const wood = it.scenery && lowSun() ? scenerySprite(it.sprite, h, side) : null;
     if (figure) {
-      sprite = sculpt(figure, Math.min(h, 200), side, rimInk(), t + it.height * 1.37);
+      sprite = sculpt(figure, Math.min(h, 200), side, rimInk(), (it.stopped ?? t) + it.height * 1.37, it.stance);
     } else if (it.frames && it.frames.length > 0) {
-      const step = Math.floor(t * (it.fps ?? 7)) % it.frames.length;
+      const step = Math.floor((it.stopped ?? t) * (it.fps ?? 7)) % it.frames.length;
       sprite = it.frames[step];
     }
     if (it.lod && !figure) {
@@ -281,6 +318,7 @@ export function collectBillboards(
       glow: it.glow,
       highlight: it.highlight,
       energy: it.energy,
+      flash: it.flash,
       mirror: it.mirror,
       hoverPx: ((it.elevate ?? 0) * FOCAL) / zDraw,
     });
@@ -312,7 +350,9 @@ export function collectBillboards(
     // haze laid on, which on unlit glass would bring the far field forward.
     const band = it.z > 1500 ? 3 : it.z > 900 ? 2 : it.z > 420 ? 1 : 0;
     const low = lowSun();
-    const inks = it.modelled
+    const inks = it.flash
+      ? FLASH[it.flash]
+      : it.modelled
       ? null
       : sixteenBit() && (it.sprite === PARAPET || it.sprite === ROOF_HATCH)
       ? ROOF_INKS

@@ -13,9 +13,10 @@
 
 import { glyph } from "@/lib/rpg/assets";
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, mixInk } from "@/lib/rpg/sixteen";
+import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
+import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DOORWAYS, GREENWOOD_X, KEEP_BOXES, featuresNear } from "@/lib/rpg/world";
 import { HERMITAGE_BOXES } from "@/lib/rpg/hermitage";
 import { VILLAGE_BOXES } from "@/lib/rpg/village";
@@ -70,11 +71,20 @@ export interface DialPlan {
 }
 
 export interface PanelState {
-  spellName: string;
-  runes: readonly Sprite[];
-  selectedRune: number;
+  /** How many of each scroll she has, in the order of their keys. */
+  scrolls: readonly number[];
+  /** The one just picked up, or -1. */
+  fresh: number;
+  /** How much is left, 0 to 1, of a spell that lasts. */
+  working: readonly number[];
+  /** Seconds, for whatever blinks. */
+  t: number;
+  /** What her life was a moment ago, catching up with what it is. */
+  trail: number;
   /** 0..1. */
   lifeforce: number;
+  /** 0..1. */
+  power: number;
   gems: readonly boolean[];
   carried: readonly string[];
   /** Where she stands and which way she looks. The dial is heading-up. */
@@ -147,7 +157,7 @@ export function headingOf(yaw: number): string {
  * tested on sums of px and py, so from an odd corner a two-step scan gives an
  * odd sum at every sample and the dither silently draws nothing at all.
  */
-const DIAL = { x: 218, y: 156, size: 32 };
+export const DIAL = { x: 218, y: 156, size: 32 };
 
 /**
  * Half the horizontal field of view. The renderer's focal length is 110 and
@@ -171,7 +181,7 @@ const CROSS = [
  * charging at you. Screen up is her forward (sin yaw, cos yaw) and screen
  * right is that turned a quarter clockwise, (cos yaw, -sin yaw).
  */
-function drawDial(s: Screen, p: PanelState): void {
+export function drawDial(s: Screen, p: PanelState): void {
   const { x, y, size } = DIAL;
   const half = size / 2;
   const cx = x + (size >> 1);
@@ -366,7 +376,7 @@ function drawRoom(
 
 // --------------------------------------------------------------- trinkets
 
-function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): void {
+export function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): void {
   for (let i = 0; i < lit.length; i++) {
     const gx = x + i * 6;
     s.px(gx + 2, y, M);
@@ -386,7 +396,7 @@ function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): voi
 }
 
 /** Tiny inventory marks sit under the gems without changing the HUD grid. */
-function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]): void {
+export function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]): void {
   let cx = x;
   for (const item of carried.slice(0, 2)) {
     if (item === "TORC") {
@@ -408,15 +418,11 @@ function drawCarried(s: Screen, x: number, y: number, carried: readonly string[]
 }
 
 /**
- * The reference composition, with the right-hand corner given back to the
- * dial: spell name on the left, four runes across the middle, then the
- * lifeforce rail with the gems and what she carries stacked at its end.
+ * The Spectrum's panel: a slot for each scroll along the top, with the key that
+ * casts it, its name and a light for each one she has, and the lifeforce rail
+ * under them. The sixteen-bit game has its own (board.ts).
  */
 export function drawPanel(s: Screen, p: PanelState): void {
-  if (sixteenBit()) {
-    drawGlassPanel(s, p);
-    return;
-  }
   const { line, edge, lit } = chrome();
   s.rect(0, HUD_TOP, SCREEN_W, 40, K);
   s.rect(0, HUD_TOP, SCREEN_W, 1, lit);
@@ -431,20 +437,20 @@ export function drawPanel(s: Screen, p: PanelState): void {
     s.rect(x, 190, 2, 2, BW);
   }
 
-  drawWindow(s, 3, 154, 133, 20, line);
-  s.px(7, 162, lit);
-  s.px(6, 163, edge);
-  s.px(8, 163, edge);
-  s.px(7, 164, lit);
-  drawText(s, p.spellName, 12, 159, 2, BY);
-
-  for (let i = 0; i < p.runes.length && i < 4; i++) {
-    const bx = 139 + i * 18;
-    const selected = i === p.selectedRune;
-    drawWindow(s, bx, 154, 17, 20, selected ? lit : line);
-    s.blit(p.runes[i], bx + 5, 159);
-    if (selected) s.rect(bx + 5, 171, 7, 1, BW);
-  }
+  SPELLS.forEach(({ name }, i) => {
+    const { ink } = spellInks(i);
+    const x = 3 + i * 53;
+    const n = p.scrolls[i];
+    const fresh = p.fresh === i && (Math.floor(p.t * 10) & 1) === 0;
+    drawWindow(s, x, 154, 52, 20, fresh ? BW : p.working[i] > 0 ? ink : n > 0 ? lit : line);
+    drawText(s, String(i + 1), x + 4, 157, 2, n > 0 ? BW : line);
+    drawText(s, name, x + 17, 157, 1, n > 0 ? ink : line);
+    for (let k = 0; k < MOST; k++) {
+      s.rect(x + 17 + k * 9, 165, 7, 5, k < n ? ink : line);
+      if (k >= n) s.rect(x + 18 + k * 9, 166, 5, 3, K);
+    }
+    if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
+  });
 
   drawText(s, "LIFEFORCE", 4, 179, 1, W);
   s.rect(52, 177, 134, 12, K);
@@ -453,16 +459,19 @@ export function drawPanel(s: Screen, p: PanelState): void {
   s.rect(52, 177, 1, 12, W);
   s.rect(185, 177, 1, 12, W);
   s.rect(54, 179, 130, 1, line);
+  // What there is to cast with: a bright line along the foot of the rail.
+  s.rect(54, 187, 130, 2, K);
+  s.rect(54, 187, Math.round(130 * p.power), 2, BC);
 
   const segments = 13;
   const filled = Math.max(0, Math.min(segments, p.lifeforce * segments));
   for (let i = 0; i < segments; i++) {
     const sx = 54 + i * 10;
     if (i + 1 <= filled) {
-      s.rect(sx, 181, 8, 6, G);
+      s.rect(sx, 181, 8, 5, G);
       s.rect(sx, 181, 8, 1, BG);
     } else if (i < filled) {
-      for (let py = 0; py < 6; py++) {
+      for (let py = 0; py < 5; py++) {
         for (let px = 0; px < 8; px++) {
           if (((px + py) & 1) === 0) s.px(sx + px, 181 + py, G);
         }
@@ -476,60 +485,5 @@ export function drawPanel(s: Screen, p: PanelState): void {
   drawCarried(s, 191, 183, p.carried);
 
   drawWindow(s, 216, 154, 36, 36, line);
-  drawDial(s, p);
-}
-
-// ------------------------------------------------------------ sixteen bits
-
-/** Something let into the panel: dark, with its lower lip catching light. */
-function well(s: Screen, x: number, y: number, w: number, h: number): void {
-  s.rect(x + 1, y, w - 2, h, EDGE_DARK);
-  s.rect(x, y + 1, w, h - 2, EDGE_DARK);
-  s.rect(x + 1, y + 1, w - 2, h - 2, DROP);
-  s.rect(x + 1, y + h - 1, w - 2, 1, EDGE_MID);
-}
-
-/** The same panel for the sixteen-bit look: the same things in the same places. */
-function drawGlassPanel(s: Screen, p: PanelState): void {
-  s.pane(0, HUD_TOP, SCREEN_W, 40, false);
-
-  drawText(s, p.spellName, 8, 158, 2, BY);
-  // Gold leaf: light at the top of the letters and deep at the foot.
-  const deep = mixInk(BY, Y);
-  const pale = mixInk(BY, BW);
-  for (let y = 158; y < 168; y++) {
-    const ink = y < 160 ? pale : y < 164 ? BY : y < 166 ? deep : Y;
-    for (let x = 6; x < 136; x++) {
-      if (s.fb[y * SCREEN_W + x] === BY) s.px(x, y, ink);
-    }
-  }
-
-  for (let i = 0; i < p.runes.length && i < 4; i++) {
-    const bx = 139 + i * 18;
-    const on = i === p.selectedRune;
-    well(s, bx, 156, 16, 17);
-    if (on) {
-      s.rect(bx + 1, 156, 14, 1, BY);
-      s.rect(bx + 1, 172, 14, 1, Y);
-      s.rect(bx, 157, 1, 15, BY);
-      s.rect(bx + 15, 157, 1, 15, Y);
-      s.rect(bx + 1, 157, 14, 15, EDGE_DARK);
-    }
-    s.blit(p.runes[i], bx + 5, 160);
-  }
-
-  drawText(s, "LIFEFORCE", 8, 180, 1, W);
-  well(s, 54, 177, 130, 10);
-  const span = 126;
-  const full = Math.round(Math.max(0, Math.min(1, p.lifeforce)) * span);
-  // It goes from green to gold to red as it empties, and is round to look at.
-  const [lo, hi] = p.lifeforce > 0.5 ? [G, BG] : p.lifeforce > 0.25 ? [Y, BY] : [R, BR];
-  const bands = [hi, mixInk(hi, BW), hi, mixInk(lo, hi), lo, mixInk(lo, K)];
-  if (full > 0) bands.forEach((ink, row) => s.rect(56, 179 + row, full, 1, ink));
-
-  drawGems(s, 191, 177, p.gems);
-  drawCarried(s, 191, 183, p.carried);
-
-  well(s, DIAL.x - 2, DIAL.y - 2, DIAL.size + 4, DIAL.size + 4);
   drawDial(s, p);
 }
