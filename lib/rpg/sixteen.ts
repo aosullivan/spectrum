@@ -19,6 +19,7 @@ import {
   RAMP_K0, RAMP_L0, RAMP_S0, RAMP_S_N, T, Y, type PaletteTable,
 } from "@/lib/rpg/palette";
 import { lowMoon } from "@/lib/rpg/look";
+import type { Mist } from "@/lib/rpg/mist";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
 /** The sky: one index, whose colour `compose` changes on every line. */
@@ -358,6 +359,9 @@ function gatherGlow(fb: Uint16Array): boolean {
   return true;
 }
 
+/** One pixel, while something is laid over it. */
+const seen = new Float32Array(3);
+
 /** Five bits a gun. */
 const FIVE = Uint8Array.from({ length: 512 }, (_, v) => {
   const five = Math.min(31, Math.round((v * 31) / 255));
@@ -366,15 +370,18 @@ const FIVE = Uint8Array.from({ length: 512 }, (_, v) => {
 
 /**
  * The finished picture. `under` is what lies beneath a window, where there is
- * one: windows let a third of it through.
+ * one: windows let a third of it through. `mist` is what there is to be laid
+ * over it that can be seen through.
  */
 export function compose(
   fb: Uint16Array,
   palette: PaletteTable,
   under: Uint16Array | null,
+  mist: Mist | null,
   out: Uint8ClampedArray,
 ): void {
   loadColours(palette);
+  mist?.settle(fb, under);
   const lit = gatherGlow(fb);
   for (let y = 0; y < SCREEN_H; y++) {
     const view = y < HUD_TOP;
@@ -413,9 +420,13 @@ export function compose(
       }
       if (under && c >= PANE0 && c < PANE0 + PANE_N && under[i] !== T) {
         const u = under[i] * 3;
-        r = r * 0.72 + RGB[u] * 0.28;
-        g = g * 0.72 + RGB[u + 1] * 0.28;
-        b = b * 0.72 + RGB[u + 2] * 0.28;
+        seen[0] = RGB[u];
+        seen[1] = RGB[u + 1];
+        seen[2] = RGB[u + 2];
+        if (mist?.over(i)) mist.lay(i, RGB, seen);
+        r = r * 0.72 + seen[0] * 0.28;
+        g = g * 0.72 + seen[1] * 0.28;
+        b = b * 0.72 + seen[2] * 0.28;
       } else if (lit && view && c < PANE0) {
         const fx = Math.max(0, Math.min(GW - 1.001, (x - 3.5) / CELL));
         const fy = Math.max(0, Math.min(GH - 1.001, (y - 3.5) / CELL));
@@ -432,6 +443,15 @@ export function compose(
         r += glow[a] * w0 + glow[a + 3] * w1 + glow[d] * w2 + glow[d + 3] * w3;
         g += glow[a + 1] * w0 + glow[a + 4] * w1 + glow[d + 1] * w2 + glow[d + 4] * w3;
         b += glow[a + 2] * w0 + glow[a + 5] * w1 + glow[d + 2] * w2 + glow[d + 5] * w3;
+      }
+      if (mist?.over(i) && (c < PANE0 || c >= PANE0 + PANE_N)) {
+        seen[0] = r;
+        seen[1] = g;
+        seen[2] = b;
+        mist.lay(i, RGB, seen);
+        r = seen[0];
+        g = seen[1];
+        b = seen[2];
       }
       const o = i * 4;
       out[o] = FIVE[r | 0];

@@ -13,6 +13,7 @@ import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/pa
 import {
   REFERENCE_BRUTE, REFERENCE_DRAGON, REFERENCE_GOBLIN, REFERENCE_WRAITH,
 } from "@/lib/rpg/reference-art.generated";
+import type { Ghost } from "@/lib/rpg/mist";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Clay, Figure, Material } from "@/lib/rpg/sculpt";
 import { TOWN_BAKER, TOWN_CHILD, TOWN_REEVE, TOWN_WATCH, VILLAGE_INNKEEPER, VILLAGE_WANDERER } from "@/lib/rpg/village";
@@ -892,22 +893,32 @@ const shade: Figure = {
   },
 };
 
-const COAT = mat(0.55, K, M, BM, BM);
-const WAN = mat(0.5, B, W, BW, BW);
+const SMOKE = mat(0.5, K, M, BM, BW);
+const BEARD = mat(0.5, C, BC, BW, BW);
+const SHAFT = mat(0.4, B, C, BC);
+const HAT = mat(0.5, K, B, C);
 const COLD: Material = { inks: [G, BG, BC, BW], blend: 0.8, glows: true };
+/** Violet where he is most of a man, and green where he is least. */
+const LAMPLIT: Ghost = {
+  body: 0.84, goes: [0.6, 1.04], waves: 1.2, rate: 3, sway: 6, echoes: 2,
+  crown: [[30, 14, 84], [92, 44, 176], [176, 96, 236], [244, 214, 255]],
+  foot: [[4, 60, 84], [10, 150, 140], [60, 236, 170], [200, 255, 210]],
+  glow: [50, 170, 120], aura: 0.6,
+};
 /**
- * All hat and coat and pole, and where the rest of him should be there is a
- * lamp of his own, burning green in the cage of his ribs.
+ * A hat with nobody under it. There is a beard, and two lights where he looks
+ * out, and under it a lamp of his own burning where his ribs were; below that he
+ * is smoke, and none of him gets as far as the ground.
  */
 const lamplighter: Figure = {
-  aspect: 1.06, frames: 10, fps: 6,
+  aspect: 1.06, frames: 10, fps: 6, outline: false, ghost: LAMPLIT,
   build(c, p, stance) {
     const a = p * TAU;
     const f = stance ? 0 : Math.sin(a) * 1.1;
     const low = stance === "strike" ? 5 : stance === "wind" ? 2 : 0;
     // The pole, and what hangs off the end of it.
     const pole = (x0: number, y0: number, x1: number, y1: number, drop: number) => {
-      c.limb(x0, y0, x1, y1, 1.7, 1.7, WOOD, { lift: 0.25 });
+      c.limb(x0, y0, x1, y1, 1.7, 1.7, SHAFT, { lift: 0.25 });
       const lean = x1 < x0 ? -1 : 1;
       c.limb(x1, y1, x1 + lean * 7, y1 + 2, 1.3, 1.3, STEEL).limb(x1 + lean * 7, y1 + 2, x1 + lean * 8, y1 + drop, 1, 1, STEEL, { fused: true });
       const [bx, by] = [x1 + lean * 8, y1 + drop];
@@ -916,21 +927,21 @@ const lamplighter: Figure = {
     if (stance === "wind") pole(30, 40, -34, 3, 2);
     else if (!stance) pole(27, 96, 31 + f, 4, 4);
     else if (stance === "perch") pole(12, 60, 40, -2, 3);
-    // Coat-tails, that never get as far as the ground.
-    for (let i = -3; i <= 3; i++) {
-      const sway = Math.sin(a + i * 1.2) * 2.6;
-      c.limb(i * 4.4, 66, i * 6.4 + sway, 86 + ((i * 5) % 4) + 7 * (1 - Math.abs(i) / 4), 5, 0.6, COAT, { lift: i % 2 ? -0.12 : 0.06 });
+    // He narrows to a tongue of it, that curls.
+    let [x, y, r] = [0, 60, 15];
+    for (let k = 1; k <= 7; k++) {
+      const [nx, ny, nr] = [Math.sin(a - k * 0.75) * k * 1.5, 60 + k * 5.6, 15 * Math.pow(1 - k / 7.6, 0.8)];
+      c.limb(x, y, nx, ny, r, nr, SMOKE, { fused: true, lift: 0.04, folds: 2 });
+      [x, y, r] = [nx, ny, nr];
     }
-    c.drape([[38 + low, -11, 11], [52, -13, 13], [72, -18, 18]], COAT, { folds: 4, foldDepth: 0.26, phase: a * 0.3 });
-    // It hangs open on the light in him.
-    c.plate([[-5, 40 + low], [5, 40 + low], [6.4, 58], [0, 65], [-6.4, 58]], mat(0, K, K), 0, { fused: true });
-    c.ball(0, 51 + low * 0.5, 4.4, 7.4, COLD, { fused: true });
-    c.limb(0, 53, Math.sin(a * 2) * 0.9, 43 + low + Math.sin(a) * 0.8, 2.6, 0.6, { inks: [BW, BW], glows: true }, { fused: true });
-    for (const y of [45, 50, 55]) c.cut(-5.4, y + low * 0.5, 5.4, y + low * 0.5, K);
-    c.ball(-12, 41 + low, 6.4, 5.4, COAT, { lift: 0.08 }).ball(12, 41 + low, 6.4, 5.4, COAT, { lift: 0.08 });
+    c.drape([[38 + low, -11, 11], [52, -13, 13], [72, -18, 18]], SMOKE, { folds: 4, foldDepth: 0.26, phase: a * 0.3 });
+    // The light in him, showing through under the beard.
+    c.ball(0, 59 + low * 0.5, 4.6, 6.4, COLD, { fused: true });
+    c.limb(0, 62 + low * 0.5, Math.sin(a * 2) * 0.9, 55 + low * 0.5 + Math.sin(a) * 0.8, 2.6, 0.6, { inks: [BW, BW], glows: true }, { fused: true });
+    c.ball(-12, 41 + low, 6.4, 5.4, SMOKE, { lift: 0.08 }).ball(12, 41 + low, 6.4, 5.4, SMOKE, { lift: 0.08 });
     const arm = (x0: number, x1: number, y1: number, x2: number, y2: number) => {
-      c.limb(x0, 42 + low, x1, y1, 4.4, 3.8, COAT, { lift: 0.06 }).limb(x1, y1, x2, y2, 3.8, 3, COAT, { fused: true, lift: 0.06 });
-      c.ball(x2, y2, 3.2, 3, WAN);
+      c.limb(x0, 42 + low, x1, y1, 4.4, 3.8, SMOKE, { lift: 0.06 }).limb(x1, y1, x2, y2, 3.8, 3, SMOKE, { fused: true, lift: 0.06 });
+      c.ball(x2, y2, 3.2, 3, BEARD);
     };
     if (stance === "wind") {
       arm(-13, -24, 34, -14, 15);
@@ -946,15 +957,13 @@ const lamplighter: Figure = {
       arm(-13, -20, 56 + f, -13, 66 + f);
       arm(13, 23, 52, 28, 42);
     }
-    // A long face, a longer beard, and a hat that was somebody's best.
-    c.ball(0, 28 + low, 8, 9.6, WAN);
-    c.drape([[32 + low, -6, 6], [42 + low, -5, 5], [55 + low, -0.6, 0.6]], WAN, { folds: 3, ragged: 1.4, lift: -0.05 });
-    c.ball(-3.4, 27 + low, 2.4, 2.8, mat(0, K, K), { fused: true }).ball(3.4, 27 + low, 2.4, 2.8, mat(0, K, K), { fused: true });
-    c.spot(-3.2, 27.4 + low, 1.1, BG).spot(3.2, 27.4 + low, 1.1, BG);
-    c.limb(0, 27 + low, 0.4, 32 + low, 1.1, 1.7, WAN, { lift: 0.1 });
-    c.ball(0, 20.5 + low, 14.5, 3.4, SHROUD, { lift: 0.12 });
-    c.drape([[-5 + low, -8.6, 8.6], [8 + low, -7.4, 7.4], [20 + low, -8.4, 8.4]], SHROUD, { lift: 0.12 });
-    c.limb(-8, 16.4 + low, 8, 16.4 + low, 1.7, 1.7, COAT, { fused: true });
+    // Where his face was, a long beard, and a hat that was somebody's best.
+    c.ball(0, 28 + low, 7.6, 9, mat(0, K, K));
+    c.drape([[32 + low, -6, 6], [42 + low, -4.6, 4.6], [53 + low, -0.6, 0.6]], BEARD, { folds: 3, ragged: 1.4, lift: -0.05 });
+    c.spot(-3.3, 27.4 + low, 1.7, BG).spot(3.3, 27.4 + low, 1.7, BG);
+    c.ball(0, 20.5 + low, 14.5, 3.4, HAT, { lift: 0.12 });
+    c.drape([[-5 + low, -8.6, 8.6], [8 + low, -7.4, 7.4], [20 + low, -8.4, 8.4]], HAT, { lift: 0.12 });
+    c.limb(-8, 16.4 + low, 8, 16.4 + low, 1.7, 1.7, SMOKE, { fused: true });
   },
 };
 

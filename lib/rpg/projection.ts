@@ -14,6 +14,7 @@ import {
   type SunSide,
 } from "@/lib/rpg/lowsun";
 import { gateSprite, type GateKind } from "@/lib/rpg/gates";
+import { drawGhost, type Ghost } from "@/lib/rpg/mist";
 import { redrawn } from "@/lib/rpg/redrawn";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
@@ -199,8 +200,8 @@ export interface Billboard {
   flash?: "hurt" | "glint" | "held";
   /** Stopped at this moment: it does not breathe or sway. */
   stopped?: number;
-  /** Not all there: what is behind it shows through. */
-  sheer?: boolean;
+  /** How much of it is there, 0 to 1, for what is not always: what is behind it shows through. */
+  there?: number;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
   /**
@@ -255,7 +256,8 @@ export function collectBillboards(
     framedAtHud?: boolean;
     glow?: boolean;
     highlight?: boolean;
-    sheer?: boolean;
+    there?: number;
+    ghost?: Ghost;
     energy?: number;
     flash?: "hurt" | "glint" | "held";
     mirror?: boolean;
@@ -357,13 +359,14 @@ export function collectBillboards(
       rock: isRock(it.sprite),
       leaf: leafOf(it.sprite, it.x, it.y),
       modelled: figure !== undefined,
+      ghost: figure?.ghost,
       landmark: it.landmark,
       scenery: it.scenery,
       sunSide: side,
       framedAtHud,
       glow: it.glow,
       highlight: it.highlight,
-      sheer: it.sheer,
+      there: it.there,
       energy: it.energy,
       flash: it.flash,
       mirror: it.mirror,
@@ -411,7 +414,7 @@ export function collectBillboards(
         ? sceneryMap(it.sprite, it.z)
         : null;
     const art = low && it.scenery && !it.wood && !it.modelled ? rimLit(it.sprite, it.sunSide) : it.sprite;
-    const dither = it.sheer ? 1 : it.landmark || inks
+    const dither = (it.there ?? 1) < 0.5 ? 1 : it.landmark || inks
       ? 0
       : LOOK.shades
         ? band > 2
@@ -460,19 +463,23 @@ export function collectBillboards(
           s.blitLit(it.wood, it.screenX, footY, w, it.h, it.sunSide, light.rim, light.map, depth, it.z);
           return;
         }
-        s.blitScaled(
-          art,
-          it.screenX,
-          footY,
-          w,
-          it.h,
-          dither,
-          undefined,
-          depth,
-          it.z,
-          shade,
-          inks,
-        );
+        if (it.ghost) {
+          drawGhost(s, it.sprite, it.screenX, footY, it.ghost, it.there ?? 1, t, depth, it.z, it.flash ? FLASH[it.flash] : null);
+        } else {
+          s.blitScaled(
+            art,
+            it.screenX,
+            footY,
+            w,
+            it.h,
+            dither,
+            undefined,
+            depth,
+            it.z,
+            shade,
+            inks,
+          );
+        }
         if (it.energy !== undefined) {
           drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
         }

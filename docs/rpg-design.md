@@ -382,6 +382,14 @@ the compass has it too. A stone at the south-east foot says who goes up and how.
   rest, and stands still to do it. A bolt, a charge, the staff, a blast or `E` lights one.
   A bolt sent through him very often lights the lamp behind, which is how it is meant to
   be found out; if not, the panel says so.
+- **He is a hat with nobody under it**: two green lights, a beard, a lamp where his ribs
+  were, and smoke from there down, violet at the top and green at the foot. The user asked
+  for him to be "more spectral" and chose this from three. He is really seen through:
+  `mist.ts` keeps a ghost out of the frame and lays it over what is behind it at the very
+  end, once inks are colours. Any figure can be one, by giving it a `ghost`; one sort at a
+  time. The Spectrum look, which has no colours between, stipples him instead. Out of the
+  light a third of him is left, the lamplight brings him out over a few frames, and beaten
+  he goes up like the smoke of a wick. None of that touches how the fight plays.
 - **What he does.** Swings the pole close to; from further off, lets a snuffer down on
   where the mage is going, three of them once he is half gone. It takes lightning as well
   as life, and puts out a lamp if it lands on one.
