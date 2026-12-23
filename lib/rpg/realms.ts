@@ -6,6 +6,7 @@
 // drop, where she fell, what she saved) works in them without being told.
 
 import { blackLoft, blackSummit, blackTower } from "@/lib/rpg/blacktower";
+import { canopy } from "@/lib/rpg/canopy";
 import { drawChamber, drawnIn, type Chamber } from "@/lib/rpg/chamber";
 import { chasm } from "@/lib/rpg/chasm";
 import { gulch } from "@/lib/rpg/gulch";
@@ -20,7 +21,7 @@ import { LAVA, dress } from "@/lib/rpg/skins";
 import { trolls } from "@/lib/rpg/trolls";
 import { underkeep } from "@/lib/rpg/underkeep";
 import { underworld } from "@/lib/rpg/underworld";
-import { GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
+import { GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, LADDER_FOOT, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
 import { keepRoof } from "@/lib/rpg/leads";
 
 export type { RealmId };
@@ -40,6 +41,7 @@ const BUILD: Readonly<Record<RealmId, () => Plan>> = {
   heavens,
   roof: keepRoof,
   gulch, trolls, maze, chasm, hovel,
+  boughs: canopy,
 };
 const IDS = Object.keys(BUILD) as RealmId[];
 
@@ -82,6 +84,7 @@ export function realm(id: RealmId): Realm {
     r = {
       ...plan, id, ox, props, actors, far: new Map(), plans: new Map(),
       posts: [...props, ...actors].flatMap((p) => (p.solid ? [{ x: p.x, y: p.y, solid: p.solid }] : [])),
+      down: plan.down && { x: plan.down.x + ox, y: plan.down.y },
       ways: plan.ways.map((w): Way => ({ ...w, x0: w.x0 + ox, x1: w.x1 + ox })),
     };
     built.set(id, r);
@@ -151,7 +154,7 @@ export function overhead(x: number, y: number): { x: number; y: number } {
 /** What each of them is reached through; none of them has more than the one way to it. */
 const THROUGH: Readonly<Record<RealmId, RealmId | null>> = {
   keep: null, roof: "keep", under: "keep", tower: null, loft: "tower", summit: "loft", heavens: "summit",
-  gulch: null, maze: "gulch", trolls: "gulch", chasm: "trolls", hovel: null,
+  gulch: null, maze: "gulch", trolls: "gulch", chasm: "trolls", hovel: null, boughs: null,
 };
 /** The one with a door on the moor that it is reached through in the end, and where that door is. */
 const first = (id: RealmId): RealmId => {
@@ -159,7 +162,7 @@ const first = (id: RealmId): RealmId => {
   return next ? first(next) : id;
 };
 const DOORSTEPS: Partial<Record<RealmId, { x: number; y: number }>> = {
-  keep: KEEP_DOORSTEP, tower: TOWER_DOORSTEP, gulch: GULCH_DOORSTEP, hovel: HOVEL_DOORSTEP,
+  keep: KEEP_DOORSTEP, tower: TOWER_DOORSTEP, gulch: GULCH_DOORSTEP, hovel: HOVEL_DOORSTEP, boughs: LADDER_FOOT,
 };
 const wayTo = (id: RealmId | null): readonly (RealmId | null)[] => (id === null ? [null] : [...wayTo(THROUGH[id]), id]);
 
@@ -167,6 +170,7 @@ const wayTo = (id: RealmId | null): readonly (RealmId | null)[] => (id === null 
 export function toward(r: Realm, x: number, y: number): { x: number; y: number } {
   const there = whichRealm(x);
   if (there === r.id) return { x, y };
+  if (r.down) return r.down;
   const on = wayTo(there);
   const at = on.indexOf(r.id);
   const back = there === null && r.ways.some((w) => w.to.kind === "moor") ? null : THROUGH[r.id];

@@ -3,7 +3,7 @@
 
 import { ITEM_BELL, ITEM_COAL, ITEM_EGG, ITEM_HORN, ITEM_LANTERN, ITEM_MASK, ITEM_RING, ITEM_STAR, ITEM_THREAD } from "@/lib/rpg/items";
 import { BB, B, BC, BM, BR, BW, BY, C, G, BG, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
+import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
 import { HEARTH, HERB_RACK, WOODPILE } from "@/lib/rpg/hermitage";
 import { sixteenBit } from "@/lib/rpg/look";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -238,6 +238,20 @@ const toadstools = still(1.5, (c) => {
   }
 });
 
+/** A clump of bellflowers: a few big ones, or at this size there is nothing to see. */
+const bellsOf = (...inks: number[]): Figure => ({
+  aspect: 1.2, frames: 1, fps: 0, outline: false,
+  build(c) {
+    const leaf: Material = { inks: [K, G, G, BG], blend: 0.8 };
+    const bell: Material = { inks, blend: 0.8 };
+    for (const [x, lean, top] of [[-22, -26, 60], [-6, -8, 50], [12, 16, 54], [26, 30, 64]] as const) c.limb(x * 0.5, 98, x + lean * 0.5, top, 5, 1.6, leaf, { fused: true });
+    for (const [x, y, r] of [[-34, 40, 12], [-12, 18, 14], [13, 30, 13], [36, 44, 12], [2, 54, 10]] as const) {
+      c.limb(x * 0.3, 92, x, y - r * 0.6, 1.6, 1.6, leaf, { fused: true });
+      c.drape([[y - r, -r * 0.45 + x, r * 0.45 + x], [y, -r * 0.85 + x, r * 0.85 + x], [y + r, -r * 1.1 + x, r * 1.1 + x]], bell, { lift: 0.1 });
+    }
+  },
+});
+
 const crystalOf = (inks: readonly number[], awake: boolean): Figure => ({
   aspect: 0.8, frames: awake ? 8 : 1, fps: 5,
   build(c, p) {
@@ -380,6 +394,7 @@ const star: Figure = {
 const THINGS = new Map<Sprite, Figure>([
   [CAULDRON, cauldron], [TOADSTOOLS, toadstools], [RIBS, ribs], [BIG_SKULL, skull], [RAG_POST, ragPost],
   [PALM, palm], [TENT, tent], [GLASS, glass], [ITEM_MASK, mask],
+  [BELLS_BLUE, bellsOf(B, BB, BB, BC, BW)], [BELLS_ROSE, bellsOf(M, M, BM, BM, BW)], [BELLS_GOLD, bellsOf(R, Y, BY, BY, BW)],
   [CRYSTAL_ASLEEP, crystalOf([K, B, BB, W], false)],
   [CRYSTAL_ROSE, crystalOf([M, M, BM, BM, BW], true)],
   [CRYSTAL_GOLD, crystalOf([R, BR, Y, BY, BW], true)],

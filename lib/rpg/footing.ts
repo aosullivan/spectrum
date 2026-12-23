@@ -79,6 +79,7 @@ export function unstuck(x: number, y: number): Point {
       }
     }
   }
+  if (r.down) todo.push(near(r.down.x, r.down.y));
   let best: Point | null = null;
   let least = Infinity;
   for (let k = todo.pop(); k !== undefined; k = todo.pop()) {

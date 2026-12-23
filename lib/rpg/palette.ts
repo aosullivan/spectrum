@@ -285,6 +285,11 @@ export const LOW_SUN_GROVE = lowSunTable(
   "141a28", "24343c", "3c5450", "80946c", "1c1c44", "503468", "a8586c", "f8c088",
 );
 
+/** The enchanted forest: green gone to teal, under rose. */
+export const LOW_SUN_ENCHANTED = lowSunTable(
+  "101c30", "1c4048", "34705c", "9cb878", "201850", "603880", "b85c88", "fcb8b0",
+);
+
 // The three lands beyond (lands.ts), and the only ones that are far from the
 // moor's own colours: that you are somewhere else has to be plain at a glance.
 /** The mire: drowned green ground under a sallow haze. */
@@ -334,6 +339,10 @@ export const FAIR_EAST = fairTable(
 /** The grove: blue-green, and quiet. */
 export const FAIR_GROVE = fairTable(
   "102440", "1c505c", "3c8878", "a8dca0", "1c2868", "5450a0", "b484b4", "fcd4b4",
+);
+/** The enchanted forest: teal moss, and a sky that has gone the colour of foxgloves. */
+export const FAIR_ENCHANTED = fairTable(
+  "0e2040", "1a5058", "3c9870", "c4eca4", "281c64", "6844a4", "d480bc", "ffd4e0",
 );
 /** The mire: reeds and drowned grass, under air you could wring out. */
 export const FAIR_MIRE = fairTable(
@@ -416,6 +425,11 @@ export const LOW_MOON_EAST = lowMoonTable(
 /** The grove: teal, and no sunset in it at all. */
 export const LOW_MOON_GROVE = lowMoonTable(
   "0c161e", "142a34", "20444c", "38686c", "060c18", "0c1c36", "1c3052", "3c4868",
+);
+
+/** The enchanted forest by night: the moss keeps some light of its own, and the sky some violet. */
+export const LOW_MOON_ENCHANTED = lowMoonTable(
+  "0a1828", "12344a", "1e5c68", "4c9c94", "0a0826", "1c1450", "3c2470", "743c84",
 );
 
 /** The mire by night: drowned green, and a mist that holds the last light. */

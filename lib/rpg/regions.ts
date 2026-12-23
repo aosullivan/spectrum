@@ -10,6 +10,7 @@
 // world.ts imports colour indices from palette.ts, so the region mapping cannot
 // live in either of them without a cycle.
 
+import { FOREST_POS, FOREST_R } from "@/lib/rpg/boughs";
 import { desertness, fellness, mireness, wasteness } from "@/lib/rpg/lands";
 import { LOOK, lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
@@ -18,6 +19,7 @@ import {
   EMBER_DUSK,
   FAIR_DESERT,
   FAIR_EAST,
+  FAIR_ENCHANTED,
   FAIR_GROVE,
   FAIR_MIRE,
   FAIR_MOOR,
@@ -25,6 +27,7 @@ import {
   FAIR_WEST,
   LOW_MOON_DESERT,
   LOW_MOON_EAST,
+  LOW_MOON_ENCHANTED,
   LOW_MOON_FELLS,
   LOW_MOON_GROVE,
   LOW_MOON_MIRE,
@@ -33,6 +36,7 @@ import {
   LOW_MOON_WEST,
   LOW_SUN_DESERT,
   LOW_SUN_EAST,
+  LOW_SUN_ENCHANTED,
   LOW_SUN_FELLS,
   LOW_SUN_GROVE,
   LOW_SUN_MIRE,
@@ -56,6 +60,7 @@ interface Weathers {
   moor: PaletteTable;
   east: PaletteTable;
   grove: PaletteTable;
+  enchanted: PaletteTable;
   mire: PaletteTable;
   fells: PaletteTable;
   waste: PaletteTable;
@@ -68,6 +73,7 @@ const UNDER_KEY: Weathers = {
   moor: ULA_STANDARD,
   east: PAL_TELEVISION,
   grove: MOONLIT,
+  enchanted: MOONLIT,
   mire: PAL_TELEVISION,
   fells: MOONLIT,
   waste: DEEP_CONTRAST,
@@ -80,6 +86,7 @@ const UNDER_LOW_SUN: Weathers = {
   moor: LOW_SUN_MOOR,
   east: LOW_SUN_EAST,
   grove: LOW_SUN_GROVE,
+  enchanted: LOW_SUN_ENCHANTED,
   mire: LOW_SUN_MIRE,
   fells: LOW_SUN_FELLS,
   waste: LOW_SUN_WASTE,
@@ -92,6 +99,7 @@ const UNDER_FAIR_SUN: Weathers = {
   moor: FAIR_MOOR,
   east: FAIR_EAST,
   grove: FAIR_GROVE,
+  enchanted: FAIR_ENCHANTED,
   mire: FAIR_MIRE,
   fells: LOW_SUN_FELLS,
   waste: FAIR_WASTE,
@@ -104,6 +112,7 @@ const UNDER_LOW_MOON: Weathers = {
   moor: LOW_MOON_MOOR,
   east: LOW_MOON_EAST,
   grove: LOW_MOON_GROVE,
+  enchanted: LOW_MOON_ENCHANTED,
   mire: LOW_MOON_MIRE,
   fells: LOW_MOON_FELLS,
   waste: LOW_MOON_WASTE,
@@ -114,6 +123,8 @@ const UNDER_LOW_MOON: Weathers = {
 const BAND_FADE = 130;
 /** The grove's edge is softer still — you should not be able to name the line. */
 const GROVE_FADE = 70;
+/** And the forest's comes on for some way before the trees of it. */
+const FOREST_FADE = 170;
 
 /** Smoothstep from 0 at `lo` to 1 at `hi`. */
 function ramp(v: number, lo: number, hi: number): number {
@@ -194,6 +205,9 @@ export function paletteAt(x: number, y: number, gloom = 0): PaletteTable {
       blended,
     );
   }
+  // The forest is nowhere near the grove, so it may use the same scratch.
+  const wood = Math.hypot(x - FOREST_POS.x, y - FOREST_POS.y);
+  if (wood < FOREST_R + FOREST_FADE) out = mix(land.enchanted, out, ramp(wood, FOREST_R - 100, FOREST_R + FOREST_FADE), blended);
   const mire = mireness(x, y);
   const waste = wasteness(x, y);
   if (mire > 0) out = mix(out, land.mire, mire, beyond);

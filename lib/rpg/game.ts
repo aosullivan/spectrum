@@ -51,9 +51,13 @@ import {
   type Interior,
 } from "@/lib/rpg/interior";
 import { clearOf, floorAt, resolveMove, unstuck } from "@/lib/rpg/footing";
-import { drawPlace, fromLeads } from "@/lib/rpg/place";
-import { WAYS_IN, landing, overhead, planOf, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
-import type { Passage, Rope } from "@/lib/rpg/site";
+import { FOREST_POS, LADDER } from "@/lib/rpg/boughs";
+import { inForest } from "@/lib/rpg/enchanted";
+import { ROPE } from "@/lib/rpg/props";
+import { LADDER_FOOT } from "@/lib/rpg/thresholds";
+import { drawPlace, fromMoor, overMoor, upInTheTrees } from "@/lib/rpg/place";
+import { WAYS_IN, landing, overhead, planOf, realm, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
+import type { Passage, RealmId, Rope } from "@/lib/rpg/site";
 import {
   bearingOf,
   forgives,
@@ -277,6 +281,21 @@ const STAR_SHOES = 1.28;
 const RISES_WITH = 0.5;
 const RISES_CLEAR = 130;
 
+/** Something she is climbing: where it is on the plane and how high its ends are; and whatever is at the top of it, if that is another place. */
+interface Climb extends Rope {
+  low: number;
+  high: number;
+  down: boolean;
+  q: number;
+  fromX: number;
+  fromY: number;
+  into?: RealmId;
+}
+/** The foot of the ladder in the enchanted forest. */
+const LADDER_ACTOR: Actor = {
+  ...LADDER_FOOT, id: "ladder-foot", sprite: ROPE, height: 0, reach: 34, label: "CLIMB THE LADDER", interaction: { kind: "ladder" },
+};
+
 /**
  * Ground nothing hostile will follow her on to: the stones, the hermit's
  * clearing, the village, the pool, the elves' stand and the place she began.
@@ -293,6 +312,7 @@ const SHELTER: ReadonlyArray<{ x: number; y: number; r: number }> = [
   { ...LOOKOUT_POS, r: 120 },
   { ...LASTPOST_POS, r: 115 },
   { ...OASIS_POS, r: 150 },
+  { ...FOREST_POS, r: 330 },
 ];
 function sheltered(x: number, y: number): boolean {
   const r = realmAt(x);
@@ -370,7 +390,7 @@ export class Game {
   /** Blocks re-triggering the doorway you are standing in. */
   private transitionLock = false;
   /** The rope she is on, which way she is going on it, how far she has got, and where she took hold. */
-  private climbing: { rope: Rope; down: boolean; q: number; fromX: number; fromY: number } | null = null;
+  private climbing: Climb | null = null;
   /** Whether the gaoler's door has been tried and has told her so. */
   private tried = false;
   /** How far each door has swung, 0 shut to 1 wide, by doorway id. */
@@ -658,6 +678,7 @@ export class Game {
     }
     if (this.interior) return "indoors";
     const { x, y } = this.cam;
+    if (inForest(x, y)) return "boughs";
     return this.realm()?.id ?? (inTown(x, y, 40) || inVillageClearing(x, y) ? "town" : landAt(x, y));
   }
 
@@ -668,7 +689,7 @@ export class Game {
   }
 
   private outdoors(): Actor[] {
-    return [...this.denizens, ...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))];
+    return [...this.denizens, ...this.standing, LADDER_ACTOR, ...this.lost.filter((a) => !this.taken.has(a.id))];
   }
 
   private progress(): Progress {
@@ -909,7 +930,23 @@ export class Game {
   /** Take hold of a rope, at whichever end of it she is. */
   private takeRope(rope: Rope): void {
     const down = Math.abs(this.cam.y - rope.topY) < Math.abs(this.cam.y - rope.y);
-    this.climbing = { rope, down, q: 0, fromX: this.cam.x, fromY: this.cam.y };
+    const x = rope.x + (this.realm()?.ox ?? 0);
+    this.takeHold({ ...rope, x, low: floorAt(x, rope.y), high: floorAt(x, rope.topY), down });
+  }
+
+  /**
+   * The ladder up into the trees, or down out of them. All of the climb is on
+   * the moor, whichever end she starts from: she is only somewhere else once
+   * she has her feet on the boards, and the picture is the same from both.
+   */
+  private takeLadder(): void {
+    const r = this.realm();
+    if (r) Object.assign(this.cam, overMoor(r, this.cam));
+    this.takeHold({ x: LADDER.x, y: LADDER.footY, topY: LADDER.topY, low: 0, high: LADDER.high, down: r !== null, into: r ? undefined : "boughs" });
+  }
+
+  private takeHold(on: Omit<Climb, "q" | "fromX" | "fromY">): void {
+    this.climbing = { ...on, q: 0, fromX: this.cam.x, fromY: this.cam.y };
     this.lock = null;
     this.mage.still();
     this.going = { x: 0, y: 0, stepX: 0, stepY: 0 };
@@ -919,14 +956,8 @@ export class Game {
   /** Up it hand over hand, or down. Nothing can be done meanwhile, and nothing can get at her. */
   private climb(dt: number): void {
     const { climbing: on } = this;
-    const r = this.realm();
-    if (!on || !r) {
-      this.climbing = null;
-      return;
-    }
-    const x = on.rope.x + r.ox;
-    const low = floorAt(x, on.rope.y);
-    const high = floorAt(x, on.rope.topY);
+    if (!on) return;
+    const { x, low, high } = on;
     const was = Math.floor(this.reaches());
     on.q = Math.min(1, on.q + dt / (0.7 + (high - low) / CLIMBS));
     if (Math.floor(this.reaches()) !== was) this.cue("rope");
@@ -935,7 +966,7 @@ export class Game {
     const to = Math.min(1, on.q / 0.12);
     const over = Math.max(0, (q - 0.88) / 0.12);
     this.cam.x = on.fromX + (x - on.fromX) * to;
-    this.cam.y = on.rope.y + (on.rope.topY - on.rope.y) * over;
+    this.cam.y = on.y + (on.topY - on.y) * over;
     if (to < 1) this.cam.y = on.fromY + (this.cam.y - on.fromY) * to;
     this.cam.elev = low + (high - low) * Math.max(0, Math.min(1, (q - 0.1) / 0.78));
     const turn = Math.atan2(Math.sin(this.cam.yaw), Math.cos(this.cam.yaw));
@@ -945,6 +976,7 @@ export class Game {
     this.fight(dt, true);
     if (on.q >= 1) {
       this.climbing = null;
+      if (on.into) Object.assign(this.cam, fromMoor(realm(on.into), this.cam));
       this.cam.elev = floorAt(this.cam.x, this.cam.y);
     }
   }
@@ -952,7 +984,7 @@ export class Game {
   /** How many times she has reached for the next of it. */
   private reaches(): number {
     const { climbing: on } = this;
-    return on ? on.q * ((Math.abs(floorAt(this.cam.x, on.rope.topY) - floorAt(this.cam.x, on.rope.y)) || 90) / 26) : 0;
+    return on ? on.q * ((Math.abs(on.high - on.low) || 90) / 26) : 0;
   }
 
   /** Keep the camera outside the wyrm while always allowing the player to escape. */
@@ -996,14 +1028,14 @@ export class Game {
   /** In a realm that has a plan of its own to be shown, and is not simply up above the moor. */
   private indoorsPlan(): Realm | null {
     const r = this.realm();
-    return r && r.id !== "roof" ? r : null;
+    return r && !overMoor(r, this.cam) ? r : null;
   }
 
   /** Where she would be put on a map of the moor. */
   private above(): { x: number; y: number } {
     if (this.interior) return this.doorstep;
     const r = this.realm();
-    return r?.id === "roof" ? fromLeads(r, this.cam) : overhead(this.cam.x, this.cam.y);
+    return (r && overMoor(r, this.cam)) ?? overhead(this.cam.x, this.cam.y);
   }
 
   private aboveXY(): [number, number] {
@@ -1771,6 +1803,8 @@ export class Game {
     } else if (what.kind === "climb") {
       const rope = this.realm()?.ropes[what.rope];
       if (rope) this.takeRope(rope);
+    } else if (what.kind === "ladder") {
+      this.takeLadder();
     } else if (what.kind === "wake") {
       this.taken.add(actor.id);
       this.cue("wake");
@@ -2019,6 +2053,7 @@ export class Game {
     for (const a of [...this.standing, ...this.lost]) {
       if (a.interaction && !this.taken.has(a.id) && near(a.x, a.y)) blips.push({ x: a.x, y: a.y, kind: "item" });
     }
+    if (near(LADDER_ACTOR.x, LADDER_ACTOR.y)) blips.push({ x: LADDER_ACTOR.x, y: LADDER_ACTOR.y, kind: "way" });
     for (const s of this.satchel.lying()) {
       if (near(s.x, s.y)) blips.push({ x: s.x, y: s.y, kind: "item" });
     }
@@ -2070,7 +2105,7 @@ export class Game {
   private markOf(actor: Actor): MarkKind {
     const kind = actor.interaction?.kind;
     if (kind === "pickup") return "item";
-    if (kind === "exit") return "way";
+    if (kind === "exit" || kind === "ladder") return "way";
     return "friend";
   }
 
@@ -2302,12 +2337,12 @@ export class Game {
     renderFrame(
       screen,
       view,
-      [...foes, ...loose, ...about, ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t)],
+      [...foes, ...loose, ...about, ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t), ...upInTheTrees(view)],
       this.hud,
       this.t,
       overlay,
       this.lightning ?? undefined,
-      { doors: this.doors, fight: this.fightView() },
+      { doors: this.doors, fight: this.fightView(), aloft: (this.cam.elev ?? 0) > 6 },
     );
   }
 }

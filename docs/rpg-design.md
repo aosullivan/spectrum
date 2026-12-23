@@ -374,6 +374,43 @@ devils will try to drag you down and dark fires rage from the sky".
 - **A save made inside stone is mended when it is opened** (`unstuck` in `footing.ts`): it
   looks for the nearest spot that can be reached from one of the place's own doors.
 
+## The enchanted forest and the treehouses (built 2026-12-23)
+
+Asked for: "do we have an enchanted forest in wraithlight? we need one. and the ability to
+go up a ladder up into a series of linked treehouses". There was only the bone wood in the
+west, the greenwood in the east and the small grove.
+
+It is at (1290, 2430), north-east of the village, with a way to it from the east road. Oaks,
+birches and willows in full leaf, green, rose and gold, stand round an open glade of
+bellflowers, toadstools and crystals. No foe comes into it. Over the glade are nine decks and
+three houses in six great trees, joined in a ring by rope bridges, with a last bridge up to a
+nest over the lot. `E` at the foot of the ladder climbs it, and `E` at the top comes down.
+
+| Up there | Who |
+|---|---|
+| The cottage | the weaver |
+| The garden | the honey baker |
+| The elder tree | the Eldest, who mends him |
+| The blue house | the lamplighter |
+| The nest | a child, and the furthest view there is |
+
+- **One set of numbers** (`boughs.ts`): where every trunk, deck, house and bridge is. What is
+  drawn, what is walked on, what is solid and what throws shade all read it from there.
+- **Up and down are one picture.** The decks are drawn as part of the moor from either place
+  (`treehouses.ts`, by way of `drawBoughs` in `render.ts`). Up there is a realm of its own
+  (`canopy.ts`), which is the same ground moved over. So the ladder is climbed out of doors with no cut
+  or fade, and he is handed over at the top between one frame and the next.
+- **Real shapes.** Trunks, decks, thatch and bridges are worked out for each pixel
+  (`solids.ts`), so he can walk round them and look in at a door. Nothing up there is a flat cut-out
+  but the plants, the lamps and the people.
+- **Trees must not rear up at him.** The user: "i dont like the way the other trees pop up
+  towards you as you walk around he platforms". Two causes. From a height the foot of a near
+  tree was held at the bottom of the picture (`collectBillboards`), which pushed it up as he
+  came nearer and then dropped it 56 rows at once. And some trees stood taller than the decks
+  beside them. Now the foot is let go by degrees as he climbs, and `underRail` in `enchanted.ts` keeps
+  every tree within 210 of a deck below his eye, so that it goes down out of sight as he comes near.
+  Check both by walking the decks a unit at a time: no treetop may go up as he comes nearer.
+
 ## Music and panel (built 2026-12-22, music by place 2026-12-23)
 
 Fourteen tunes. How one is written down is `lib/rpg/notation.ts`, the tunes are

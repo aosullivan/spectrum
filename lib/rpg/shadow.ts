@@ -22,6 +22,7 @@ import { stillOf } from "@/lib/rpg/redrawn";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
+import { shadeOfBoughs } from "@/lib/rpg/enchanted";
 import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
 import { CRAG_BOXES } from "@/lib/rpg/crag";
@@ -232,6 +233,18 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
           mask[j * N + k] = 1;
           any = true;
         }
+      }
+    }
+  }
+
+  // The treehouses are neither sprites nor boxes, and say for themselves.
+  const under = shadeOfBoughs(ox, oy, TILE, AX * REACH, AY * REACH);
+  if (under) {
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        if (!under(ox + (i + 0.5) / RES, oy + (j + 0.5) / RES)) continue;
+        mask[j * N + i] = 1;
+        any = true;
       }
     }
   }

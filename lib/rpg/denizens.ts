@@ -11,6 +11,7 @@ import {
   WATER_SPIRIT,
   WATER_SPIRIT_FRAMES,
 } from "@/lib/rpg/bestiary";
+import { LADDER } from "@/lib/rpg/boughs";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import type { Actor } from "@/lib/rpg/interact";
 import {
@@ -123,6 +124,29 @@ const DENIZENS: readonly Denizen[] = [
       lines: [
         "STAND STILL A MOMENT. THERE - DID YOU HEAR IT? SPIDERS. THEY HUNT THE HOLLOWS AT NIGHT.",
         "THE WYRM TO THE WEST WILL NOT HARM YOU. IT IS LONELY, AND IT TALKS. THAT IS ALL IT DOES NOW.",
+      ],
+    },
+  }),
+
+  // One of the people of the treehouses, who is let down to keep the ladder.
+  denizen({
+    id: "ladder-keeper",
+    originX: LADDER.x - 34,
+    originY: LADDER.footY - 6,
+    roamX: 7,
+    roamY: 5,
+    rate: 0.17,
+    phase: 0.9,
+    sprite: ELF_ARCHER,
+    height: 26,
+    reach: 30,
+    label: "SPEAK TO THE KEEPER",
+    interaction: {
+      kind: "talk",
+      name: "THE LADDER KEEPER",
+      lines: [
+        "WELCOME TO THE ENCHANTED FOREST. THE LADDER IS THERE. IT GOES UP, AND THEN IF YOU ARE CAREFUL IT GOES DOWN.",
+        "WE LIVE UP TOP. EVERY HOUSE HAS A BRIDGE TO THE NEXT, AND EVERY DOOR IS OPEN. NOTHING THAT BITES CAN CLIMB.",
       ],
     },
   }),

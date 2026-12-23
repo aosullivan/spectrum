@@ -27,6 +27,8 @@ export type Interaction =
   | { kind: "stone"; which: number }
   /** Up a rope, or down it: which of the place's own. */
   | { kind: "climb"; rope: number }
+  /** The one out of doors, which is up from the moor or down to it (boughs.ts). */
+  | { kind: "ladder" }
   /** Something that wakes when it is touched, and changes the place (site.ts). */
   | { kind: "wake"; says: string }
   | { kind: "exit" };

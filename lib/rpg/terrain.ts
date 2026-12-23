@@ -3,6 +3,7 @@
 // keep their footing. Height is a pure function of world position — the same
 // determinism rule as the rest of the terrain.
 
+import { FOREST_POS, REACH } from "@/lib/rpg/boughs";
 import { HERMITAGE_POS, HERMITAGE_R } from "@/lib/rpg/hermitage";
 import {
   BONES_POS,
@@ -67,6 +68,8 @@ const APRONS: ReadonlyArray<{ x: number; y: number; r0: number; r1: number }> = 
   { x: BONES_POS.x, y: BONES_POS.y, r0: 130, r1: 250 },
   { x: TEMPLE_POS.x, y: TEMPLE_POS.y, r0: 220, r1: 350 },
   { x: MOUTH_POS.x, y: MOUTH_POS.y, r0: 165, r1: 290 },
+  // All of what is over it is drawn from ground at nought, so it is all level.
+  { ...FOREST_POS, r0: REACH, r1: REACH + 170 },
 ];
 
 /**

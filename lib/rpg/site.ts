@@ -10,7 +10,7 @@ import type { Inks } from "@/lib/rpg/skins";
 
 export type RealmId =
   | "keep" | "tower" | "loft" | "summit" | "under" | "heavens" | "roof"
-  | "gulch" | "trolls" | "maze" | "chasm" | "hovel";
+  | "gulch" | "trolls" | "maze" | "chasm" | "hovel" | "boughs";
 
 /** Where a way goes: into another such place, or out of doors. */
 export type Passage =
@@ -68,6 +68,8 @@ export interface Plan {
   ley?: number;
   /** The size of square it is mapped by, if it has passages narrower than most. */
   fine?: number;
+  /** Where she gets down from it to the moor, if that is not a way she can walk through. */
+  down?: { x: number; y: number };
   /** Nobody has a map of it: hers has only as much on it as she has walked. */
   unmapped?: boolean;
 }
