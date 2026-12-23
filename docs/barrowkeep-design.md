@@ -200,9 +200,13 @@ are kept only as a record of what not to do.
   was 24×32 for a day and the owner found it did not work: too big for the lanes.
   The swing is 24 wide.
 - **The others who go on two legs are 16×24 too**, over a box of 16×16 that meets the
-  walls, in [folk.mjs](../scripts/barrowkeep-v4/folk.mjs), two pictures of each. Beasts
-  are 16×16, the king 32×32, the great ones 32×40. Heads are drawn larger than feet, in
-  solid masses with black carved out for detail.
+  walls, in [folk.mjs](../scripts/barrowkeep-v4/folk.mjs), two pictures of each. Heads are
+  drawn larger than feet, in solid masses with black carved out for detail.
+- **Animals are 16×16** (crow and bat 16×12), **the king 32×32, the great ones 32×40**, in
+  [beasts.mjs](../scripts/barrowkeep-v4/beasts.mjs), redrawn 2026-12-23 to go with the
+  people below: side-on or three-quarter, never square on. An animal is one colour for
+  the head and one for the rest; the big ones have a colour to each cell. The worm is
+  green because it comes up beside a red wall, where a red one could not be seen.
 - **The seven who stand and talk** are 32×32 scenes in
   [people.mjs](../scripts/barrowkeep-v4/people.mjs), a colour to every cell (owner,
   2026-12-22, asking for late-80s Spectrum art; Stormlord, Myth, Rick Dangerous and Robin

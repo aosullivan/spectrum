@@ -31,7 +31,7 @@ const FAR_ROOMS = Number(/#define FAR_ROOMS \(\(const uint8_t \*\)(\d+)/.exec(SR
 const PACES = defined("HERO_PACES"), STRIDE = PACES * 2;      // what he covers in a step
 const CARRIED = PRIZES.slice(4).map((p) => p.flag), POWERS = ["BLADE", "MANTLE", "LIGHT", "VEIL"];
 const FLAME_LIT = 0x7e00, STACK_FLOOR = 0xbf01, [AWAY, FOLLOWS, HERE] = [0, 1, 2], [SWIFT, WARD, BLIND, TURNED, ROOTED] = [1, 2, 3, 4, 5];
-const FOES = { BOAR: [16, 0], HOUND: [16, 0], WOLF: [16, 0], GUARD: [24, -8], BONES: [24, -8], MAGE: [24, -8], CROW: [10, 3], BAT: [9, 3] };      // height, and top against its box
+const FOES = { BOAR: [16, 0], HOUND: [16, 0], WOLF: [16, 0], GUARD: [24, -8], BONES: [24, -8], MAGE: [24, -8], CROW: [12, 2], BAT: [12, 2] };      // height, and top against its box
 
 /** Is the speech box on his screen saying just this? */
 const pages = new Map(), reading = (g, say) => { if (!pages.has(say)) pages.set(say, quietly(() => { const s = new Screen(); wrap(say).forEach((row, j) => A.text(s, 1, 1 + j, row, YEL)); return s; })); const s = pages.get(say); for (let cy = 1; cy < 5; cy++) for (let cx = 1; cx < 31; cx++) if (cellBytes(s, cx, cy).join() !== g.cell(cx, cy).join()) return false; return true; };
@@ -477,7 +477,7 @@ const PARTS = {
     const g = await start(), { m } = g, back = (rows) => rows.map((l) => [...l].reverse().join("")), X = 88, Y = 24, W = 56, H = 24;          // as far as the foot of the wall: floor goes black underfoot
     const seen = () => Array.from({ length: H }, (_, j) => Array.from({ length: W }, (_, i) => { const px = X + i, py = Y + j; return m.peek(0x4000 + ((py & 0xc0) << 5) + ((py & 7) << 8) + ((py & 0x38) << 2) + (px >> 3)) & (0x80 >> (px & 7)) ? 1 : 0; }));
     const wrong = (wall, rows, x, y) => { const on = (i, j) => rows[j]?.[i] === "#", now = seen(); let n = 0; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const u = X + i - x, v = Y + j - y, cut = on(u - 1, v) || on(u + 1, v) || on(u, v - 1) || on(u, v + 1), inside = u >= 0 && v >= 0 && v < rows.length && u < rows[0].length; if (now[j][i] !== (on(u, v) ? 1 : cut && inside ? 0 : wall[j][i])) n++; } return n; };
-    const looks = { BOAR: A.BOAR, HOUND: A.HOUND, WOLF: A.HOUND, GUARD: T.GUARD, BONES: T.BONES, MAGE: T.MAGE, CROW: A.CROW, BAT: A.BAT }, bad = []; let n = 0;
+    const looks = { BOAR: A.BOAR, HOUND: A.HOUND, WOLF: A.WOLF, GUARD: T.GUARD, BONES: T.BONES, MAGE: T.MAGE, CROW: A.CROW, BAT: A.BAT }, bad = []; let n = 0;
     g.set("hero_x", 16); g.set("hero_y", 56); g.set("foe_kind", 0); g.set("foe_x", 220); g.set("foe_y", 144); g.set("foe_stun", 60); m.frames(8);
     const wall = seen(), painted = wall.flat().filter(Boolean).length;
     for (const [k, kind] of KINDS.entries()) for (const left of [1, 0]) for (const x of [96, 98, 100, 102]) {
@@ -503,12 +503,12 @@ const PARTS = {
     const g = await start(), { m } = g, back = (rows) => rows.map((l) => [...l].reverse().join(""));
     /** The colours a figure should have over bare floor: each cell that of the part over its middle. Spell is the hat of a sorcerer. */
     const tinted = (name, x, y, w, h, turned, spell = 0) => { const bad = [], t = F.TINTS[name]; for (let cy = y >> 3; cy <= (y + h - 1) >> 3; cy++) for (let cx = x >> 3; cx <= (x + w - 1) >> 3; cx++) {
-      let at = cx * 8 + 4 - x; if (turned) at = w - 1 - at; const row = Math.max(0, (cy * 8 + 4 - y) >> 3), part = F.partOf(at, w), v = t[row * 3 + part], got = m.peek(0x5800 + cy * 32 + cx);
+      let at = cx * 8 + 4 - x; if (turned) at = w - 1 - at; const row = Math.max(0, (cy * 8 + 4 - y) >> 3), v = F.tintAt(t, row, at, w), got = m.peek(0x5800 + cy * 32 + cx);
       if (got !== (v === F.SPELL_TINT ? spell : attrOf(v))) bad.push(`${name}${turned ? " turned" : ""} ${cx},${cy} is ${got}`);
     } return bad; }, dull = [];
     const seen = (x, y, w, h) => Array.from({ length: h }, (_, j) => Array.from({ length: w }, (_, i) => { const px = x + i, py = y + j; return m.peek(0x4000 + ((py & 0xc0) << 5) + ((py & 7) << 8) + ((py & 0x38) << 2) + (px >> 3)) & (0x80 >> (px & 7)) ? "#" : "."; }).join(""));
     const same = (rows, x, y) => seen(x, y, rows[0].length, rows.length).join() === rows.join();
-    const looks = { BOAR: [A.BOAR, A.BOAR_TROT], HOUND: [A.HOUND, A.HOUND_RUN], WOLF: [A.HOUND, A.HOUND_RUN], GUARD: [T.GUARD, T.GUARD_STEP], BONES: [T.BONES, T.BONES_STEP], MAGE: [T.MAGE, T.MAGE_CAST], CROW: [A.CROW, A.CROW_FLAP], BAT: [A.BAT, A.BAT_FLAP] }, bad = []; let n = 0;
+    const looks = { BOAR: [A.BOAR, A.BOAR_TROT], HOUND: [A.HOUND, A.HOUND_RUN], WOLF: [A.WOLF, A.WOLF_RUN], GUARD: [T.GUARD, T.GUARD_STEP], BONES: [T.BONES, T.BONES_STEP], MAGE: [T.MAGE, T.MAGE_CAST], CROW: [A.CROW, A.CROW_FLAP], BAT: [A.BAT, A.BAT_FLAP] }, bad = []; let n = 0;
     g.set("hero_x", 16); g.set("hero_y", 56);
     for (const [k, kind] of KINDS.entries()) for (const left of [1, 0]) for (const pose of [0, 1]) for (const x of [96, 98, 100, 102]) {
       g.set("foe_kind", k); g.set("foe_x", x); g.set("foe_y", 64); g.set("foe_left", left); g.set("foe_step", pose * (k < 6 ? 8 : 4)); g.set("foe_cast", pose ? 5 : 100); g.set("foe_stun", 20); g.set("foe_spell", 3); m.frames(6); n++; const [high, top] = FOES[kind]; dull.push(...tinted(kind, x, 64 + top, 16, high, !left, 0x44));
