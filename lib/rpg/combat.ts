@@ -330,8 +330,7 @@ export class Fray {
   readonly ended: { pack: string; x: number; y: number }[] = [];
   /** Seconds left of being let alone. */
   lull = BREATHER;
-  /** The last of a lair has fallen since anything was last after her. */
-  private won = false;
+  /** Whether anything was after her a moment ago. */
   private roused = false;
   private gap = 0;
   private dice = 1;
@@ -366,7 +365,7 @@ export class Fray {
     this.marks = [];
     this.hush = 0;
     this.lull = BREATHER;
-    this.won = this.roused = false;
+    this.roused = false;
   }
 
   private revive(f: Foe): void {
@@ -432,8 +431,7 @@ export class Fray {
     // One fight at a time, and then a rest from it.
     this.lull = Math.max(0, this.lull - dt);
     if (this.roused && !after) {
-      this.lull = this.won ? LULL : BREATHER;
-      this.won = false;
+      this.lull = Math.max(this.lull, BREATHER);
     }
     this.roused = after !== null;
     const wary = (f: Foe) => this.lull > 0 || (after !== null && after !== f.pack);
@@ -787,7 +785,9 @@ export class Fray {
     f.diedAt = t;
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
       this.ended.push({ pack: f.pack, x: f.x, y: f.y });
-      this.won = true;
+      // Here, not when the fight is seen to end: a blast can clear a lair that
+      // never woke, and there is no fight to end.
+      this.lull = LULL;
     }
   }
 
