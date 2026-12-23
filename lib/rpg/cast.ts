@@ -6,7 +6,7 @@
 // are a hundred to the figure's height, feet at the bottom, x from the middle.
 
 import {
-  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
+  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, LAMPLIGHTER, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
 } from "@/lib/rpg/bestiary";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
@@ -892,6 +892,72 @@ const shade: Figure = {
   },
 };
 
+const COAT = mat(0.55, K, M, BM, BM);
+const WAN = mat(0.5, B, W, BW, BW);
+const COLD: Material = { inks: [G, BG, BC, BW], blend: 0.8, glows: true };
+/**
+ * All hat and coat and pole, and where the rest of him should be there is a
+ * lamp of his own, burning green in the cage of his ribs.
+ */
+const lamplighter: Figure = {
+  aspect: 1.06, frames: 10, fps: 6,
+  build(c, p, stance) {
+    const a = p * TAU;
+    const f = stance ? 0 : Math.sin(a) * 1.1;
+    const low = stance === "strike" ? 5 : stance === "wind" ? 2 : 0;
+    // The pole, and what hangs off the end of it.
+    const pole = (x0: number, y0: number, x1: number, y1: number, drop: number) => {
+      c.limb(x0, y0, x1, y1, 1.7, 1.7, WOOD, { lift: 0.25 });
+      const lean = x1 < x0 ? -1 : 1;
+      c.limb(x1, y1, x1 + lean * 7, y1 + 2, 1.3, 1.3, STEEL).limb(x1 + lean * 7, y1 + 2, x1 + lean * 8, y1 + drop, 1, 1, STEEL, { fused: true });
+      const [bx, by] = [x1 + lean * 8, y1 + drop];
+      c.drape([[by, bx - 2, bx + 2], [by + 5, bx - 4.6, bx + 4.6], [by + 11, bx - 5.4, bx + 5.4], [by + 14, bx - 8, bx + 8]], GOLD, { lift: 0.1 });
+    };
+    if (stance === "wind") pole(30, 40, -34, 3, 2);
+    else if (!stance) pole(27, 96, 31 + f, 4, 4);
+    else if (stance === "perch") pole(12, 60, 40, -2, 3);
+    // Coat-tails, that never get as far as the ground.
+    for (let i = -3; i <= 3; i++) {
+      const sway = Math.sin(a + i * 1.2) * 2.6;
+      c.limb(i * 4.4, 66, i * 6.4 + sway, 86 + ((i * 5) % 4) + 7 * (1 - Math.abs(i) / 4), 5, 0.6, COAT, { lift: i % 2 ? -0.12 : 0.06 });
+    }
+    c.drape([[38 + low, -11, 11], [52, -13, 13], [72, -18, 18]], COAT, { folds: 4, foldDepth: 0.26, phase: a * 0.3 });
+    // It hangs open on the light in him.
+    c.plate([[-5, 40 + low], [5, 40 + low], [6.4, 58], [0, 65], [-6.4, 58]], mat(0, K, K), 0, { fused: true });
+    c.ball(0, 51 + low * 0.5, 4.4, 7.4, COLD, { fused: true });
+    c.limb(0, 53, Math.sin(a * 2) * 0.9, 43 + low + Math.sin(a) * 0.8, 2.6, 0.6, { inks: [BW, BW], glows: true }, { fused: true });
+    for (const y of [45, 50, 55]) c.cut(-5.4, y + low * 0.5, 5.4, y + low * 0.5, K);
+    c.ball(-12, 41 + low, 6.4, 5.4, COAT, { lift: 0.08 }).ball(12, 41 + low, 6.4, 5.4, COAT, { lift: 0.08 });
+    const arm = (x0: number, x1: number, y1: number, x2: number, y2: number) => {
+      c.limb(x0, 42 + low, x1, y1, 4.4, 3.8, COAT, { lift: 0.06 }).limb(x1, y1, x2, y2, 3.8, 3, COAT, { fused: true, lift: 0.06 });
+      c.ball(x2, y2, 3.2, 3, WAN);
+    };
+    if (stance === "wind") {
+      arm(-13, -24, 34, -14, 15);
+      arm(13, 25, 38, 13, 30);
+    } else if (stance === "strike") {
+      arm(-13, -22, 58, -13, 70);
+      arm(13, 24, 58, 12, 68);
+      pole(-34, 60, 40, 74, 1);
+    } else if (stance === "perch") {
+      arm(-13, -26, 32, -30, 14);
+      arm(13, 24, 34, 24, 34);
+    } else {
+      arm(-13, -20, 56 + f, -13, 66 + f);
+      arm(13, 23, 52, 28, 42);
+    }
+    // A long face, a longer beard, and a hat that was somebody's best.
+    c.ball(0, 28 + low, 8, 9.6, WAN);
+    c.drape([[32 + low, -6, 6], [42 + low, -5, 5], [55 + low, -0.6, 0.6]], WAN, { folds: 3, ragged: 1.4, lift: -0.05 });
+    c.ball(-3.4, 27 + low, 2.4, 2.8, mat(0, K, K), { fused: true }).ball(3.4, 27 + low, 2.4, 2.8, mat(0, K, K), { fused: true });
+    c.spot(-3.2, 27.4 + low, 1.1, BG).spot(3.2, 27.4 + low, 1.1, BG);
+    c.limb(0, 27 + low, 0.4, 32 + low, 1.1, 1.7, WAN, { lift: 0.1 });
+    c.ball(0, 20.5 + low, 14.5, 3.4, SHROUD, { lift: 0.12 });
+    c.drape([[-5 + low, -8.6, 8.6], [8 + low, -7.4, 7.4], [20 + low, -8.4, 8.4]], SHROUD, { lift: 0.12 });
+    c.limb(-8, 16.4 + low, 8, 16.4 + low, 1.7, 1.7, COAT, { fused: true });
+  },
+};
+
 const seer: Figure = {
   aspect: 0.9, frames: 8, fps: 5,
   build(c, p) {
@@ -1113,6 +1179,7 @@ const CAST = new Map<Sprite, Figure>([
   [TROLL_OLD, trollOld],
   [BULL, bull],
   [DEVIL, devil],
+  [LAMPLIGHTER, lamplighter],
   [NPC_WITCH, witch],
   [NPC_NOMAD, nomad],
   [CAT, cat],

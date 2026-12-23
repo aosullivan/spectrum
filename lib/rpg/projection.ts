@@ -199,6 +199,8 @@ export interface Billboard {
   flash?: "hurt" | "glint" | "held";
   /** Stopped at this moment: it does not breathe or sway. */
   stopped?: number;
+  /** Not all there: what is behind it shows through. */
+  sheer?: boolean;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
   /**
@@ -253,6 +255,7 @@ export function collectBillboards(
     framedAtHud?: boolean;
     glow?: boolean;
     highlight?: boolean;
+    sheer?: boolean;
     energy?: number;
     flash?: "hurt" | "glint" | "held";
     mirror?: boolean;
@@ -360,6 +363,7 @@ export function collectBillboards(
       framedAtHud,
       glow: it.glow,
       highlight: it.highlight,
+      sheer: it.sheer,
       energy: it.energy,
       flash: it.flash,
       mirror: it.mirror,
@@ -407,7 +411,7 @@ export function collectBillboards(
         ? sceneryMap(it.sprite, it.z)
         : null;
     const art = low && it.scenery && !it.wood && !it.modelled ? rimLit(it.sprite, it.sunSide) : it.sprite;
-    const dither = it.landmark || inks
+    const dither = it.sheer ? 1 : it.landmark || inks
       ? 0
       : LOOK.shades
         ? band > 2

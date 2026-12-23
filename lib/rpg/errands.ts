@@ -27,7 +27,7 @@ import {
   type Spot,
 } from "@/lib/rpg/lands";
 import { floorIn, placeIn, realmAt } from "@/lib/rpg/realms";
-import { GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP, TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_STONE_POS, GULCH_DOORSTEP, HOVEL_DOORSTEP, KEEP_DOORSTEP, TOWER_DOORSTEP, TOWER_POS } from "@/lib/rpg/thresholds";
 import { CAMP_POS, CIRCLE_POS, GRAVES_POS, ROOKERY_POS } from "@/lib/rpg/world";
 
 // --------------------------------------------------------------- the stones
@@ -68,6 +68,7 @@ export const TITLES: Readonly<Record<string, string>> = {
   trolls: "THE TROLLS",
   bull: "THE BULL",
   mouth: "THE ONE UNDER THE SAND",
+  lamplighter: "THE LAMPLIGHTER",
 };
 /** And what there is to be said with one of them out of the way. */
 export const WITH_THEM_GONE: Readonly<Record<string, string>> = {
@@ -75,6 +76,7 @@ export const WITH_THEM_GONE: Readonly<Record<string, string>> = {
   crown: "   LOOK UP",
   queen: "   TAKE THE COAL",
   bull: "   TAKE THE THREAD",
+  lamplighter: "   TAKE THE LAMP",
 };
 
 /** The stones themselves, as they stand: dark, or with the light back in them. */
@@ -384,6 +386,18 @@ const THINGS: Readonly<Record<string, { sprite: Sprite; says: string }>> = {
   BELL: { sprite: ITEM_BELL, says: "A HAND BELL. IT IS THE REEDCUTTER'S." },
   "SUN MASK": { sprite: ITEM_MASK, says: "A FACE OF BEATEN GOLD, AND IT IS WARM. THE NOMAD WILL WANT THIS." },
   HORN: { sprite: ITEM_HORN, says: "A WATCHMAN'S HORN. THE LOOKOUT WILL WANT IT BACK." },
+};
+
+/** By the cliff, for anybody who comes across it and wonders. */
+export const CLIFF_STONE: Actor = {
+  id: "cliff-stone", ...CLIFF_STONE_POS, sprite: MENHIR, height: 40, reach: 40, scenery: true, label: "READ THE STONE",
+  interaction: {
+    kind: "talk", name: "CUT IN THE STONE",
+    lines: [
+      "THE LAMPLIGHTER GOES UP AT DUSK, TO SET A LIGHT FOR SOMEBODY WHO DID NOT COME HOME.",
+      "HE GOES IN ON THE SOUTH SIDE, WHERE THE IVY IS THICKEST. HE HAS BEEN DEAD A HUNDRED YEARS. HE STILL GOES UP.",
+    ],
+  },
 };
 
 /** The things people have lost, lying where they lost them. */

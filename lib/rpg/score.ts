@@ -34,6 +34,7 @@ const PROGRAMME: Readonly<Record<Scene, readonly TuneId[]>> = {
   maze: ["turning", "feet"],
   chasm: ["above", "ley"],
   hovel: ["pot"],
+  cliff: ["above", "high"],
 
   fight: ["stand", "ride"],
   great: ["huge"],

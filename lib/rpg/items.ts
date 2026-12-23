@@ -2,7 +2,7 @@
 // String bitmaps, one char per pixel, '.' transparent.
 
 import { B, BC, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { sprite } from "@/lib/rpg/screen";
+import { sprite, type Sprite } from "@/lib/rpg/screen";
 
 /**
  * The quest artifact: an open torc of twisted gold.
@@ -292,3 +292,5 @@ export const ITEM_COAL = sprite(
   ],
   METAL,
 );
+/** The one that never goes out; only a name, for things.ts to model. */
+export const ITEM_LAMP: Sprite = { ...ITEM_LANTERN };

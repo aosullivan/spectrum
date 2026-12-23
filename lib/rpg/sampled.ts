@@ -133,6 +133,24 @@ const PATCHES: Record<Cue, Patch> = {
     gain: 0.3,
     notes: [...run("harp", [7, 14, 19], 0.05, 0.2), { say: "breath", len: 0.16, hz: 900, to: 4200, vol: 0.8, attack: 0.01, release: 0.1 }],
   },
+  // Gas catching, and the glass ringing with it.
+  lamp: {
+    gain: 0.3,
+    notes: [
+      { say: "breath", len: 0.26, hz: 420, to: 2400, vol: 0.9, attack: 0.05, release: 0.14 },
+      { say: "bell", at: 0.08, len: 0.5, hz: step(24), vol: 0.7, release: 0.4 },
+      { say: "bell", at: 0.15, len: 0.6, hz: step(31), vol: 0.45, release: 0.5 },
+    ],
+  },
+  // A bell with nothing in it, let down over a flame.
+  snuff: {
+    gain: 0.34,
+    notes: [
+      { say: "breath", len: 0.42, hz: 3000, to: 260, vol: 0.9, attack: 0.01, release: 0.3 },
+      { say: "bell", len: 0.4, hz: step(-5), to: step(-9), vol: 0.6, release: 0.3 },
+      { say: "drum", at: 0.03, len: 0.16, hz: 110, to: 50, vol: 0.6 },
+    ],
+  },
   // High, short and always the same: it is the sound she dodges by.
   warn: {
     gain: 0.28,
