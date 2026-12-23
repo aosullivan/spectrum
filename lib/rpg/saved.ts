@@ -14,7 +14,8 @@ export interface Keeper {
 }
 
 export interface Saved {
-  v: 1;
+  /** 1 was the smaller moor, before 23 December 2026: out of doors, `at` means nothing on this one. */
+  v: 1 | 2;
   at: { x: number; y: number; yaw: number };
   life: number;
   power: number;
@@ -47,7 +48,7 @@ export function readSaved(text: string | null): Saved | null {
   try {
     const s = JSON.parse(text) as Partial<Saved> | null;
     const whole =
-      s?.v === 1 &&
+      (s?.v === 1 || s?.v === 2) &&
       number(s.at?.x) && number(s.at?.y) && number(s.at?.yaw) &&
       (s.goal === undefined || word(s.goal)) &&
       number(s.life) && number(s.power) && number(s.known) && word(s.waystone) &&

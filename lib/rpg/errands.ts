@@ -99,7 +99,7 @@ export const WAYSTONES: readonly Waystone[] = [
   { id: "way-fells", name: "THE LOOKOUT", x: LOOKOUT_POS.x - 46, y: LOOKOUT_POS.y + 26 },
   { id: "way-waste", name: "THE LAST POST", x: LASTPOST_POS.x - 40, y: LASTPOST_POS.y + 34 },
   { id: "way-desert", name: "THE OASIS", x: OASIS_POS.x + 24, y: OASIS_POS.y + 60 },
-  { id: "way-town", name: "THE TOWN SQUARE", x: 684, y: 104 },
+  { id: "way-town", name: "THE TOWN SQUARE", x: 1084, y: 104 },
   { id: "way-tower", name: "THE BLACK TOWER", x: TOWER_POS.x + 74, y: TOWER_POS.y - 176 },
   { id: "way-under", name: "THE UNDERWORLD", ...placeIn("under", 408, 104) },
 ];
@@ -148,7 +148,7 @@ export interface Errand {
 export const ERRANDS: readonly Errand[] = [
   {
     id: "road", giver: "village-innkeeper", who: "INNKEEPER", short: "CLEAR THE ROAD", goal: "DRIVE THE GOBLINS OFF THE ROAD", lair: "road",
-    at: { x: 122, y: 467 },
+    at: { x: 150, y: 821 },
     ask: ["THREE GOBLINS HAVE A CART OF MINE ON THE ROAD, SOUTH AND WEST OF HERE. SEE THEM OFF AND I WILL FILL YOUR SATCHEL."],
     waiting: "ARE THE GOBLINS STILL ON THE ROAD? THEN SO IS MY CART.",
     thanks: "I SAW THE LIGHTNING FROM HERE. TAKE ALL THE SCROLLS YOU CAN CARRY.",

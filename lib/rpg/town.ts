@@ -11,11 +11,11 @@ import type { Box } from "@/lib/rpg/structures";
 import { houseBoxes, houseLeaf, type Doorway, type House } from "@/lib/rpg/village";
 
 /** The middle of its walls, all the way round. */
-export const TOWN = { x0: 500, x1: 985, y0: -48, y1: 352 } as const;
+export const TOWN = { x0: 900, x1: 1385, y0: -48, y1: 352 } as const;
 export const TOWN_POS = { x: (TOWN.x0 + TOWN.x1) / 2, y: (TOWN.y0 + TOWN.y1) / 2 } as const;
-export const SQUARE = { x0: 664, x1: 900, y0: 64, y1: 178 } as const;
+export const SQUARE = { x0: 1064, x1: 1300, y0: 64, y1: 178 } as const;
 const STREET = 128;
-const LANE = 645;
+const LANE = 1045;
 export const WALL_TOP = 50;
 
 export function inTown(x: number, y: number, over = 0): boolean {
@@ -47,28 +47,28 @@ const house = (id: string, turn: number, x: number, face: number, w: number, d: 
 });
 
 /** The one with a sign, and a door that opens. */
-const TAVERN = house("tavern", 0, 744, 178, 160, 160, {
+const TAVERN = house("tavern", 0, 1144, 178, 160, 160, {
   doorW: 28, doorH: 46, chimney: -58, wash: BR, roofing: "tile", eave: 86, rise: 8,
   windows: { south: [47, 113], west: [80], east: [64] },
 });
 export const TOWN_HOUSES: readonly House[] = [
   // The street in.
-  house("chandler", 0, 571, 160, 110, 96, { roofing: "slate", wash: BB, windows: { south: [23, 87], west: [], east: [48] } }),
-  house("cooper", 2, 571, 96, 110, 96, { lived: false, windows: { south: [23, 87], west: [48], east: [48] }, eave: 58, rise: 8 }),
+  house("chandler", 0, 971, 160, 110, 96, { roofing: "slate", wash: BB, windows: { south: [23, 87], west: [], east: [48] } }),
+  house("cooper", 2, 971, 96, 110, 96, { lived: false, windows: { south: [23, 87], west: [48], east: [48] }, eave: 58, rise: 8 }),
   // Round the square.
   TAVERN,
-  house("weaver", 0, 884, 178, 96, 104, { wash: BG, roofing: "tile", windows: { south: [19, 77], west: [], east: [] }, eave: 80, chimney: 34 }),
-  house("baker", 2, 726, 64, 100, 96, { wash: BW, roofing: "slate", eave: 80, windows: { south: [20, 80], west: [48], east: [] } }),
-  house("smith", 2, 834, 64, 100, 96, { eave: 56, rise: 9, chimney: -34, roofing: "tile" }),
+  house("weaver", 0, 1284, 178, 96, 104, { wash: BG, roofing: "tile", windows: { south: [19, 77], west: [], east: [] }, eave: 80, chimney: 34 }),
+  house("baker", 2, 1126, 64, 100, 96, { wash: BW, roofing: "slate", eave: 80, windows: { south: [20, 80], west: [48], east: [] } }),
+  house("smith", 2, 1234, 64, 100, 96, { eave: 56, rise: 9, chimney: -34, roofing: "tile" }),
   // The hall, across the end of it.
   {
     ...house("hall", 1, 0, 0, 116, 72, { roofing: "slate", wash: M, eave: 88, rise: 9, chimney: 999, windows: { south: [22, 94], west: [], east: [] } }),
-    x: 936, y: 106, doorW: 30, doorH: 46,
+    x: 1336, y: 106, doorW: 30, doorH: 46,
   },
 ];
 
 /** The bell tower at the back of the hall. */
-export const BELFRY = { x: 954, y: 106, half: 19, top: 132, spire: 214 } as const;
+export const BELFRY = { x: 1354, y: 106, half: 19, top: 132, spire: 214 } as const;
 
 // ------------------------------------------------------------ walls and gates
 
@@ -121,15 +121,15 @@ export interface Stall {
   cloth: number;
 }
 export const STALLS: readonly Stall[] = [
-  { x: 700, y: 156, turn: 0, cloth: BR },
-  { x: 832, y: 154, turn: 0, cloth: BB },
-  { x: 836, y: 88, turn: 2, cloth: BG },
+  { x: 1100, y: 156, turn: 0, cloth: BR },
+  { x: 1232, y: 154, turn: 0, cloth: BB },
+  { x: 1236, y: 88, turn: 2, cloth: BG },
 ];
 export const STALL = { w: 40, d: 14, top: 12, eave: 30, ridge: 38 } as const;
-export const FOUNTAIN = { x: 772, y: 118, r: 21, lip: 9 } as const;
+export const FOUNTAIN = { x: 1172, y: 118, r: 21, lip: 9 } as const;
 /** Lamps on posts, where the ways meet. */
 export const LAMPS: ReadonlyArray<readonly [number, number]> = [
-  [672, 172], [672, 72], [892, 172], [540, 154], [610, 102], [666, 316],
+  [1072, 172], [1072, 72], [1292, 172], [940, 154], [1010, 102], [1066, 316],
 ];
 
 const HOUSE_BOXES = TOWN_HOUSES.flatMap((h) => houseBoxes(h).map((b) => turned(h.turn ?? 0, h, b)));

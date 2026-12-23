@@ -56,14 +56,14 @@ interface Sheet {
   col: number;
   row: number;
 }
-const WIDE = 1780;
-const TALL = 1640;
+const WIDE = 3115;
+const TALL = 2870;
 const SHEETS: Readonly<Record<Land, Sheet>> = {
-  moor: { x0: -780, y0: -60, col: 0, row: 0 },
-  mire: { x0: -780 - WIDE, y0: -60, col: -1, row: 0 },
-  waste: { x0: -780 + WIDE, y0: -60, col: 1, row: 0 },
-  fells: { x0: -780, y0: -60 + TALL, col: 0, row: 1 },
-  desert: { x0: -780, y0: -60 - TALL, col: 0, row: -1 },
+  moor: { x0: -1365, y0: -105, col: 0, row: 0 },
+  mire: { x0: -1365 - WIDE, y0: -105, col: -1, row: 0 },
+  waste: { x0: -1365 + WIDE, y0: -105, col: 1, row: 0 },
+  fells: { x0: -1365, y0: -105 + TALL, col: 0, row: 1 },
+  desert: { x0: -1365, y0: -105 - TALL, col: 0, row: -1 },
 };
 const LANDS = Object.keys(SHEETS) as Land[];
 
@@ -84,7 +84,7 @@ export function sheetBeside(from: Land, right: number, up: number): Land | null 
 export function sheetLight(sheet: Land, x: number, y: number): { x: number; y: number } {
   if (sheet === "moor" && landAt(x, y) === "moor") return { x, y };
   const { x0, y0 } = SHEETS[sheet];
-  return sheet === "moor" ? { x: 0, y: 700 } : { x: x0 + WIDE / 2, y: y0 + TALL / 2 };
+  return sheet === "moor" ? { x: 0, y: 1225 } : { x: x0 + WIDE / 2, y: y0 + TALL / 2 };
 }
 
 /** Where the chart is drawn, and the column beside it. */
@@ -144,7 +144,7 @@ const PLACES: Readonly<Record<Land, readonly Place[]>> = {
     { pos: KEEP_POS, name: "THE KEEP", side: 1, dy: 0, built: true },
     { pos: VILLAGE_POS, name: "VILLAGE", side: 1, dy: -8, built: true },
     { pos: HENGE_POS, name: "THE HENGE", side: -1, dy: 0, built: false },
-    { pos: TOWN_POS, name: "THE TOWN", side: -1, dy: -13, built: true },
+    { pos: TOWN_POS, name: "THE TOWN", side: -1, dy: -20, built: true },
     { pos: TOWER_POS, name: "BLACK TOWER", side: 1, dy: -9, built: true },
     { pos: HERMITAGE_POS, name: "THE HERMITAGE", side: -1, dy: -16, built: true },
     { pos: GROVE_POS, name: "GROVE", side: 1, dy: 0, built: false },

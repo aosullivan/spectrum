@@ -19,13 +19,13 @@ export type Land = "moor" | "mire" | "fells" | "waste" | "desert";
 export type LeyLand = Exclude<Land, "moor" | "desert">;
 
 /** Where one land has become the next, and how far either side it takes. */
-const MIRE_X = -980;
-const WASTE_X = 1240;
-const FELLS_Y = 1760;
-const DESERT_Y = -420;
-const FRAY = 100;
+const MIRE_X = -1715;
+const WASTE_X = 2170;
+const FELLS_Y = 3080;
+const DESERT_Y = -735;
+const FRAY = 150;
 /** Sand blows about. It is further from all moor to all desert. */
-const DRIFT = 130;
+const DRIFT = 200;
 
 function smooth(v: number, lo: number, hi: number): number {
   const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
@@ -61,36 +61,36 @@ export const LAND_NAMES: Readonly<Record<Land, string>> = {
 // ------------------------------------------------------------------ the mire
 
 /** Where the reedcutter has his fire, just inside. */
-export const REEDCUTTER_POS: Spot = { x: -1190, y: 700 };
-export const HOLLOW_POS: Spot = { x: -1430, y: 400 };
-export const SUNKEN_POS: Spot = { x: -1520, y: 1120 };
-export const CARRION_POS: Spot = { x: -1860, y: 560 };
-export const RING_POS: Spot = { x: -2120, y: 940 };
+export const REEDCUTTER_POS: Spot = { x: -2000, y: 1170 };
+export const HOLLOW_POS: Spot = { x: -2630, y: 560 };
+export const SUNKEN_POS: Spot = { x: -2800, y: 2010 };
+export const CARRION_POS: Spot = { x: -3260, y: 960 };
+export const RING_POS: Spot = { x: -3700, y: 1750 };
 
 // ----------------------------------------------------------------- the fells
 
-export const LOOKOUT_POS: Spot = { x: -30, y: 1910 };
-export const BARROWS_POS: Spot = { x: -480, y: 2290 };
-export const SNOWCAMP_POS: Spot = { x: 570, y: 2170 };
-export const WATCHTOWER_POS: Spot = { x: 460, y: 2670 };
-export const CAIRN_POS: Spot = { x: 80, y: 2870 };
+export const LOOKOUT_POS: Spot = { x: -50, y: 3340 };
+export const BARROWS_POS: Spot = { x: -840, y: 4010 };
+export const SNOWCAMP_POS: Spot = { x: 1000, y: 3800 };
+export const WATCHTOWER_POS: Spot = { x: 805, y: 4670 };
+export const CAIRN_POS: Spot = { x: 140, y: 5020 };
 
 // ----------------------------------------------------------------- the waste
 
-export const LASTPOST_POS: Spot = { x: 1370, y: 740 };
-export const RAIDERS_POS: Spot = { x: 1640, y: 430 };
-export const CINDER_POS: Spot = { x: 2330, y: 620 };
-export const SLAG_POS: Spot = { x: 2300, y: 1420 };
-export const FORT_POS: Spot = { x: 1900, y: 1190 };
+export const LASTPOST_POS: Spot = { x: 2400, y: 1295 };
+export const RAIDERS_POS: Spot = { x: 2850, y: 750 };
+export const CINDER_POS: Spot = { x: 4080, y: 1100 };
+export const SLAG_POS: Spot = { x: 4310, y: 2650 };
+export const FORT_POS: Spot = { x: 3310, y: 2085 };
 
 // ---------------------------------------------------------------- the desert
 
 /** The one green place in it, and the pool that makes it so. */
-export const OASIS_POS: Spot = { x: 170, y: -760 };
+export const OASIS_POS: Spot = { x: 300, y: -1330 };
 export const POOL_POS: Spot = { x: OASIS_POS.x + 58, y: OASIS_POS.y - 24 };
-export const BONES_POS: Spot = { x: -330, y: -1000 };
-export const TEMPLE_POS: Spot = { x: 590, y: -1210 };
-export const MOUTH_POS: Spot = { x: 30, y: -1500 };
+export const BONES_POS: Spot = { x: -580, y: -1750 };
+export const TEMPLE_POS: Spot = { x: 1030, y: -2120 };
+export const MOUTH_POS: Spot = { x: 50, y: -2625 };
 
 /** How far out from the middle of the pool a place is: 1 is the edge of the water. */
 export function fromPool(x: number, y: number): number {
@@ -135,19 +135,19 @@ export const PLACES_BEYOND: ReadonlyArray<Spot & { r: number; name: string; open
 
 /** Trodden ways, from where they leave the ley to what they lead to. */
 export const TRACKS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
-  [[0, 760], [-150, 752], [-400, 735], [-700, 748], [-980, 716], [-1160, 664], [-1480, 760], [-1780, 830], [-1960, 910], [-2060, 930]],
-  [[0, 760], [180, 806], [430, 846], [640, 822], [720, 726], [800, 672], [910, 668], [1100, 716], [1320, 770], [1600, 800], [1830, 930], [1900, 1040]],
-  [[-400, 735], [-520, 700], [-690, 770], [-752, 880], [-716, 1000], [-700, 1060]],
-  [[-222, 1400], [-380, 1436], [-560, 1430], [-690, 1452], [-720, 1520]],
-  [[-1160, 664], [-1218, 742], [-1296, 800], [-1310, 876]],
-  [[0, 128], [180, 118], [330, 132], [476, 128]],
-  [[645, 376], [664, 402], [724, 470], [742, 580], [722, 660], [720, 726]],
-  [[-20, 1150], [-190, 1204], [-222, 1400], [-206, 1590], [-100, 1730], [-20, 1850], [40, 2140], [60, 2440], [80, 2780]],
+  [[0, 1330], [-273, 1330], [-693, 1259], [-1223, 1305], [-1715, 1253], [-1970, 1134], [-2590, 1330], [-3115, 1453], [-3540, 1720], [-3640, 1740]],
+  [[0, 1330], [326, 1388], [750, 1671], [1028, 1559], [1270, 1293], [1400, 1176], [1593, 1169], [1925, 1253], [2350, 1325], [2800, 1400], [3238, 1813], [3310, 1935]],
+  [[-693, 1259], [-939, 1205], [-1182, 1369], [-1311, 1540], [-1241, 1885], [-1225, 1945]],
+  [[-222, 2450], [-619, 2509], [-1042, 2569], [-1230, 2652], [-1260, 2720]],
+  [[-1970, 1134], [-2028, 1212], [-2162, 1315], [-2270, 1586]],
+  [[0, 128], [238, 156], [490, 212], [876, 128]],
+  [[1045, 376], [1064, 402], [1140, 520], [1270, 760], [1330, 1010], [1290, 1180], [1270, 1293]],
+  [[-20, 2200], [-190, 2254], [-222, 2450], [-208, 2642], [-137, 2903], [-40, 3280], [70, 3745], [105, 4270], [140, 4930]],
   // South, and in among the dunes.
-  [[24, 20], [44, -120], [104, -300], [92, -470], [128, -640], [150, -716]],
-  [[128, -640], [40, -790], [-110, -910], [-176, -990], [-262, -1000]],
-  [[128, -640], [72, -742], [70, -850], [260, -990], [430, -1000], [500, -962], [576, -960]],
-  [[70, -850], [70, -1040], [90, -1210], [40, -1370]],
+  [[24, 20], [51, -139], [182, -525], [161, -822], [258, -1209], [280, -1286]],
+  [[258, -1209], [167, -1361], [-193, -1593], [-411, -1739], [-512, -1750]],
+  [[258, -1209], [202, -1312], [197, -1423], [455, -1732], [843, -1874], [925, -1829], [1015, -1853]],
+  [[197, -1423], [98, -1796], [158, -2117], [60, -2495]],
 ];
 export const TRACK_HALF = 11;
 
@@ -198,14 +198,14 @@ export function offTrack(x: number, y: number): number {
  */
 export const WAYMARKS: readonly Spot[] = TRACKS.flatMap((way) => {
   const out: Spot[] = [];
-  let left = 150;
+  let left = 230;
   let side = 1;
   for (let i = 1; i < way.length; i++) {
     const [ax, ay] = way[i - 1];
     const dx = way[i][0] - ax;
     const dy = way[i][1] - ay;
     const len = Math.hypot(dx, dy);
-    for (; left < len; left += 235) {
+    for (; left < len; left += 330) {
       const t = left / len;
       out.push({ x: ax + dx * t + (dy / len) * 22 * side, y: ay + dy * t - (dx / len) * 22 * side });
       side = -side;

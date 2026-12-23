@@ -49,7 +49,7 @@ import { WATCHTOWER_TOP } from "@/lib/rpg/ruins";
 import { airAt, floorAt, inSight, resolveMove, standsAt } from "@/lib/rpg/footing";
 import { midAt } from "@/lib/rpg/gulch";
 import { placeIn, whichRealm } from "@/lib/rpg/realms";
-import { CAMP_POS, GRAVES_POS, HENGE_POS, ROOKERY_POS } from "@/lib/rpg/world";
+import { CAMP_POS, GRAVES_POS, HENGE_POS, KEEP_POS, ROOKERY_POS } from "@/lib/rpg/world";
 
 export type Kind = "goblin" | "orc" | "ghoul" | "spider" | "wraith" | "raven" | "gargoyle" | "troll" | "bull" | "devil";
 
@@ -179,9 +179,9 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
 }>>> = {
   // Waiting by the road north, off to one side of it.
   road: [
-    { kind: "goblin", x: 96, y: 462, h: 19, phase: 0 },
-    { kind: "goblin", x: 142, y: 498, h: 18, phase: 1.3 },
-    { kind: "goblin", x: 128, y: 440, h: 18, phase: 3.9 },
+    { kind: "goblin", x: 124, y: 816, h: 19, phase: 0 },
+    { kind: "goblin", x: 170, y: 852, h: 18, phase: 1.3 },
+    { kind: "goblin", x: 156, y: 794, h: 18, phase: 3.9 },
   ],
   // Round a fire where the moor meets the greenwood.
   camp: [
@@ -195,10 +195,10 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
   rookery: [0, 1, 2, 3, 4, 5].map((i) => ({ kind: "raven" as const, ...ROOKERY_POS, h: 13 + (i % 2), phase: i * 1.05 })),
   // Deep in it, clear of the stones and the hermit both.
   web: [
-    { kind: "spider", x: -600, y: 610, h: 14, phase: 2.2 },
-    { kind: "spider", x: -648, y: 566, h: 15, phase: 5 },
-    { kind: "spider", x: -585, y: 668, h: 14, phase: 0.3 },
-    { kind: "spider", x: -650, y: 640, h: 16, phase: 3.4 },
+    { kind: "spider", x: -1070, y: 1079, h: 14, phase: 2.2 },
+    { kind: "spider", x: -1118, y: 1035, h: 15, phase: 5 },
+    { kind: "spider", x: -1055, y: 1137, h: 14, phase: 0.3 },
+    { kind: "spider", x: -1120, y: 1109, h: 16, phase: 3.4 },
   ],
   // Out of the old graves.
   graves: [
@@ -215,12 +215,12 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
   // The keep's own: one either side of the gate, which is barred while either
   // stands (see sealed below), and two on its towers.
   gate: [
-    { kind: "orc", x: -46, y: 1188, h: 26, phase: 0.4, life: 14 },
-    { kind: "orc", x: 46, y: 1188, h: 27, phase: 3.1, life: 14 },
+    { kind: "orc", x: KEEP_POS.x - 46, y: KEEP_POS.y - 212, h: 26, phase: 0.4, life: 14 },
+    { kind: "orc", x: KEEP_POS.x + 46, y: KEEP_POS.y - 212, h: 27, phase: 3.1, life: 14 },
   ],
   towers: [
-    { kind: "gargoyle", x: -108, y: 1236, h: 25, phase: 0, perch: 120 },
-    { kind: "gargoyle", x: 108, y: 1236, h: 25, phase: 2, perch: 104 },
+    { kind: "gargoyle", x: KEEP_POS.x - 108, y: KEEP_POS.y - 164, h: 25, phase: 0, perch: 120 },
+    { kind: "gargoyle", x: KEEP_POS.x + 108, y: KEEP_POS.y - 164, h: 25, phase: 2, perch: 104 },
   ],
 
   // ---- the mire
@@ -288,8 +288,8 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
 
   // ---- the desert
   drifts: [
-    { kind: "devil", x: -6, y: -944, h: 27, phase: 0.4 },
-    { kind: "devil", x: 36, y: -1010, h: 25, phase: 2.9 },
+    { kind: "devil", x: 9, y: -1687, h: 27, phase: 0.4 },
+    { kind: "devil", x: 51, y: -1753, h: 25, phase: 2.9 },
   ],
   bones: [
     { kind: "devil", x: BONES_POS.x + 58, y: BONES_POS.y + 2, h: 27, phase: 0.9 },
@@ -307,10 +307,10 @@ const LAIRS: Readonly<Record<string, ReadonlyArray<{
     { kind: "devil", x: MOUTH_POS.x - 62, y: MOUTH_POS.y + 34, h: 26, phase: 1.9 },
     { kind: "devil", x: MOUTH_POS.x + 64, y: MOUTH_POS.y + 30, h: 26, phase: 4.4 },
   ],
-  vultures: [0, 1, 2, 3, 4].map((i) => ({ kind: "raven" as const, x: -560, y: -1400, h: 14 + (i % 2), phase: i * 1.25 })),
+  vultures: [0, 1, 2, 3, 4].map((i) => ({ kind: "raven" as const, x: -980, y: -2450, h: 14 + (i % 2), phase: i * 1.25 })),
   mirage: [
-    { kind: "wraith", x: 760, y: -690, h: 26, phase: 0.8 },
-    { kind: "wraith", x: 830, y: -640, h: 27, phase: 3.1 },
+    { kind: "wraith", x: 1355, y: -1195, h: 26, phase: 0.8 },
+    { kind: "wraith", x: 1425, y: -1145, h: 27, phase: 3.1 },
   ],
 
   // ---- under the keep

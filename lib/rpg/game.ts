@@ -287,7 +287,7 @@ const SHELTER: ReadonlyArray<{ x: number; y: number; r: number }> = [
   { ...VILLAGE_POS, r: 205 },
   { ...TOWN_POS, r: 262 },
   { ...GROVE_POS, r: 175 },
-  { x: 390, y: 160, r: 95 },
+  { x: 550, y: 240, r: 95 },
   { x: 0, y: 40, r: 110 },
   { ...REEDCUTTER_POS, r: 120 },
   { ...LOOKOUT_POS, r: 120 },
@@ -451,6 +451,8 @@ export class Game {
   private readonly learned = new Set<string>();
   /** Seconds she has spent turning by hand. */
   private turned = 0;
+  /** For how long she has gone at her fastest. */
+  private raced = 0;
 
   /** Rewritten in place each frame by refreshPanel; the dial reads it. */
   private readonly dialBlips: Blip[] = [];
@@ -520,7 +522,7 @@ export class Game {
   private written(): Saved {
     const at = this.interior ? this.doorstep : this.cam;
     return {
-      v: 1,
+      v: 2,
       at: { x: at.x, y: at.y, yaw: at.yaw },
       life: this.mage.life,
       power: this.mage.power,
@@ -541,7 +543,9 @@ export class Game {
   }
 
   private resume(was: Saved): void {
-    this.cam = this.standingAt(was.at);
+    if (WAYSTONES.some((w) => w.id === was.waystone)) this.waystone = was.waystone;
+    const moved = was.v === 1 && whichRealm(was.at.x) === null;
+    this.cam = moved ? this.byWaystone() : this.standingAt(was.at);
     this.transitionLock = true;
     this.mage.life = Math.max(0.1, Math.min(1, was.life));
     this.mage.power = Math.max(0, Math.min(1, was.power));
@@ -558,13 +562,12 @@ export class Game {
       if (lit && i < 3) this.awake[i] = true;
     });
     this.count();
-    if (WAYSTONES.some((w) => w.id === was.waystone)) this.waystone = was.waystone;
     this.standing = [...stoneActors(this.awake), ...waystoneActors(this.waystone)];
     this.settleHere(Infinity);
     // Places have been altered since some of these were written.
     this.cam = this.standingAt({ ...unstuck(this.cam.x, this.cam.y), yaw: this.cam.yaw });
-    this.camp = { cam: { ...was.at, x: this.cam.x, y: this.cam.y }, dead };
-    this.word = { text: "YOU ARE BACK WHERE YOU SAVED", until: this.t + 4 };
+    this.camp = { cam: { x: this.cam.x, y: this.cam.y, yaw: this.cam.yaw }, dead };
+    this.word = { text: moved ? "THE LAND HAS GROWN SINCE YOU SAVED" : "YOU ARE BACK WHERE YOU SAVED", until: this.t + 4 };
   }
 
   /** The two things the map can be asked for: to keep her place, and to begin again. */
@@ -820,6 +823,7 @@ export class Game {
       this.lock = null;
       if ((this.turned += dt) > 0.7) this.learned.add("turn");
     }
+    if (input.forward && input.boost && (this.raced += dt) > 1.5) this.learned.add("race");
     const target = this.lockedOn();
     if (target) {
       const want = Math.atan2(target.x - this.cam.x, target.y - this.cam.y);
@@ -1388,6 +1392,12 @@ export class Game {
     }
   }
 
+  /** Beside the last waystone she touched. */
+  private byWaystone(): CameraState {
+    const way = WAYSTONES.find((w) => w.id === this.waystone);
+    return this.standingAt(way && way !== WAYSTONES[0] ? { x: way.x + 14, y: way.y - 26, yaw: 0 } : WAKING);
+  }
+
   /** The stones take her back, and the moor is as it was. */
   private wakeAtStones(): void {
     this.down = 0;
@@ -1399,8 +1409,7 @@ export class Game {
     this.links = [];
     this.swing = null;
     this.inLava = false;
-    const way = WAYSTONES.find((w) => w.id === this.waystone);
-    this.cam = this.standingAt(this.camp ? this.camp.cam : way && way !== WAYSTONES[0] ? { x: way.x + 14, y: way.y - 26, yaw: 0 } : WAKING);
+    this.cam = this.camp ? this.standingAt(this.camp.cam) : this.byWaystone();
     this.settleHere(Infinity);
     this.mage.restore();
     this.risen = false;
@@ -1838,6 +1847,7 @@ export class Game {
     }
     if (this.mage.life < 0.6 && this.calm > 0.5 && !this.onLey()) return desertness(this.cam.y) > 0.5 ? "THE OASIS WILL MEND YOU" : "THE LEYLINE WILL MEND YOU";
     if (!this.learned.has("turn")) return "ARROWS TURN   A AND D SLIDE";
+    if (!this.learned.has("race")) return "HOLD SHIFT TO GO FASTER";
     return null;
   }
 

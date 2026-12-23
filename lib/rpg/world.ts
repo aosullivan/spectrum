@@ -121,52 +121,54 @@ export { HERMITAGE_BOXES, HERMITAGE_POS } from "@/lib/rpg/hermitage";
 
 /**
  * Places are laid out as a journey, not a cluster. The leyline is the spine:
- * it runs due north from spawn to the keep, and the named places alternate
- * east and west of it in bands, one destination per band. Nothing shares a
- * band with anything else, so from any of them the next is a walk across
- * open ground rather than a step sideways — and the ancient wood west of the
- * line gets two of its own, or it is half the map with nothing in it.
+ * it runs due north from spawn to the keep, and the named places lie east and
+ * west of it. No two are nearer than about 450 units, six seconds' glide: they
+ * were at half that once, with the village, the keep, a wood and a camp all in
+ * one view, and it was "too crammed in". From any of them the next should be a
+ * walk across open ground, begun before what is there can be made out.
  *
- *      y 1400   THE KEEP ......................... on the line
- *      y 1100   .............. THE VILLAGE ....... east
- *      y  900   THE HERMITAGE ..... THE HENGE .... west / far east
- *      y  500   STONE CIRCLE ...... THE GROVE .... west / east
+ *      y 2450   THE KEEP ......................... on the line
+ *      y 2065   BLACK TOWER ...................... far west
+ *      y 1925   .............. THE VILLAGE ....... east
+ *      y 1650   THE HERMITAGE ..... THE HENGE .... west / far east
+ *      y 1000   STONE CIRCLE ...... THE GROVE .... west / east
+ *      y  150   ............... THE TOWN ......... east
  *      y   40   spawn ............................ on the line
  */
 
 /** The keep the player can see from spawn and walk to. */
-export const KEEP_POS = { x: 0, y: 1400 };
+export const KEEP_POS = { x: 0, y: 2450 };
 /** Shared exterior/interior footprint. */
 export const KEEP_SIZE = { width: 288, depth: 320 } as const;
 /** The visible south threshold where the leyline enters the keep. */
 export const KEEP_GATE_Y = KEEP_POS.y - KEEP_SIZE.depth / 2;
 /** A stone circle off the leyline — landmark and future save shrine. */
-export const CIRCLE_POS = { x: -340, y: 520 };
+export const CIRCLE_POS = { x: -600, y: 910 };
 /** Trees stand off the stones, or the circle is invisible inside the wood. */
 const CIRCLE_R = 150;
 /** The sacred grove: still water, living ground, and the lady who rises. */
-export const GROVE_POS = { x: 500, y: 560 };
+export const GROVE_POS = { x: 1020, y: 1060 };
 export const POOL_R = 62;
 export const GROVE_R = 190;
 /**
  * Where things that hunt her live (see LAIRS in combat.ts), so that the ground
  * says so before they do: a fire on the moor, graves, and trees full of birds.
  */
-export const CAMP_POS = { x: 242, y: 678 };
-export const GRAVES_POS = { x: -238, y: 870 };
-export const ROOKERY_POS = { x: 340, y: 350 };
+export const CAMP_POS = { x: 425, y: 1185 };
+export const GRAVES_POS = { x: -415, y: 1520 };
+export const ROOKERY_POS = { x: 630, y: 610 };
 /**
  * The world splits into three bands. West of WOODS_EDGE_X the moor decays
  * into ancient dead woodland — bare gnarled limbs, nothing living. East of
  * GREENWOOD_EDGE_X it becomes living greenwood: oak, birch, bracken, and
  * the henge. Between them lies the open moor with the leyline running north.
  */
-export const DEAD_WOOD_X = -260;
+export const DEAD_WOOD_X = -450;
 const WOODS_EDGE_X = DEAD_WOOD_X;
-export const GREENWOOD_X = 260;
+export const GREENWOOD_X = 450;
 export const GREENWOOD_EDGE_X = GREENWOOD_X;
 /** The henge stands deep in the greenwood. */
-export const HENGE_POS = { x: 840, y: 980 };
+export const HENGE_POS = { x: 1470, y: 1715 };
 const HENGE_R = 210;
 
 // ------------------------------------------------------------------ terrain
@@ -369,7 +371,7 @@ export function streetLamp(wx: number, wy: number): number {
   if (inTown(wx, wy)) return townLamp(wx, wy);
   let best = 0;
   // Asked of every pixel of ground there is, so say no quickly.
-  if (wx < 360 || wx > 660 || wy < 940 || wy > 1150) return 0;
+  if (wx < VILLAGE_POS.x - 70 || wx > VILLAGE_POS.x + 230 || wy < VILLAGE_POS.y - 160 || wy > VILLAGE_POS.y + 50) return 0;
   for (const h of HOUSES) {
     if (!h.lived) continue;
     const out = h.y - h.d / 2 - wy;
@@ -681,7 +683,7 @@ export function groundColour(
   const yy = (wy - VILLAGE_YARD.y) / VILLAGE_YARD.ry;
   const yard = Math.sqrt(yx * yx + yy * yy);
   const southLane =
-    Math.abs(wx - VILLAGE_POS.x) < 17 && wy > 846 && wy < VILLAGE_YARD.y;
+    Math.abs(wx - VILLAGE_POS.x) < 17 && wy > VILLAGE_POS.y - 254 && wy < VILLAGE_YARD.y;
   if (
     yard < 1 - (hash(ix >> 3, iy >> 3) % 80) / 1000 ||
     southLane ||
@@ -1108,23 +1110,23 @@ const PLACED: Feature[] = ([
   // square itself or in front of a frontage.
   ...(
     [
-      { x: 372, y: 1032, sprite: TREE_OAK, height: 96 },
-      { x: 686, y: 1220, sprite: TREE_OAK, height: 78 },
-      { x: 202, y: 1266, sprite: TREE_BIRCH, height: 66 },
-      { x: 300, y: 1310, sprite: TREE_OAK, height: 72 },
-      { x: 352, y: 966, sprite: TREE_BIRCH, height: 62 },
-      { x: 512, y: 966, sprite: TREE_OAK, height: 70 },
-      { x: 664, y: 1002, sprite: TREE_BIRCH, height: 58 },
+      { x: VILLAGE_POS.x - 58, y: VILLAGE_POS.y - 68, sprite: TREE_OAK, height: 96 },
+      { x: VILLAGE_POS.x + 256, y: VILLAGE_POS.y + 120, sprite: TREE_OAK, height: 78 },
+      { x: VILLAGE_POS.x - 228, y: VILLAGE_POS.y + 166, sprite: TREE_BIRCH, height: 66 },
+      { x: VILLAGE_POS.x - 130, y: VILLAGE_POS.y + 210, sprite: TREE_OAK, height: 72 },
+      { x: VILLAGE_POS.x - 78, y: VILLAGE_POS.y - 134, sprite: TREE_BIRCH, height: 62 },
+      { x: VILLAGE_POS.x + 82, y: VILLAGE_POS.y - 134, sprite: TREE_OAK, height: 70 },
+      { x: VILLAGE_POS.x + 234, y: VILLAGE_POS.y - 98, sprite: TREE_BIRCH, height: 58 },
     ] as const
   ).map((t) => ({ ...t })),
   // Scrub along the verge, where the swept ground gives out.
   ...(
     [
-      { x: 322, y: 1332, h: 13 },
-      { x: 556, y: 1330, h: 12 },
-      { x: 198, y: 1148, h: 11 },
-      { x: 674, y: 1136, h: 12 },
-      { x: 386, y: 982, h: 10 },
+      { x: VILLAGE_POS.x - 108, y: VILLAGE_POS.y + 232, h: 13 },
+      { x: VILLAGE_POS.x + 126, y: VILLAGE_POS.y + 230, h: 12 },
+      { x: VILLAGE_POS.x - 232, y: VILLAGE_POS.y + 48, h: 11 },
+      { x: VILLAGE_POS.x + 244, y: VILLAGE_POS.y + 36, h: 12 },
+      { x: VILLAGE_POS.x - 44, y: VILLAGE_POS.y - 118, h: 10 },
     ] as const
   ).map((b) => ({ x: b.x, y: b.y, sprite: BUSH, height: b.h })),
   // The goblins' camp: a log to sit on and a fire. Their barrels are in KEGS.
@@ -1184,8 +1186,8 @@ const PLACED: Feature[] = ([
     height: 42,
     lod: [{ minH: 11, sprite: SARSEN_TALL }],
   },
-  { x: -236, y: 410, sprite: SARSEN_TALL, height: 70 },
-  { x: 178, y: 390, sprite: SARSEN_TALL, height: 68 },
+  { x: -330, y: 700, sprite: SARSEN_TALL, height: 70 },
+  { x: 260, y: 600, sprite: SARSEN_TALL, height: 68 },
 
   {
     x: CIRCLE_POS.x - 34,
@@ -1364,7 +1366,7 @@ const PLACED: Feature[] = ([
 /** Off the ways, and out of the places that are meant to be open. */
 function standsClear(f: Feature): boolean {
   // Nor where the wyrm turns over in its sleep: nothing tall is left there.
-  if (f.height > 30 && Math.hypot((f.x + 340) / 235, (f.y - 280) / 165) < 1) return false;
+  if (f.height > 30 && Math.hypot((f.x + 520) / 235, (f.y - 420) / 165) < 1) return false;
   return (
     offTrack(f.x, f.y) > TRACK_HALF + 9 &&
     !PLACES_BEYOND.some((p) => Math.abs(f.x - p.x) < p.open && Math.hypot(f.x - p.x, f.y - p.y) < p.open)
@@ -1420,6 +1422,15 @@ function beyondFeatures(cx: number, cy: number, land: Exclude<Land, "moor">): Fe
   return out;
 }
 
+/**
+ * How thickly the wood stands about a place, 0 to 1. It grows in stands with
+ * open glades between, so there is always somewhere to be out of the trees and
+ * somewhere else to be seen from it.
+ */
+function woodAt(x: number, y: number): number {
+  return Math.max(0, Math.min(1, (noise(hash, x + 410, y - 230, 330) - 0.38) / 0.26));
+}
+
 function chunkFeatures(cx: number, cy: number): Feature[] {
   const key = `${cx},${cy}`;
   const hit = chunkCache.get(key);
@@ -1450,6 +1461,9 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     if (h < (greenwood ? 600 : woods ? 640 : 260)) {
       const kind = h % 8;
       const inWood = greenwood || woods;
+      const x = baseX + (h % CHUNK);
+      const y = baseY + ((h >> 3) % CHUNK);
+      if (inWood && (h * 7) % 100 > 8 + woodAt(x, y) * 92) continue;
       const tree =
         kind < 3
           ? {
@@ -1467,8 +1481,8 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
               ? { sprite: TREE_GNARLED_B, height: 14 + (h % 3) * 6 }
               : { sprite: TREE_DEAD_PINE, height: 28 + (h % 4) * 6 };
       out.push({
-        x: baseX + (h % CHUNK),
-        y: baseY + ((h >> 3) % CHUNK),
+        x,
+        y,
         ...tree,
       });
     }
@@ -1676,12 +1690,12 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
   [CAMP_POS.x - 24, CAMP_POS.y + 30, 13],
   [CAMP_POS.x + 34, CAMP_POS.y - 34, 15],
   // Off the back of the cart the road goblins stopped.
-  [104, 486, 15],
-  [116, 494, 13],
+  [132, 840, 15],
+  [144, 848, 13],
   // Stores for the guard, stacked where the guard stands.
-  [-74, 1186, 15],
-  [-84, 1176, 13],
-  [76, 1184, 15],
+  [KEEP_POS.x - 74, KEEP_POS.y - 214, 15],
+  [KEEP_POS.x - 84, KEEP_POS.y - 224, 13],
+  [KEEP_POS.x + 76, KEEP_POS.y - 216, 15],
   // And wherever else anything has been carried off to.
   [SNOWCAMP_POS.x - 34, SNOWCAMP_POS.y + 26, 15],
   [SNOWCAMP_POS.x + 40, SNOWCAMP_POS.y - 24, 14],

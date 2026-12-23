@@ -112,7 +112,7 @@ table or at the top of those two files.
   goblins off the road and round a camp fire, ravens over dead pines, spiders deep
   in the bone wood, skeletons among graves, wraiths in the henge, orcs before the
   keep gate and gargoyles on its towers. No lair belongs near the wyrm's walk
-  (x -490 to -190, y 190 to 370), or a stray bolt wakes it: the rookery was there
+  (x -670 to -370, y 330 to 510), or a stray bolt wakes it: the rookery was there
   first, and was moved.
 - **One lair at a time, and quiet after it.** While one is fighting, and for 24
   seconds after its last falls (12 if they gave up), others stay asleep and back
@@ -205,10 +205,18 @@ all in `lib/rpg/lands.ts`; add a place there first.
 
 | Land | Lies | Ground | Lairs | Stone, and what it gives |
 |---|---|---|---|---|
-| The Mire | west of x -980 | black water and willows | hollow, sunken graves, gibbets | Brood Mother: power comes back faster |
-| The Fells | north of y 1760, past the keep | snow and firs | barrows, snow camp, watchtower | Fell Giant: blows hurt less |
-| The Burnt Land | east of x 1240 | dead wood and molten rock, which burns: about five seconds from whole to dead, and nothing mends in it | raiders, cinder wood, slag pits | Burnt King: the staff charges faster |
+| The Mire | west of x -1715 | black water and willows | hollow, sunken graves, gibbets | Brood Mother: power comes back faster |
+| The Fells | north of y 3080, past the keep | snow and firs | barrows, snow camp, watchtower | Fell Giant: blows hurt less |
+| The Burnt Land | east of x 2170 | dead wood and molten rock, which burns: about five seconds from whole to dead, and nothing mends in it | raiders, cinder wood, slag pits | Burnt King: the staff charges faster |
 
+- **Room between things** (2026-12-23: "a bit too crammed in ... spaces need to be a bit
+  more spread out so you have more feeling of size and not so overwhelmed"). Out of
+  doors everything was moved about 1.75 times further apart, and no place was made
+  bigger or smaller. The next place is now about ten seconds' glide away, not five and a
+  half; no two are within 500 units; from the ways there is one place within 500 on
+  average where there were 2.7; and the clear road between lairs went from 5 seconds to 14.
+  The woods grow in stands with open glades between (`woodAt` in `world.ts`). Before
+  adding a place, find it 600 units of its own. A hint tells him to hold `Shift`.
 - **Three ley-stones** are the long aim. Kill what keeps one, touch it, and it wakes:
   a gem lights on the panel. With all three awake he mends anywhere as he would on
   the leyline.
@@ -240,6 +248,8 @@ and with something after him. It holds what he has done, what he has and where h
 stood; a fall wakes him there, unless he has touched a waystone since. What is not
 readable as this game's own save is ignored, never half used. Coordinates are saved as
 they are, so **the order of the realms must never change**: add new ones at the end.
+A save is `v: 2` since the moor was spread out; a `v: 1` made out of doors opens at his
+waystone instead of where he stood, and keeps everything else.
 
 ## Above and below (built 2026-12-22)
 
