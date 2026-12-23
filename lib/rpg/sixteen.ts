@@ -93,7 +93,12 @@ export const HEATH0 = TIMBER0 + TIMBER_N;
 const HEATH_SUN = [[36, 28, 68], [66, 46, 98], [108, 68, 128], [158, 98, 156], [212, 148, 188]] as const;
 const HEATH_MOON = [[18, 18, 44], [34, 32, 74], [58, 52, 108], [90, 82, 146], [140, 134, 192]] as const;
 export const HEATH_N = HEATH_SUN.length;
-export const MIX0 = HEATH0 + HEATH_N;
+/** The cliff: pale rock, plum where the sun is off it and cream where it is on. */
+export const CHALK0 = HEATH0 + HEATH_N;
+const CHALK_SUN = [[44, 28, 66], [84, 54, 96], [128, 86, 116], [176, 124, 124], [216, 166, 138], [244, 210, 166], [254, 240, 206]] as const;
+const CHALK_MOON = [[18, 20, 46], [36, 40, 76], [62, 68, 110], [94, 104, 146], [132, 146, 184], [176, 190, 220], [222, 232, 250]] as const;
+export const CHALK_N = CHALK_SUN.length;
+export const MIX0 = CHALK0 + CHALK_N;
 /**
  * As many colours as there can be, and the places for mixes among them: every
  * one after the fixed ones but T. That is twice what the machine had, but they
@@ -224,6 +229,7 @@ function loadColours(palette: PaletteTable): void {
   lay(STONE0, lowMoon() ? STONE_MOON : STONE_SUN);
   lay(TIMBER0, lowMoon() ? TIMBER_MOON : TIMBER_SUN);
   lay(HEATH0, lowMoon() ? HEATH_MOON : HEATH_SUN);
+  lay(CHALK0, lowMoon() ? CHALK_MOON : CHALK_SUN);
   for (let i = 0; i < mixA.length; i++) blend(mixInkAt(i), mixA[i], mixB[i], mixT[i]);
 }
 
@@ -237,7 +243,7 @@ const KIN: Uint8Array = (() => {
     kin[a * INKS + b] = 1;
     kin[b * INKS + a] = 1;
   };
-  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7], [STONE0, STONE_N], [TIMBER0, TIMBER_N], [HEATH0, HEATH_N]]) {
+  for (const [base, n] of [[RAMP_G0, 11], [RAMP_S0, 7], [RAMP_K0, 7], [RAMP_F0, 7], [RAMP_L0, 7], [STONE0, STONE_N], [TIMBER0, TIMBER_N], [HEATH0, HEATH_N], [CHALK0, CHALK_N]]) {
     for (let i = 0; i < n; i++) {
       kin[(base + i) * SELF] = 1;
       if (i > 0) pair(base + i - 1, base + i);

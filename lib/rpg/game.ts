@@ -25,12 +25,14 @@ import {
   TITLES,
   WITH_THEM_GONE,
   WAYSTONES,
+  CLIFF_STONE,
   lostThings,
   stoneActors,
   waystoneActors,
   type Waystone,
 } from "@/lib/rpg/errands";
 import { fury } from "@/lib/rpg/desert";
+import { LAMP_HIGH, lampId, lampOf, type Lamp } from "@/lib/rpg/lamplight";
 import { LAND_NAMES, PLACES_BEYOND, desertness, landAt, type Land } from "@/lib/rpg/lands";
 import { inTown } from "@/lib/rpg/town";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
@@ -52,9 +54,12 @@ import {
   type Interior,
 } from "@/lib/rpg/interior";
 import { ashoreFrom, crossingAt, lengthOf, routeTo, storminess } from "@/lib/rpg/borders";
-import { clearOf, floorAt, resolveMove, unstuck } from "@/lib/rpg/footing";
-import { drawPlace, fromLeads } from "@/lib/rpg/place";
-import { WAYS_IN, landing, overhead, planOf, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
+import { clearOf, floorAt, inSight, resolveMove, unstuck } from "@/lib/rpg/footing";
+import { drawPlace } from "@/lib/rpg/place";
+import { CLIFF_CULL } from "@/lib/rpg/cliffrock";
+import { LAMP_DARK, LAMP_LIT } from "@/lib/rpg/props";
+import { CLIFF_POS } from "@/lib/rpg/thresholds";
+import { WAYS_IN, landing, offMoor, onMoor, overhead, planOf, realm, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
 import type { Passage, Rope } from "@/lib/rpg/site";
 import {
   bearingOf,
@@ -221,6 +226,8 @@ interface Aim {
   keg: Keg | null;
   /** A barrel in somebody's house, which is only furniture. */
   cask?: Billboard;
+  /** A lamp with no light in it. */
+  lamp?: Lamp;
   wyrm: boolean;
   x: number;
   y: number;
@@ -275,6 +282,13 @@ const GALE = 330;
 const FIRE_FOUND = 95;
 const WAKING: CameraState = { x: CIRCLE_POS.x + 78, y: CIRCLE_POS.y - 96, yaw: 1.9 };
 
+/**
+ * What the Lamplighter kept, and what a charge costs whoever has it, of what it
+ * did. Not a tap: at anything off that it comes back as fast as it is spent, and
+ * the great ones are much the easier for it.
+ */
+const LAMP = "undying-lamp";
+const THRIFT = 0.8;
 /** What each of the stones gives her when it wakes, as a share of what she had. */
 const BOONS = { power: 1.4, hide: 0.72, staff: 1.4 } as const;
 /** What a scale off the wyrm turns of a blow, on top of that. */
@@ -384,7 +398,7 @@ export class Game {
   /** The last waystone she touched, which is where she wakes. */
   private waystone = WAYSTONES[0].id;
   /** What stands or lies about outdoors that she can do something with. */
-  private readonly lost = lostThings();
+  private readonly lost = [...lostThings(), CLIFF_STONE];
   private standing: Actor[];
   /** What she has set herself to do, by its id in goals.ts. */
   private goal: string | null = null;
@@ -424,6 +438,8 @@ export class Game {
   private down = 0;
   /** When a shield last turned a bolt of hers. */
   private baffled = -9;
+  /** The last time a bolt went through somebody. */
+  private missed = -9;
   /** How she is moving over the ground, smoothed: what they aim by. */
   private going = { x: 0, y: 0, stepX: 0, stepY: 0 };
   /** Seconds since anything was after her. */
@@ -680,7 +696,10 @@ export class Game {
   }
 
   private progress(): Progress {
-    return { errands: this.errands, awake: this.awake, denizens: this.denizens, beaten: (pack) => this.fray.done(pack) };
+    return {
+      errands: this.errands, awake: this.awake, denizens: this.denizens, beaten: (pack) => this.fray.done(pack),
+      seen: (place) => this.seen.has(place), taken: (id) => this.taken.has(id),
+    };
   }
 
   /** What there is to do next, which stays so until it is done. */
@@ -1030,14 +1049,13 @@ export class Game {
   /** In a realm that has a plan of its own to be shown, and is not simply up above the moor. */
   private indoorsPlan(): Realm | null {
     const r = this.realm();
-    return r && r.id !== "roof" ? r : null;
+    return r && !r.over?.().mapless ? r : null;
   }
 
   /** Where she would be put on a map of the moor. */
   private above(): { x: number; y: number } {
     if (this.interior) return this.doorstep;
-    const r = this.realm();
-    return r?.id === "roof" ? fromLeads(r, this.cam) : overhead(this.cam.x, this.cam.y);
+    return overhead(this.cam.x, this.cam.y);
   }
 
   private aboveXY(): [number, number] {
@@ -1050,7 +1068,11 @@ export class Game {
   }
 
   /** Whether one of the things that change a place for good has been done. */
-  private readonly changed = (id: string): boolean => (id === "sky-stair" ? this.fray.done("crown") : this.taken.has(id));
+  private readonly changed = (id: string): boolean => {
+    const lamp = lampOf(id);
+    if (lamp >= 0) return this.fray.lamps.all[lamp].burning;
+    return id === "sky-stair" ? this.fray.done("crown") : id === "cliff-dawn" ? this.fray.done("lamplighter") : this.taken.has(id);
+  };
 
   /** Whatever is on the move in the stone about her goes on moving. */
   private settleHere(dt: number): void {
@@ -1075,6 +1097,15 @@ export class Game {
   /** Go through into wherever `to` comes out. */
   private pass(to: Passage): void {
     const was = whichRealm(this.cam.x);
+    if (to.flush) {
+      const r = realm(to.kind === "realm" ? to.id : was!);
+      const at = to.kind === "realm" ? offMoor(r, this.cam) : onMoor(r, this.cam);
+      this.cam = { ...at, yaw: this.cam.yaw, elev: floorAt(at.x, at.y) };
+      this.lock = null;
+      this.transitionLock = true;
+      this.settleHere(Infinity);
+      return;
+    }
     this.cam = landing(to);
     this.mage.still();
     this.going = { x: 0, y: 0, stepX: 0, stepY: 0 };
@@ -1121,7 +1152,8 @@ export class Game {
       !foe ||
       this.interior !== null ||
       Math.hypot(foe.x - this.cam.x, foe.y - this.cam.y) > LOCK_KEEPS;
-    if (!gone && foe.state !== "dead") return foe;
+    // With no light on him there is nothing to keep her eyes on, for as long as that is.
+    if (!gone && foe.state !== "dead") return foe.faint ? null : foe;
     // One down: turn to whoever else is after her, if anyone is.
     this.lock = gone ? null : (this.nextFoe(true)?.id ?? null);
     return null;
@@ -1138,7 +1170,7 @@ export class Game {
     let best: Foe | null = null;
     let least = Infinity;
     for (const f of this.fray.foes) {
-      if (f.state === "dead" || (huntingOnly && !isHunting(f))) continue;
+      if (f.state === "dead" || f.faint || (huntingOnly && !isHunting(f))) continue;
       const dx = f.x - this.cam.x;
       const dy = f.y - this.cam.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1187,6 +1219,7 @@ export class Game {
     if (open && alive) {
       for (const b of blows) {
         if (!this.mage.struck(b.harm * (b.fire ? this.mage.gifts.shade : 1), this.cam.x - b.fromX, this.cam.y - b.fromY)) continue;
+        if (b.drains) this.mage.power = Math.max(0, this.mage.power - b.drains);
         this.pause = STOP.hurt;
         this.jolt = 1;
         if (this.mage.life <= 0) {
@@ -1520,6 +1553,10 @@ export class Game {
         return { fx, fy, foe: null, keg, wyrm: false, x: keg.x, y: keg.y, height: keg.height * 0.6 };
       }
     }
+    const lamp = r?.id === "cliff" && !(foe && foe === at) ? this.lampAlong(view, fx, fy, reach, up) : null;
+    if (lamp && (!met || lamp.line < met.at.line - 1)) {
+      return { fx, fy, foe: null, keg: null, lamp: lamp.lamp, wyrm: false, x: lamp.lamp.x, y: lamp.lamp.y, height: floorAt(lamp.lamp.x, lamp.lamp.y) + LAMP_HIGH * 0.74 };
+    }
     if (foe) return { fx, fy, foe, keg: null, wyrm: false, ...heart(foe) };
     if (wyrm) return { fx, fy, foe, keg: null, wyrm: true, x: wyrm.x, y: wyrm.y, height: WYRM.heart };
     const inside = room?.props.find((p) => {
@@ -1536,6 +1573,29 @@ export class Game {
     };
   }
 
+  /** The dark lamp most nearly in the way of a bolt. */
+  private lampAlong(view: CameraState, fx: number, fy: number, reach: number, up: number): { lamp: Lamp; line: number } | null {
+    let best: { lamp: Lamp; line: number } | null = null;
+    for (const lamp of this.fray.lamps.all) {
+      if (lamp.burning) continue;
+      const { along, off, line } = bearingOf(view, fx, fy, lamp.x, lamp.y);
+      if (along < 4 || along > reach || off > forgives(LAMP_HIGH, along) || line >= (best?.line ?? Infinity)) continue;
+      if (inSight(this.cam.x, this.cam.y, up, lamp.x, lamp.y, floorAt(lamp.x, lamp.y) + LAMP_HIGH * 0.74)) best = { lamp, line };
+    }
+    return best;
+  }
+
+  /** Whether that went through somebody who was not all there. */
+  private wasted(at: Aim): void {
+    if (at.foe || at.lamp) return;
+    const through = this.fray.foes.some((f) => {
+      if (!f.faint || !isHunting(f)) return false;
+      const { along, off } = bearingOf({ ...this.cam, aside: this.aside }, at.fx, at.fy, f.x, f.y);
+      return along > 4 && along < BOLT_RANGE && off < forgives(f.height, along);
+    });
+    if (through) this.missed = this.t;
+  }
+
   /** Let go a bolt, into the first thing it meets. */
   private loose(): void {
     this.cue("bolt");
@@ -1549,12 +1609,14 @@ export class Game {
       this.pause = outcome === "kill" ? STOP.kill : outcome === "hit" ? STOP.quick : 0;
       this.provoke();
     } else if (at.keg) this.burst(at.keg);
+    else if (at.lamp) this.fray.kindle(at.lamp);
     else if (at.cask) this.breakCask(at.cask);
     else if (at.wyrm) this.glance(at);
+    this.wasted(at);
     this.loosedAt = this.t;
     this.lightning = {
       x: at.x, y: at.y, height: at.height,
-      hit: outcome === "hit" || outcome === "kill" || at.keg !== null || at.cask !== undefined,
+      hit: outcome === "hit" || outcome === "kill" || at.keg !== null || at.cask !== undefined || at.lamp !== undefined,
       seed: ++this.shotSeed,
       until: this.t + 0.15,
     };
@@ -1574,7 +1636,7 @@ export class Game {
     this.cue(full > 0.3 ? "strike" : "bolt");
     if (full > 0.5 && this.fray.hunted()) this.learned.add("charge");
     let at = this.along(BOLT_RANGE);
-    if (!at.foe && !at.keg && !at.wyrm && full >= SEEKS_FROM) {
+    if (!at.foe && !at.keg && !at.lamp && !at.wyrm && full >= SEEKS_FROM) {
       const foe = this.inView(BOLT_RANGE);
       if (foe) at = { ...at, foe, ...heart(foe) };
     }
@@ -1597,14 +1659,16 @@ export class Game {
       this.pause = killed ? STOP.kill : STOP.strike * full;
       this.provoke();
     } else if (at.keg) this.burst(at.keg);
+    else if (at.lamp) this.fray.kindle(at.lamp);
     else if (at.cask) this.breakCask(at.cask);
     else if (at.wyrm) this.glance(at);
+    this.wasted(at);
     this.jolt = Math.max(this.jolt, full * 0.6);
     if (full >= 1) this.flare = Math.max(this.flare, 0.35);
     this.loosedAt = this.t;
     this.lightning = {
       x: at.x, y: at.y, height: at.height,
-      hit: at.foe !== null || at.keg !== null || at.cask !== undefined,
+      hit: at.foe !== null || at.keg !== null || at.cask !== undefined || at.lamp !== undefined,
       strength: full,
       hops: hops.map((foe, i) => ({ foe, from: this.t + HOP_TIME * (i + 1) })),
       seed: ++this.shotSeed,
@@ -1620,7 +1684,7 @@ export class Game {
     let best: Foe | null = null;
     let near = reach;
     for (const f of this.fray.foes) {
-      if (!isHunting(f)) continue;
+      if (!isHunting(f) || f.faint) continue;
       const { along, off } = bearingOf({ ...this.cam, aside: this.aside }, fx, fy, f.x, f.y);
       const d = Math.hypot(f.x - this.cam.x, f.y - this.cam.y);
       if (d >= near || along < 0 || off > along + 12 || !this.fray.clear(f, this.cam.x, this.cam.y, up)) continue;
@@ -1658,7 +1722,7 @@ export class Game {
     let near = Infinity;
     let arm = 0;
     for (const f of this.fray.foes) {
-      if (f.state === "dead") continue;
+      if (f.state === "dead" || f.faint) continue;
       const dx = f.x - this.cam.x;
       const dy = f.y - this.cam.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -1698,6 +1762,7 @@ export class Game {
       this.provoke();
     }
     for (const keg of this.drops.kegs) if (keg.gone === null && within(keg.x, keg.y)) this.burst(keg);
+    for (const lamp of this.fray.lamps.all) if (within(lamp.x, lamp.y)) this.fray.kindle(lamp);
   }
 
   /** It is no use on the wyrm. That is not the same as going unnoticed. */
@@ -1743,6 +1808,7 @@ export class Game {
     this.kit.cloak = this.errands.done("road");
     this.kit.shade = this.errands.done("mouth");
     this.kit.boots = this.errands.done("raiders");
+    gifts.thrift = this.taken.has(LAMP) ? THRIFT : 1;
   }
 
   /** Lay her hand on one of the three. */
@@ -1776,7 +1842,7 @@ export class Game {
     const r = this.realm();
     const up = this.cam.elev ?? 0;
     const actors = r
-      ? this.within(r).filter((a) => Math.abs((a.stands ?? 0) - up) < 44)
+      ? this.within(r).filter((a) => Math.abs((a.stands ?? 0) - up) < 44 && !this.changed(a.id))
       : this.interior
         ? this.interior.actors
         : this.outdoors();
@@ -1795,6 +1861,7 @@ export class Game {
       this.cue(told?.settles ? "take" : what.kind);
       // What she has just been asked to do is what she is doing.
       if (told && (told.settles ? told.id !== told.settles.id : told.first)) this.goal = told.id;
+      if (actor.id === CLIFF_STONE.id) this.goal = "cliff";
       this.talk = { name: what.name, pages: lines.map((line) => wrapText(line, 224, 1)), page: 0 };
       this.mage.still();
       if (what.kind === "bless") this.mage.life = this.mage.power = 1;
@@ -1812,8 +1879,15 @@ export class Game {
     } else if (what.kind === "pickup") {
       this.taken.add(actor.id);
       this.cue("take");
-      this.take(what.item);
       this.notice = { text: what.onTake, until: this.t + 3.5 };
+      if (actor.id === LAMP) {
+        // This one is for keeping, and not for carrying to anybody.
+        this.count();
+        this.mage.life = this.mage.power = 1;
+        this.flare = 0.8;
+        this.cue("bless");
+        this.next = "YOUR LIGHTNING IS LAMPLIGHT NOW   A CHARGE COSTS LESS";
+      } else this.take(what.item);
     } else if (what.kind === "climb") {
       const rope = this.realm()?.ropes[what.rope];
       if (rope) this.takeRope(rope);
@@ -1823,6 +1897,8 @@ export class Game {
       this.jolt = Math.max(this.jolt, 0.5);
       this.flare = Math.max(this.flare, 0.5);
       this.notice = { text: what.says, until: this.t + 3.5 };
+    } else if (what.kind === "lamp") {
+      this.fray.kindle(this.fray.lamps.all[what.which]);
     } else if (what.kind === "stone") {
       this.touch(what.which);
     } else if (what.kind === "waystone") {
@@ -1952,6 +2028,10 @@ export class Game {
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
     if (this.fray.hunted()) {
       if (this.t - this.baffled < 3) return "SHIELDED   CHARGE UP TO BREAK THROUGH";
+      if (this.fray.stirred() === "lamplighter") {
+        if (this.t - this.missed < 3) return "HE IS ONLY REAL WHERE A LAMP SHINES ON HIM";
+        if (this.fray.lamps.all.every((l) => !l.burning)) return "SHOOT A LAMP TO LIGHT IT";
+      }
       const next = HINTS.find(([key]) => !this.learned.has(key));
       return next ? next[1] : null;
     }
@@ -1987,10 +2067,16 @@ export class Game {
    * she just came through: cross a threshold and it swings to behind you.
    */
   private swingDoors(dt: number): void {
-    const outside = !this.interior && !this.realm();
+    const r = this.realm();
+    const outside = !this.interior && !r;
+    // What hangs over a crack does not mind which side of it she is.
+    const by = this.interior || (r && !r.over) ? null : this.above();
     for (const door of DOORWAYS) {
       const open = this.doors.get(door.id) ?? 0;
-      let wants = outside && this.atDoor(door, door.noticeAt);
+      const hangs = WAYS_IN[door.site]?.flush;
+      let wants = hangs
+        ? by !== null && Math.hypot(by.x - door.x, by.y - door.y) < door.noticeAt
+        : outside && this.atDoor(door, door.noticeAt);
       if (door.site === "keep") {
         const shut = wants && this.barred();
         if (shut) {
@@ -2003,8 +2089,8 @@ export class Game {
       const next = wants
         ? Math.min(1, open + dt / DOOR_OPEN_TIME)
         : Math.max(0, open - dt / DOOR_SHUT_TIME);
-      if (wants && open === 0) this.cue("doorOpen");
-      if (!wants && open > 0 && next <= 0) this.cue("doorShut");
+      if (wants && open === 0) this.cue(hangs ? "rope" : "doorOpen");
+      if (!wants && open > 0 && next <= 0 && !hangs) this.cue("doorShut");
       if (next <= 0) this.doors.delete(door.id);
       else this.doors.set(door.id, next);
     }
@@ -2056,7 +2142,15 @@ export class Game {
   /** Name the ground she is standing on, for the panel caption. */
   private whereAmI(): string {
     const r = this.realm();
-    if (r) return r.name(this.cam.x - r.ox, this.cam.y);
+    if (r) {
+      const name = r.name(this.cam.x - r.ox, this.cam.y);
+      if (r.id === "cliff" && !this.seen.has(name)) {
+        // Whoever has found the way in means to go up it.
+        this.seen.add(name);
+        this.goal = "cliff";
+      }
+      return name;
+    }
     if (this.interior) return SITE_NAMES[this.interior.id] ?? "INDOORS";
     const near = (p: { x: number; y: number }, r: number) =>
       Math.abs(this.cam.x - p.x) < r && Math.abs(this.cam.y - p.y) < r;
@@ -2069,6 +2163,10 @@ export class Game {
     if (near(CAMP_POS, 90)) return "GOBLIN CAMP";
     if (near(GRAVES_POS, 100)) return "THE GRAVES";
     if (near(ROOKERY_POS, 110)) return "THE ROOKERY";
+    if (near(CLIFF_POS, 330)) {
+      this.seen.add("THE CLIFF");
+      return "THE CLIFF";
+    }
     const { x, y } = this.cam;
     const place = PLACES_BEYOND.find((p) => near(p, p.r));
     if (place) {
@@ -2296,6 +2394,7 @@ export class Game {
       loosed: since < 0.3 ? since : null,
       pace: this.mage.pace(),
       climb: this.climbing ? this.reaches() / 2 : null,
+      gilt: this.taken.has(LAMP),
       sunk: this.fray.grip ? Math.round((this.fray.grip.held / UNDER) * SINKS) : 0,
     };
   }
@@ -2320,6 +2419,14 @@ export class Game {
     return palette.map((ink, i) =>
       this.down > 0 && dark > 0 && (i === BC || i === C) ? ink : ([to(ink[0], 0), to(ink[1], 1), to(ink[2], 2)] as const),
     );
+  }
+
+  /** What is to be seen from the moor of whoever is on top of the cliff, and of the lights up there. */
+  private upThere(foes: readonly Billboard[]): Billboard[] {
+    if (Math.hypot(this.cam.x - CLIFF_POS.x, this.cam.y - CLIFF_POS.y) > CLIFF_CULL) return [];
+    const r = realm("cliff");
+    const lamps = this.fray.lamps.all.map((l) => ({ x: l.x, y: l.y, sprite: l.burning ? LAMP_LIT : LAMP_DARK, height: LAMP_HIGH, glow: false }));
+    return [...lamps, ...foes.filter((f) => whichRealm(f.x) === "cliff")].map((b) => ({ ...b, ...onMoor(r, b), stands: floorAt(b.x, b.y) }));
   }
 
   render(screen: Screen): void {
@@ -2365,7 +2472,8 @@ export class Game {
       .filter((f) => f.state !== "dead")
       .map((f) => ({
         ...f,
-        energy: f.life < f.whole || f.id === this.lock ? f.life / f.whole : undefined,
+        energy: !f.faint && (f.life < f.whole || f.id === this.lock) ? f.life / f.whole : undefined,
+        sheer: f.faint,
         stopped: f.state === "held" ? f.heldAt : undefined,
         stance: poseOf(f),
         flash:
@@ -2389,8 +2497,10 @@ export class Game {
       view.yaw += Math.sin(this.t * 71) * shake;
       view.elev = (this.cam.elev ?? 0) + Math.sin(this.t * 53) * shake * 26;
     }
-    // The barrel that a bolt would find now is lit up to say so.
-    const keg = r || this.down > 0 ? null : this.along(BOLT_RANGE).keg;
+    // The barrel that a bolt would find now is lit up to say so, and so is a lamp.
+    const aim = (r && r.id !== "cliff") || this.down > 0 ? null : this.along(BOLT_RANGE);
+    const keg = aim?.keg ?? null;
+    const lamp = aim?.lamp ? lampId(this.fray.lamps.all.indexOf(aim.lamp)) : null;
     const loose = [...this.satchel.shown(this.t), ...this.drops.shown(this.t, keg)];
     const about = this.denizens.map(halo).map(posed);
     if (r) {
@@ -2401,8 +2511,8 @@ export class Game {
         [
           ...r.props, ...mine(foes), ...mine(this.fray.fallen(this.t)),
           ...mine(loose).map((b) => ({ ...b, stands: floorAt(b.x, b.y) })),
-          ...this.within(r).filter((a) => a.height > 0 && !this.taken.has(a.id)).map(halo),
-          ...this.within(r).flatMap((a) => (a.woken && this.taken.has(a.id) ? [{ ...a, sprite: a.woken }] : [])),
+          ...this.within(r).filter((a) => a.height > 0 && !this.changed(a.id)).map(halo).map((a) => (lampOf(a.id) >= 0 && a.id === lamp ? { ...a, highlight: true } : a)),
+          ...this.within(r).flatMap((a) => (a.woken && this.changed(a.id) ? [{ ...a, sprite: a.woken }] : [])),
         ],
         about, this.t, fight, { doors: this.doors },
       );
@@ -2417,7 +2527,7 @@ export class Game {
     renderFrame(
       screen,
       view,
-      [...foes, ...loose, ...about, ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t)],
+      [...foes, ...loose, ...about, ...this.upThere(foes), ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t)],
       this.hud,
       this.t,
       overlay,

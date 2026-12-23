@@ -53,7 +53,10 @@ export type Cue =
   | "wake"
   | "heave"
   | "grab"
-  | "loose";
+  | "loose"
+  // A lamp taking light, and one being put out.
+  | "lamp"
+  | "snuff";
 
 /** What is going on all the time behind that. */
 export type Air = "wind" | "night" | "fire" | "hall" | "cave" | "sky";
@@ -226,6 +229,8 @@ const CUES: Record<Cue, Program> = {
   heave: { frames: 16, gain: 0.3, at: (n) => [{ noise: 26 - n, vol: fade(n, 13, 0.8) }, { hz: 70 + n * 9, vol: fade(n, 12, 0.7) }] },
   grab: { frames: 22, gain: 0.36, at: (n) => [{ hz: 240 * 0.92 ** n + (n & 1) * 24, vol: fade(n, 14, 0.6) }, { noise: 8 + n, vol: fade(n, 13, 0.6) }] },
   loose: { frames: 12, gain: 0.3, at: (n) => [tune(n, [7, 14, 19], 3, 13, 1.2), { noise: 4 + n, vol: fade(n, 11, 1) }] },
+  lamp: { frames: 20, gain: 0.26, at: (n) => [tune(n, [12, 16, 24], 4, 12, 0.9), { noise: Math.max(2, 14 - n), vol: fade(n, 10, 1) }] },
+  snuff: { frames: 18, gain: 0.28, at: (n) => [{ hz: 420 * 0.88 ** n, vol: fade(n, 11, 0.9) }, { noise: 4 + n, vol: fade(n, 13, 0.8) }] },
   scroll: { frames: 16, gain: 0.24, at: (n) => [tune(n, [12, 19, 24], 3, 13, 1.1), { noise: 5 + (n >> 1), vol: fade(n, 8, 1.2) }] },
   // The great ones. The blast is the only thing on the moor as loud as the wyrm.
   nova: {

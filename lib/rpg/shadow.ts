@@ -24,6 +24,7 @@ import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
 import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
+import { CLIFF_CASTS } from "@/lib/rpg/cliffrock";
 import { CRAG_BOXES } from "@/lib/rpg/crag";
 import { DARK_BOXES } from "@/lib/rpg/darktower";
 import { HUT_BOXES } from "@/lib/rpg/witchhut";
@@ -230,7 +231,7 @@ function buildTile(tx: number, ty: number): Uint8Array | null {
     }
   }
 
-  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...HUT_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
+  masonry ??= boxShadows([...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...CLIFF_CASTS, ...HUT_BOXES, ...HERMITAGE_BOXES, ...RUIN_BOXES]);
   for (const b of masonry) {
     if (b.bx1 < ox || b.bx0 > ox + TILE || b.by1 < oy || b.by0 > oy + TILE) continue;
     for (let j = 0; j < N; j++) {

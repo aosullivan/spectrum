@@ -7,6 +7,7 @@ import { B, BB, C, K, W } from "@/lib/rpg/palette";
 import { ASHLAR, BLACK, LEADS } from "@/lib/rpg/skins";
 import { Site, type Plan } from "@/lib/rpg/site";
 import { BEACON } from "@/lib/rpg/tower";
+import { KEEP_POS } from "@/lib/rpg/world";
 
 /** The middle of it, which is over the middle of the keep, and how high that is. */
 export const LEADS_MID = { x: 160, y: 176 };
@@ -50,6 +51,7 @@ export function keepRoof(): Plan {
   return {
     ...at, chamber: c, inks: { stone: [K, B, BB, W], ground: [K, B, C] }, haze: 0,
     beyond: () => {}, thick: LEADS_UP,
+    over: () => ({ x: KEEP_POS.x - LEADS_MID.x, y: KEEP_POS.y - LEADS_MID.y, up: LEADS_UP, omit: "keep", mapless: true }),
     palette: null, name: () => "THE KEEP ROOF", air: "wind", safe: () => true,
   };
 }

@@ -116,6 +116,7 @@ import {
 
 import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { FOUNTAIN, TOWN, TOWN_BOXES, TOWN_DOORWAYS, inTown, pavedAt, townLamp } from "@/lib/rpg/town";
+import { CLIFF_DOORWAY, onCliff, rockOnMoor } from "@/lib/rpg/cliffrock";
 import { CLEFT_DOORWAY, CRAG_BOXES, SPURS } from "@/lib/rpg/crag";
 import { DARK_BOXES, FANGS, TOWER_DOORWAY } from "@/lib/rpg/darktower";
 import { HOVEL_DOORWAY, HUT_BOXES, HUT_POSTS } from "@/lib/rpg/witchhut";
@@ -1616,7 +1617,7 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     // place with no clearing at all, so the wood grew through the houses,
     // stood in the doorways and closed over the lane. Trees inside the
     // village are authored below, not rolled for.
-    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34)) return false;
+    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34) || onCliff(f.x, f.y, 34)) return false;
     if (Math.hypot(f.x - GROVE_POS.x, f.y - GROVE_POS.y) < GROVE_R) return false;
     if (Math.hypot(f.x - HENGE_POS.x, f.y - HENGE_POS.y) < HENGE_R) return false;
     if (Math.hypot(f.x - CIRCLE_POS.x, f.y - CIRCLE_POS.y) < CIRCLE_R) return false;
@@ -1685,6 +1686,7 @@ export const DOORWAYS: readonly Doorway[] = [
   TOWER_DOORWAY,
   CLEFT_DOORWAY,
   HOVEL_DOORWAY,
+  CLIFF_DOORWAY,
 ];
 
 /**
@@ -1760,6 +1762,7 @@ function built(x: number, y: number): boolean {
   // Only the handful of authored megaliths are solid; the scattered woodland
   // stays walk-through, or the greenwood becomes a maze of invisible posts.
   return (
+    rockOnMoor(x, y, OUTDOOR_BODY_R - 1) ||
     WORLD_COLLIDERS.some(
       (box) =>
         Math.abs(x - box.x) < box.w / 2 + OUTDOOR_BODY_R &&

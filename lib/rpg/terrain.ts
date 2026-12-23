@@ -18,7 +18,7 @@ import {
   fellness,
   mireness,
 } from "@/lib/rpg/lands";
-import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLEFT_POS, CLIFF_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { LOOK } from "@/lib/rpg/look";
 import { hash } from "@/lib/rpg/screen";
@@ -64,6 +64,7 @@ const APRONS: ReadonlyArray<{ x: number; y: number; r0: number; r1: number }> = 
   { x: TOWER_POS.x, y: TOWER_POS.y, r0: 210, r1: 380 },
   { x: CLEFT_POS.x, y: CLEFT_POS.y - 10, r0: 180, r1: 320 },
   { x: HOVEL_POS.x, y: HOVEL_POS.y - 20, r0: 120, r1: 230 },
+  { x: CLIFF_POS.x, y: CLIFF_POS.y, r0: 300, r1: 430 },
   { x: OASIS_POS.x + 20, y: OASIS_POS.y - 10, r0: 120, r1: 250 },
   { x: BONES_POS.x, y: BONES_POS.y, r0: 130, r1: 250 },
   { x: TEMPLE_POS.x, y: TEMPLE_POS.y, r0: 220, r1: 350 },

@@ -265,7 +265,7 @@ function fallJobs(cam: CameraState, f: Fall, t: number, all: Ground): SpriteDraw
   const near = f.lasts - f.age < 0.45;
   const beat = Math.floor(t * 16) & 1;
   if (mid) {
-    const [rim, core] = f.what === "fire" ? [BM, M] : [BR, R];
+    const [rim, core] = f.what === "fire" ? [BM, M] : f.what === "snuffer" ? [BC, C] : [BR, R];
     out.push({
       z: mid.z + f.wide,
       paint: (s) => {
@@ -292,6 +292,27 @@ function fallJobs(cam: CameraState, f: Fall, t: number, all: Ground): SpriteDraw
     });
     return out;
   }
+  if (f.what === "snuffer") {
+    // Slowly at first, on its chain, and then not slowly.
+    const up = f.fromZ * (1 - p ** 2.4);
+    const foot = spot(cam, f.x, f.y, up, on);
+    const under = spot(cam, f.x, f.y, 0, on);
+    if (!foot) return out;
+    out.push({
+      z: foot.z,
+      paint: (s) => {
+        if (under) {
+          const r = f.wide * (0.4 + p * 0.55) * under.scale;
+          for (let i = -Math.ceil(r * 0.2); i <= r * 0.2; i++) {
+            const half = r * Math.sqrt(Math.max(0, 1 - (i / (r * 0.2 + 0.5)) ** 2));
+            line(s, under.x - half, under.y + i, under.x + half, under.y + i, K);
+          }
+        }
+        snuffer(s, foot.x, foot.y, f.wide * foot.scale);
+      },
+    });
+    return out;
+  }
   // It comes down a slant, out of the north, with the dark streaming off it.
   const puffs: Puff[] = [];
   const drop = (1 - p) ** 1.15;
@@ -304,6 +325,23 @@ function fallJobs(cam: CameraState, f: Fall, t: number, all: Ground): SpriteDraw
   const head = spot(cam, f.x + (f.fromX - f.x) * drop, f.y + (f.fromY - f.y) * drop, f.fromZ * drop, on);
   if (head && puffs.length > 0) out.push({ z: head.z, paint: (s) => blaze(s, puffs, t, DARK_FLAME) });
   return out;
+}
+
+/** What he puts lamps out with, big enough for her: a brass bell with nothing in it, `r` wide at the mouth, on a chain. */
+function snuffer(s: Screen, x: number, y: number, r: number): void {
+  const tall = r * 1.9;
+  for (let i = tall; i < 150; i += 3) dot(s, x + ((i / 3) & 1), y - i, (i / 3) & 1 ? Y : K);
+  for (let i = 0; i <= tall; i++) {
+    const q = i / tall;
+    const half = r * (q < 0.12 ? 1 : 0.3 + 0.52 * (1 - q) ** 0.7);
+    for (let dx = -Math.ceil(half); dx <= half; dx++) {
+      const u = dx / half;
+      const edge = Math.abs(u) > 1 - 1.4 / half || i > tall - 1.4 || (q > 0.12 && q < 0.12 + 1.6 / tall);
+      dot(s, x + dx, y - i, edge ? K : u < -0.55 ? Y : u < -0.2 ? BW : u < 0.25 ? BY : u < 0.62 ? Y : R);
+    }
+  }
+  // The dark in the mouth of it.
+  for (let dx = -r * 0.9; dx <= r * 0.9; dx++) dot(s, x + dx, y, K);
 }
 
 /** A lump of stone, as seen turning over. */
@@ -473,7 +511,7 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
       });
     }
 
-    if (f.id === v.lock) {
+    if (f.id === v.lock && !f.faint) {
       jobs.push({
         z: foot.z - 1,
         paint: (s) => {
@@ -669,7 +707,7 @@ export function drawSpells(s: Screen, x: number, tipX: number, tipY: number, v: 
  * all round to a ball that grows, arcs leaping off it from half way, and once
  * it is full a star that beats, which is the time to let go.
  */
-export function drawCharge(s: Screen, x: number, y: number, charge: number, t: number): void {
+export function drawCharge(s: Screen, x: number, y: number, charge: number, t: number, [dim, bright]: readonly [number, number]): void {
   if (charge <= 0) return;
   const beat = Math.floor(t * 24);
   const r = 2 + charge * 6.5;
@@ -679,7 +717,7 @@ export function drawCharge(s: Screen, x: number, y: number, charge: number, t: n
     const out = r + p * (12 + charge * 12);
     const px = x + Math.cos(a) * out;
     const py = y + Math.sin(a) * out;
-    line(s, px, py, px + Math.cos(a) * p * 3, py + Math.sin(a) * p * 3, i & 1 ? BC : C);
+    line(s, px, py, px + Math.cos(a) * p * 3, py + Math.sin(a) * p * 3, i & 1 ? bright : dim);
   }
   if (charge > 0.45) {
     for (let i = 0; i < Math.floor(charge * 5); i++) {
@@ -689,10 +727,10 @@ export function drawCharge(s: Screen, x: number, y: number, charge: number, t: n
       const mx = x + Math.cos(bend) * (r + far) * 0.5;
       const my = y + Math.sin(bend) * (r + far) * 0.5;
       line(s, x + Math.cos(a) * r, y + Math.sin(a) * r, mx, my, BW);
-      line(s, mx, my, x + Math.cos(a) * far, y + Math.sin(a) * far, BC);
+      line(s, mx, my, x + Math.cos(a) * far, y + Math.sin(a) * far, bright);
     }
   }
-  if (charge >= 1) star(s, x, y, r, r + (beat & 2 ? 14 : 8), 8, t * 3, [BW, BC]);
-  disc(s, x, y, r, charge >= 1 && beat & 2 ? BW : BC);
+  if (charge >= 1) star(s, x, y, r, r + (beat & 2 ? 14 : 8), 8, t * 3, [BW, bright]);
+  disc(s, x, y, r, charge >= 1 && beat & 2 ? BW : bright);
   disc(s, x, y, r * 0.62, BW);
 }

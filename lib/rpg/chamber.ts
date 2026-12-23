@@ -99,6 +99,10 @@ export class Chamber {
   bluff: ((i: number) => boolean) | null = null;
   /** Where the ley runs under the floor, for the squares it runs under. */
   vein = 0;
+  /** The height of the ground it stands up out of, where that is not its own: every face with nothing before it goes down to there. */
+  ground: number | null = null;
+  /** The sun is on it: what is under the sky is lit by which way it faces, and not by lamps. */
+  sunny = false;
 
   /** A solid block, `width` by `depth` units, to cut into; `face` is what of. */
   constructor(width: number, depth: number, face: Skin, base: number) {
@@ -441,14 +445,16 @@ export interface Ray {
 /**
  * Draw it. Rows the place does not reach are left as they were, and what is
  * drawn has its distance written down, so whatever stands in it is hidden by
- * what it stands behind.
+ * what it stands behind. `among` is when it is one thing on ground that has
+ * been drawn already, and so may be hidden by that.
  */
-export function drawChamber(s: Screen, c: Chamber, cam: CameraState, beyond: Beyond, t: number, thick = 0): Float32Array {
+export function drawChamber(s: Screen, c: Chamber, cam: CameraState, beyond: Beyond, t: number, thick = 0, among = false): Float32Array {
   const { fx, fy } = forward(cam.yaw);
   const { ex, ey } = eyeOf(cam);
   const eye = eyeHeight(cam);
-  const zs = s.acquireGroundZ();
-  s.groundSlack = 5;
+  const zs = (among && s.groundZ) || s.acquireGroundZ();
+  if (!among) s.groundSlack = 5;
+  const [wide, deep] = [c.w * GRAIN, c.h * GRAIN];
   const depth = new Float32Array(SCREEN_W).fill(Infinity);
   const ray: Ray = { ex, ey, eye, dx: 0, dy: 0, t };
   const row = (h: number, z: number) => Math.ceil(HORIZON + ((eye - h) * FOCAL) / z - 0.5);
@@ -459,8 +465,17 @@ export function drawChamber(s: Screen, c: Chamber, cam: CameraState, beyond: Bey
     const dy = fy - fx * k;
     ray.dx = dx;
     ray.dy = dy;
-    let cx = Math.floor(ex / GRAIN);
-    let cy = Math.floor(ey / GRAIN);
+    // Where the look comes into it, if it begins outside.
+    let z0 = 0;
+    if (among && (ex < 0 || ey < 0 || ex >= wide || ey >= deep)) {
+      const [ax, bx] = dx === 0 ? (ex < 0 || ex >= wide ? [Infinity, Infinity] : [-Infinity, Infinity]) : [-ex / dx, (wide - ex) / dx];
+      const [ay, by] = dy === 0 ? (ey < 0 || ey >= deep ? [Infinity, Infinity] : [-Infinity, Infinity]) : [-ey / dy, (deep - ey) / dy];
+      z0 = Math.max(Math.min(ax, bx), Math.min(ay, by));
+      if (z0 < 0 || z0 > FAR || z0 >= Math.min(Math.max(ax, bx), Math.max(ay, by))) continue;
+      z0 += 0.01;
+    }
+    let cx = Math.floor((ex + dx * z0) / GRAIN);
+    let cy = Math.floor((ey + dy * z0) / GRAIN);
     const sX = dx < 0 ? -1 : 1;
     const sY = dy < 0 ? -1 : 1;
     const dX = dx === 0 ? Infinity : GRAIN / Math.abs(dx);
@@ -469,7 +484,6 @@ export function drawChamber(s: Screen, c: Chamber, cam: CameraState, beyond: Bey
     let tY = dy === 0 ? Infinity : ((dy < 0 ? ey - cy * GRAIN : (cy + 1) * GRAIN - ey)) / Math.abs(dy);
     let yt = 0;
     let yb = HUD_TOP;
-    let z0 = 0;
     let i = cx < 0 || cy < 0 || cx >= c.w || cy >= c.h ? -1 : cy * c.w + cx;
     // Begun inside the stone: nothing to see until it is out.
     let buried = i >= 0 && (c.floor[i] > eye || c.ceil[i] < eye);
@@ -528,7 +542,7 @@ export function drawChamber(s: Screen, c: Chamber, cam: CameraState, beyond: Bey
       if (g > f) {
         const y = Math.max(yt, g >= SOLID ? yt : row(g, zn));
         if (y < yb) {
-          const foot = f > NONE ? f : g - thick;
+          const foot = f > NONE ? f : (c.ground ?? g - thick);
           const under = f > NONE ? yb : Math.min(yb, row(foot, zn));
           paintFace(s, zs, c, j, i, side, side === 0 ? yn : xn, zn, ray, sx, y, under, foot, g, false);
           yb = y;

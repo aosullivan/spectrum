@@ -29,6 +29,8 @@ export type Interaction =
   | { kind: "stone"; which: number }
   /** Up a rope, or down it: which of the place's own. */
   | { kind: "climb"; rope: number }
+  /** One of the lamps on the cliff, to be lit (lamplight.ts). */
+  | { kind: "lamp"; which: number }
   /** Something that wakes when it is touched, and changes the place (site.ts). */
   | { kind: "wake"; says: string }
   | { kind: "exit" };
@@ -45,7 +47,7 @@ export interface Actor extends Billboard {
    * an orc — leave this out and simply prowl.
    */
   interaction?: Interaction;
-  /** What it looks like once it has been woken, for what does not go away when it is touched. */
+  /** What it looks like once it has been woken or lit, for what does not go away when it is touched. */
   woken?: Sprite;
 }
 

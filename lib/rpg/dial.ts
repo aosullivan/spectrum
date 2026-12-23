@@ -20,6 +20,7 @@ import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, MAP } from "@/lib/rpg/sixteen";
 import type { Screen } from "@/lib/rpg/screen";
 import { HERMITAGE_BOXES } from "@/lib/rpg/hermitage";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
+import { CLIFF_CASTS } from "@/lib/rpg/cliffrock";
 import { CRAG_BOXES } from "@/lib/rpg/crag";
 import { DARK_BOXES } from "@/lib/rpg/darktower";
 import { HUT_BOXES } from "@/lib/rpg/witchhut";
@@ -92,7 +93,7 @@ const inks = (g: Ground): readonly [number, number] => {
 
 /** Footprints of everything that has to be walked round. */
 const BUILT = [
-  ...[...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...HUT_BOXES, ...HERMITAGE_BOXES].filter(
+  ...[...KEEP_BOXES, ...VILLAGE_BOXES, ...TOWN_BOXES, ...DARK_BOXES, ...CRAG_BOXES, ...CLIFF_CASTS, ...HUT_BOXES, ...HERMITAGE_BOXES].filter(
     (b) => b.base === 0 && b.w > 20 && b.d > 20 && b.detail !== "opening",
   ),
   ...RUIN_BOXES.filter((b) => b.base === 0),

@@ -19,7 +19,7 @@
 // looking for a key in the east alcove.
 
 import { wrapText } from "@/lib/rpg/interact";
-import { TOWER_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { CROSSINGS, lieAt, nearBorder, routeTo, storminess, type Step } from "@/lib/rpg/borders";
 import { LAND_NAMES, PLACES_BEYOND, TRACKS, fromPool, landAt, type Land } from "@/lib/rpg/lands";
@@ -150,6 +150,8 @@ interface Place {
   pos: { x: number; y: number };
   name: string;
   built: boolean;
+  /** Not on it until she has come across it: nobody has told her of this one. */
+  found?: true;
 }
 const ON_THE_MOOR: readonly Place[] = [
   { pos: KEEP_POS, name: "THE KEEP", built: true },
@@ -160,6 +162,7 @@ const ON_THE_MOOR: readonly Place[] = [
   { pos: HERMITAGE_POS, name: "THE HERMITAGE", built: true },
   { pos: GROVE_POS, name: "GROVE", built: false },
   { pos: CIRCLE_POS, name: "STONE CIRCLE", built: false },
+  { pos: CLIFF_POS, name: "THE CLIFF", built: false, found: true },
 ];
 /** The rest: a question mark until she has been there. */
 const FURTHER: readonly Place[] = PLACES_BEYOND.filter((p) => !ON_THE_MOOR.some((m) => m.pos.x === p.x && m.pos.y === p.y)).map((p) => ({
@@ -663,7 +666,7 @@ function drawChart(s: Screen, state: MapState): void {
   // size — and every clearing is cut before anything is written into any of
   // them, because interleaved one place's mark erases the middle of its
   // neighbour's name.
-  const found = placesOn(sheet).map((p) => {
+  const found = placesOn(sheet).filter((p) => !p.found || state.seen.has(p.name)).map((p) => {
     const known = ON_THE_MOOR.includes(p) || state.seen.has(p.name);
     // What is only over the river from the land this is of is marked, and not named.
     return { ...p, ...plot(sheet, p.pos.x, p.pos.y), known, named: known && landAt(p.pos.x, p.pos.y) === state.sheet };

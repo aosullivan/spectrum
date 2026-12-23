@@ -426,6 +426,39 @@ devils will try to drag you down and dark fires rage from the sky".
 - **A save made inside stone is mended when it is opened** (`unstuck` in `footing.ts`): it
   looks for the nearest spot that can be reached from one of the place's own doors.
 
+## The cliff and the Lamplighter (built 2026-12-23)
+
+South-west of the wyrm, in the dead wood, a cliff stands 200 high with lamps burning on
+it. The way up is behind the thickest of the ivy on its south side: a cave, a stair, a
+ledge up the outside, and a plateau with a shrine from which the moor he came over is all
+in view. Nobody sends him there. It is not on the map until he has come near it, and then
+the compass has it too. A stone at the south-east foot says who goes up and how.
+
+- **It is a realm that stands on the moor.** `cliff.ts` is the place and `cliffrock.ts` the
+  rock, which the moor uses too: what is seen from below is the same rock at the same
+  size (`drawAmong`), and from the top the moor is drawn round it (`Site.over`). The ivy
+  over the mouth is `ivy.ts`; it parts when he is close.
+- **The Lamplighter is only real in lamplight.** `lamplight.ts` holds the five lamps. Out
+  of their light he is `faint`, and nothing goes near him: every way of hitting a foe asks
+  that one thing. He puts out all but one when he sees the mage, then goes round after the
+  rest, and stands still to do it. A bolt, a charge, the staff, a blast or `E` lights one.
+  A bolt sent through him very often lights the lamp behind, which is how it is meant to
+  be found out; if not, the panel says so.
+- **What he does.** Swings the pole close to; from further off, lets a snuffer down on
+  where the mage is going, three of them once he is half gone. It takes lightning as well
+  as life, and puts out a lamp if it lands on one.
+- **The lamp that never goes out** is on the altar until he is beaten. From then on
+  lightning is gold and a charged strike costs a fifth less (`THRIFT`).
+- **How hard he is**, measured as the six were, by simulated players who shoot at a dark
+  lamp when he is faint: slow 81%, any 60%, 160 tries each. He is faint a little under a
+  third of the time.
+- **The treasure leaves the six as hard as they were**: the slow player wins 73% with it
+  and without. It was first a saving on every bolt, and that took him to 82%, whether it was
+  a fifth or a tenth: tapping spends lightning only a little faster than it comes back, so
+  anything off a bolt and it never runs out. A third off a charge took him to 80%.
+- **The edge of the top** falls away by more than he will step down. Where it was less he
+  could step off on to a notch and not get back.
+
 ## Music and panel (built 2026-12-22, music by place 2026-12-23)
 
 Fourteen tunes. How one is written down is `lib/rpg/notation.ts`, the tunes are
