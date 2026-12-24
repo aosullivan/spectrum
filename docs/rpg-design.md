@@ -416,7 +416,7 @@ all in `lib/rpg/lands.ts`; add a place there first.
   rule is gold by default, then healing, and magic only from magical people. Only those who pay
   in life mend him. One done before it is asked for is paid at once.
   **Nobody asks for what is too much for him** (2026-12-24: "you get WAY too [many] missions at the start"):
-  there are three to be had at level 1, where there were all but a few of the eighteen, one of them of level 17. Up to
+  there are three to be had at level 1, where twelve people each had one for him, as much as level 21. Up to
   level 7 it is what he is up to and from 8 a step more (`mayBeAsked`), or somebody who leaves half the lairs alone
   runs out of things to do. Whoever is holding one back has his ordinary talk, and it says at what level to come back.
   Whoever has something to ask has a gold mark over his head and is gold on the dial; if he owes money it is a coin.
