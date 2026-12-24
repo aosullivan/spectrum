@@ -8,6 +8,7 @@
 import { bearingOf, forgives, type Bearing, type Billboard, type CameraState } from "@/lib/rpg/projection";
 import { drawn, type Power } from "@/lib/rpg/icons";
 import { BARREL } from "@/lib/rpg/village";
+import type { Kill } from "@/lib/rpg/combat";
 import { clearOf } from "@/lib/rpg/footing";
 import { KEGS } from "@/lib/rpg/world";
 
@@ -21,6 +22,19 @@ export const KEG = { reach: 58, harm: 6 } as const;
 /** The chance that a thing killed leaves a wild spell, and that a barrel held one. */
 const KILL_LEAVES = 0.06;
 const KEG_HOLDS = 0.15;
+
+/**
+ * What is of a higher level than this is likelier to have something on it, of
+ * what would have left nothing: a third of the time for an orc, and nearly
+ * always for the great ones. What is no higher leaves what it always did, or
+ * the little fights would pay for themselves.
+ */
+const COMMON = 4;
+const LIKELIEST = 0.9;
+const likelier = (level: number) => Math.min(LIKELIEST, (Math.sqrt(level) - Math.sqrt(COMMON)) / 3.6);
+/** To somebody with less than this it is a heart. Whole, it is as often a scroll. */
+const HURT = 0.9;
+const SCROLLS = 0.5;
 
 /** Half of one, and a little over: what a bolt cannot get past. */
 const KEG_WIDE = 9;
@@ -77,16 +91,22 @@ export class Drops {
   }
 
   /**
-   * Something has died at (x, y). What it leaves goes by how badly she needs
-   * it; `wild` are the spells she knows, and what a flame killed leaves none,
-   * or one would pay for the next for ever.
+   * Something has died. What it leaves goes by how badly she needs it, and by
+   * how much there was of it; `wild` are the spells she knows, and what a flame
+   * killed leaves none, or one would pay for the next for ever. True if what it
+   * had was a scroll, which is the satchel's to lay down.
    */
-  slain(x: number, y: number, life: number, wild: readonly Power[], byFlame: boolean, her: { x: number; y: number }, t: number): void {
+  slain({ x, y, level, byFlame, lone }: Omit<Kill, "pack">, life: number, wild: readonly Power[], her: { x: number; y: number }, t: number): boolean {
     this.dry++;
     const luck = this.roll();
     const heart = (life > 0.9 ? 0.08 : 0.2 + (1 - life) * 0.34) + (life < 0.6 ? this.dry * 0.05 : 0);
     if (luck < heart) this.drop("heart", x, y, her, t);
     else if (!byFlame && luck < heart + KILL_LEAVES && wild.length > 0) this.drop(this.pick(wild), x, y, her, t);
+    else if (level > COMMON && this.roll() < likelier(level)) {
+      if (life >= HURT && !byFlame && !lone && this.roll() < SCROLLS) return true;
+      this.drop("heart", x, y, her, t);
+    }
+    return false;
   }
 
   private pick(wild: readonly Power[]): Power {
@@ -153,17 +173,22 @@ export class Drops {
     return this.kegs.filter((k) => k.gone === null && k.lit !== null && t >= k.lit);
   }
 
-  /** Whatever she has run over. A heart is no use to her whole, and stays. */
-  taken(x: number, y: number, life: number, t: number): Power[] {
+  /** Whatever she has run over. Hearts are left lying if she has no `room` for one. */
+  taken(x: number, y: number, room: boolean, t: number): Power[] {
     const got: Power[] = [];
     this.list = this.list.filter((d) => {
       const age = t - d.at;
       if (age > (d.what === "heart" ? HEART_LASTS : LASTS)) return false;
-      if (age < FALLS || Math.hypot(d.x - x, d.y - y) > REACH || (d.what === "heart" && life > 0.985)) return true;
+      if (age < FALLS || Math.hypot(d.x - x, d.y - y) > REACH || (d.what === "heart" && !room)) return true;
       got.push(d.what);
       return false;
     });
     return got;
+  }
+
+  /** Whether there is a heart under her feet. */
+  heartAt(x: number, y: number, t: number): boolean {
+    return this.list.some((d) => d.what === "heart" && t - d.at >= FALLS && Math.hypot(d.x - x, d.y - y) <= REACH);
   }
 
   lying(): readonly Drop[] {

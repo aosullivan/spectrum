@@ -2,6 +2,7 @@
 // that is what makes gliding through the keep gate feel continuous rather
 // than like two different games stitched together.
 
+import { glyph, textWidth } from "@/lib/rpg/assets";
 import { LOOK, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
   LANDMARK_MAP,
@@ -20,7 +21,7 @@ import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
 import { mixInk } from "@/lib/rpg/sixteen";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, RAMP_G0, T } from "@/lib/rpg/palette";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, R, RAMP_G0, T, W } from "@/lib/rpg/palette";
 import {
   HORIZON,
   HUD_TOP,
@@ -204,6 +205,8 @@ export interface Billboard {
   there?: number;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
+  /** How much there is to be afraid of in it, 1 to 9, if she can tell. */
+  level?: number;
   /**
    * Standing in still water: paint a dimmed, foreshortened, upside-down
    * copy below the foot line. Only meaningful over the pool — a reflection
@@ -259,6 +262,7 @@ export function collectBillboards(
     there?: number;
     ghost?: Ghost;
     energy?: number;
+    level?: number;
     flash?: "hurt" | "glint" | "held";
     mirror?: boolean;
     /** Screen pixels between the foot line and the surface it hovers over. */
@@ -368,6 +372,7 @@ export function collectBillboards(
       highlight: it.highlight,
       there: it.there,
       energy: it.energy,
+      level: it.level,
       flash: it.flash,
       mirror: it.mirror,
       hoverPx: ((it.elevate ?? 0) * FOCAL) / zDraw,
@@ -379,14 +384,23 @@ export function collectBillboards(
   // is pushed up into the air as she comes towards it. It is let go by degrees
   // as she climbs, or everything about her would drop at once.
   const lowest = HUD_TOP + (terrain ? (cam.elev ?? 0) * 12 : 0);
+  // Ordinary props continue below the HUD as the player passes them. A
+  // deliberately height-capped actor stays fully framed once the cap is
+  // reached; otherwise the HUD hides more of it and creates false shrinkage.
+  const footOf = (it: (typeof drawn)[number]) =>
+    it.framedAtHud ? Math.max(it.h + 2, Math.min(it.baseY, HUD_TOP)) : Math.min(it.baseY, lowest);
+  const widthOf = (it: (typeof drawn)[number]) => (it.h * it.sprite.w) / it.sprite.h;
+  // Levels that would lie across one another are not to be read, and a flock
+  // is all in one place: whatever is nearest keeps its own, and the rest wait.
+  const tags = new Map<(typeof drawn)[number], Tag>();
+  for (const it of drawn.filter((d) => d.level !== undefined).sort((a, b) => a.z - b.z)) {
+    const tag = tagOf(it.screenX, footOf(it) - it.h - 5, widthOf(it), it.level!, it.energy !== undefined);
+    if (tag && ![...tags.values()].some((o) => tagsMeet(o, tag))) tags.set(it, tag);
+  }
   const standing = drawn.map((it) => {
-    const w = (it.h * it.sprite.w) / it.sprite.h;
-    // Ordinary props continue below the HUD as the player passes them. A
-    // deliberately height-capped actor stays fully framed once the cap is
-    // reached; otherwise the HUD hides more of it and creates false shrinkage.
-    const footY = it.framedAtHud
-      ? Math.max(it.h + 2, Math.min(it.baseY, HUD_TOP))
-      : Math.min(it.baseY, lowest);
+    const w = widthOf(it);
+    const footY = footOf(it);
+    const tag = tags.get(it);
     // Aerial perspective. Far billboards thin into the dark like the terrain
     // does, and they have to start doing it much nearer than the old eight
     // hundred units: once stone was drawn as solid pale mass rather than as
@@ -488,6 +502,7 @@ export function collectBillboards(
         if (it.energy !== undefined) {
           drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
         }
+        if (tag) drawTag(s, tag);
       },
     };
   });
@@ -538,6 +553,45 @@ function inWall(
   };
 }
 
+/** How wide the bar is inside its frame, for a thing drawn this wide. */
+const barWidth = (spriteWidth: number) => Math.max(8, Math.min(28, Math.round(spriteWidth)));
+
+/** Where a level goes: over its head, or at the near end of the bar when there is one, as over that is where warnings go. */
+interface Tag { text: string; x: number; y: number; w: number; level: number }
+const LV = "LV";
+/** An orc and up, and the great ones: what is said in yellow, and on red. */
+const STOUT = 9;
+const GREAT = 25;
+const TAG_H = 7;
+function tagOf(cx: number, top: number, spriteWidth: number, level: number, bar: boolean): Tag | null {
+  if (top < 2 || top >= HUD_TOP - TAG_H + 1) return null;
+  const text = `${LV}${level}`;
+  const w = textWidth(text);
+  return {
+    text,
+    x: Math.round(bar ? cx - barWidth(spriteWidth) / 2 - 4 - w : cx - w / 2),
+    y: Math.round(top),
+    w,
+    level,
+  };
+}
+
+/** Whether two of them would touch. */
+const tagsMeet = (a: Tag, b: Tag) => a.x <= b.x + b.w + 1 && b.x <= a.x + a.w + 1 && Math.abs(a.y - b.y) < TAG_H;
+
+function drawTag(s: Screen, { text, x, y, w, level }: Tag): void {
+  // The great ones have a plate of their own: red figures on black cannot be read.
+  const great = level >= GREAT;
+  s.rect(x - 1, y - 1, w + 2, TAG_H, great ? R : K);
+  let at = x;
+  for (const [i, ch] of [...text].entries()) {
+    const art = glyph(ch, great ? BW : i < LV.length ? W : level >= STOUT ? BY : BW);
+    if (!art) continue;
+    s.blit(art, at, y, 1);
+    at += art.w + 1;
+  }
+}
+
 function drawEnergyBar(
   s: Screen,
   cx: number,
@@ -546,7 +600,7 @@ function drawEnergyBar(
   energy: number,
 ): void {
   if (top < 1 || top >= HUD_TOP - 5) return;
-  const innerW = Math.max(8, Math.min(28, Math.round(spriteWidth)));
+  const innerW = barWidth(spriteWidth);
   const x = Math.round(cx - innerW / 2) - 1;
   const y = Math.round(top);
   const value = Math.max(0, Math.min(1, energy));

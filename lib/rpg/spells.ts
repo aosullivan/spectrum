@@ -10,7 +10,7 @@
 
 import { sixteenBit } from "@/lib/rpg/look";
 import { drawn } from "@/lib/rpg/icons";
-import { B, BB, BC, BG, BM, BR, C, G, M, R } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, C, M, R } from "@/lib/rpg/palette";
 import type { Billboard } from "@/lib/rpg/projection";
 import { mixInk } from "@/lib/rpg/sixteen";
 
@@ -44,7 +44,7 @@ export function spellInks(i: number): { ink: number; deep: number } {
     { ink: BR, deep: R },
     { ink: BC, deep: C },
     { ink: BB, deep: B },
-    { ink: BG, deep: G },
+    { ink: BR, deep: R },
   ][i];
 }
 

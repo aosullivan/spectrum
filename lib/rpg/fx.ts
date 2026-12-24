@@ -6,7 +6,7 @@
 import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, UNDER, fixedFor, type Burn, type Fall, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
 import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/panel";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
 import type { HeroPose } from "@/lib/rpg/hero";
@@ -691,8 +691,8 @@ export function drawSpells(s: Screen, x: number, tipX: number, tipY: number, v: 
       const px = Math.round(x + ((hash(i, 62) % 100) / 50 - 1) * 30);
       const py = Math.round(HUD_TOP - 6 - up * 84);
       const r = up < 0.7 ? 2 : 1;
-      s.rect(px - r, py, r * 2 + 1, 1, up < 0.4 ? BW : BG);
-      s.rect(px, py - r, 1, r * 2 + 1, up < 0.4 ? BW : up < 0.75 ? BG : G);
+      s.rect(px - r, py, r * 2 + 1, 1, up < 0.4 ? BW : BR);
+      s.rect(px, py - r, 1, r * 2 + 1, up < 0.4 ? BW : up < 0.75 ? BR : R);
     }
   }
   if (c.age < 0.4) {

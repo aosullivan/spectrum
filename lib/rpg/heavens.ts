@@ -72,7 +72,7 @@ export function heavens(): Plan {
     at.who(px, py, { sprite: HERO_SHADE, height: 30, id, reach: 40, label: `SPEAK TO ${name}`, interaction: { kind: "talk", name, lines } });
   hero(338, 330, "hero-one", "THE SPEARMAN", [
     "I DIED AT THE HENGE, HOLDING A GATE THAT IS NOT THERE ANY MORE. IT WAS A GOOD GATE.",
-    "UP THE LONG STAIR IS LUGH, WHO LIT THE SUN. GO ON UP. HE LIKES TO BE ASKED THINGS.",
+    "UP THE LONG STAIR IS LUGH, WHO LIT THE SUN. GO ON UP. HE HAS LOST SOMETHING, AND NONE OF US CAN GO AND GET IT.",
   ]);
   hero(462, 420, "hero-two", "THE HUNTER", [
     "YOU CAME UP BY THE TOWER? ON FOOT? WE ALL HAD TO DIE TO GET HERE.",
@@ -83,7 +83,7 @@ export function heavens(): Plan {
     "SOMETHING OF LUGH'S WENT DOWN THEM ONCE. IT HAS BEEN COLDER HERE SINCE.",
   ]);
   at.who(x, 850, {
-    sprite: SKY_LORD, height: 92, id: "sky-lord", reach: 92, label: "SPEAK TO LUGH",
+    sprite: SKY_LORD, height: 92, id: "sky-lord", reach: 92, label: "SPEAK TO THE SKY LORD",
     interaction: {
       kind: "talk", name: "LUGH, WHO LIT THE SUN",
       lines: ["YOU WALKED UP. NOBODY WALKS UP. SIT, IF YOU CAN FIND ANYTHING TO SIT ON."],

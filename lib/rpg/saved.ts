@@ -24,6 +24,8 @@ export interface Saved {
   /** For each scroll that lies about, how long ago it was taken, or null. */
   lying: (number | null)[];
   cleared: string[];
+  /** All she had learnt by. Not in what was written before there were fifty levels. */
+  earned?: number;
   beaten: string[];
   /** The foes that were dead, by id. */
   dead: string[];
@@ -54,6 +56,7 @@ export function readSaved(text: string | null): Saved | null {
       number(s.at?.x) && number(s.at?.y) && number(s.at?.yaw) &&
       (s.goal === undefined || word(s.goal)) &&
       (s.fires === undefined || listOf(s.fires, word)) &&
+      (s.earned === undefined || number(s.earned)) &&
       number(s.life) && number(s.power) && number(s.known) && word(s.waystone) &&
       listOf(s.held, number) &&
       listOf(s.lying, (x) => x === null || number(x)) &&

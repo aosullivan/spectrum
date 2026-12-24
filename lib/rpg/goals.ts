@@ -12,7 +12,7 @@ import { ERRANDS, LEY_STONES, type Errand, type Errands } from "@/lib/rpg/errand
 import type { Spot } from "@/lib/rpg/lands";
 import { LAND_NAMES } from "@/lib/rpg/lands";
 import { placeIn } from "@/lib/rpg/realms";
-import { CLIFF_DOORSTEP, CLIFF_STONE_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_DOORSTEP, CLIFF_STONE_POS, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
 import { KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
 
 export interface Goal {
@@ -43,6 +43,11 @@ export interface Progress {
   seen: (place: string) => boolean;
   taken: (id: string) => boolean;
 }
+
+/** Set down among the places she has been to when somebody speaks of the black tower, though she has only heard of it. */
+export const TOLD_OF_TOWER = "TOLD OF THE BLACK TOWER";
+/** Those who do. */
+export const TELL_OF_TOWER: ReadonlySet<string> = new Set(["hermit", "watch", "child", "landlady", "keep-seer"]);
 
 /** Soonest first: what is only waiting to be collected, then what was asked, then the rest. */
 const COLLECT = 0;
@@ -98,6 +103,13 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
       id: "cliff", ...(been ? CLIFF_DOORSTEP : CLIFF_STONE_POS), high: 44, close: !been || dead, rank: dead ? COLLECT : OPEN,
       text: dead ? "TAKE THE LAMP FROM THE SHRINE" : been ? "BEAT THE LAMPLIGHTER ON THE CLIFF" : "FIND A WAY UP THE CLIFF",
       within: been ? placeIn("cliff", 272, dead ? 216 : 340) : undefined,
+    });
+  }
+  // Nor is there anything to be done up the black tower that anybody asks for, until the wyrm does.
+  if ((p.seen("THE BLACK TOWER") || p.seen(TOLD_OF_TOWER)) && !p.beaten("crown") && !p.errands.heard("egg")) {
+    all.push({
+      id: "tower", text: "FIND WHAT IS UP THE BLACK TOWER", ...TOWER_DOORSTEP, high: 44, close: true, rank: OPEN,
+      within: placeIn("summit", 200, 300),
     });
   }
   const far = new Map(all.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));

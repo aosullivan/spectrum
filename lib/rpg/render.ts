@@ -1205,8 +1205,12 @@ function drawText(
 
 
 export interface HudState {
-  /** 0..1. */
+  /** 1 is full. Hearts can take it past that. */
   lifeforce: number;
+  /** His own, from 1 to 50, how far he is on to the next, 0 to 1, and whether it has just gone up. */
+  level: number;
+  along: number;
+  risen: boolean;
   /** What it was a moment ago, catching up. */
   trail: number;
   /** 0..1, what she has to cast with. */

@@ -45,6 +45,33 @@ const THROWN = 190;
 /** Speed a lunge begins at; it carries about an eighth of this. */
 const LUNGE = 170;
 
+/** As far as levels go, hers and theirs. */
+export const TOP = 50;
+/** What it takes to be done with the first level, and how much more with each after it. */
+const FIRST = 12;
+const STEEPER = 1.85;
+const toNext = (level: number) => FIRST + (level - 1) * STEEPER;
+/**
+ * What an errand is worth, as a share of whatever level she is. By measure it
+ * would be nothing late on, and early on three of them would be four levels.
+ */
+const ERRAND = 1 / 3;
+/** What a thing is worth out of a lair she has cleared before, of what it was the first time. */
+export const STALE = 1 / 4;
+
+/** What level `earned` comes to, and how much of the way it is to the next. */
+export function standing(earned: number): { level: number; along: number } {
+  let level = 1;
+  let left = earned;
+  while (level < TOP && left >= toNext(level)) left -= toNext(level++);
+  return { level, along: level < TOP ? left / toNext(level) : 1 };
+}
+/** `earned`, with an errand run. */
+export const withErrand = (earned: number): number => earned + toNext(standing(earned).level) * ERRAND;
+
+/** How far past full hearts can take her at the first level, and at the top. */
+const PAST_FULL = [0.1, 0.9] as const;
+
 export interface Held {
   forward: boolean;
   back: boolean;
@@ -52,7 +79,10 @@ export interface Held {
 }
 
 export class Mage {
+  /** Of a full bar. Hearts can take it past 1, and nothing else does. */
   life = 1;
+  /** All she has learnt by, from fights and from errands. It only goes up. */
+  earned = 0;
   power = 1;
   speed = 0;
   /** Seconds the fire key has been down on this press. */
@@ -237,7 +267,9 @@ export class Mage {
    */
   scorched(harm: number): boolean {
     if (this.life <= 0) return false;
-    this.life = this.life - harm < 0.005 ? 0 : this.life - harm;
+    // What she has over goes at the first touch, or with enough of it she could outrun this.
+    const left = Math.min(1, this.life) - harm;
+    this.life = left < 0.005 ? 0 : left;
     // The fire is all over the screen already, and red would drown it.
     this.smart = 0.14;
     this.charge *= JARRED;
@@ -264,13 +296,26 @@ export class Mage {
     this.life = Math.max(Math.min(this.life, least), this.life - harm);
   }
 
-  /** Everything back that she can have. */
+  /** Everything back, and what she has over left as it is. */
   heal(): void {
-    this.life = this.power = 1;
+    this.life = Math.max(1, this.life);
+    this.power = 1;
     this.wait = 0;
   }
 
-  mend(amount: number): void {
-    if (this.life > 0) this.life = Math.min(1, this.life + amount);
+  /** From 1 to TOP, by the same measure as theirs. */
+  get level(): number {
+    return standing(this.earned).level;
+  }
+
+  /** The most life she can have, of a full bar. */
+  most(): number {
+    const [least, most] = PAST_FULL;
+    return 1 + least + ((most - least) * (this.level - 1)) / (TOP - 1);
+  }
+
+  /** Life coming back, as far as `most` and no further. */
+  mend(amount: number, most = 1): void {
+    if (this.life > 0 && this.life < most) this.life = Math.min(most, this.life + amount);
   }
 }

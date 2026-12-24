@@ -4,7 +4,7 @@
 
 import { makeDenizens, roam, type Denizen } from "@/lib/rpg/denizens";
 import { Fray, STRAY, UNDER, fixedFor, isHunting, staffMeets, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
-import { Mage, TURN_RATE } from "@/lib/rpg/mage";
+import { Mage, STALE, TURN_RATE, standing, withErrand } from "@/lib/rpg/mage";
 import {
   BLAST_HARM,
   BLAST_FADES,
@@ -36,7 +36,7 @@ import { LAMP_HIGH, lampId, lampOf, type Lamp } from "@/lib/rpg/lamplight";
 import { LAND_NAMES, PLACES_BEYOND, desertness, landAt, type Land } from "@/lib/rpg/lands";
 import { inTown } from "@/lib/rpg/town";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
-import { goalOf, goalsFrom, type Goal, type Progress } from "@/lib/rpg/goals";
+import { TELL_OF_TOWER, TOLD_OF_TOWER, goalOf, goalsFrom, type Goal, type Progress } from "@/lib/rpg/goals";
 import {
   actorInReach,
   wrapText,
@@ -350,6 +350,12 @@ const HINTS: ReadonlyArray<readonly [string, string]> = [
  * what is moving on it is only known where she can sense it.
  */
 const MAP_MARK_RANGE = 520;
+/** How near a thing has to be for its level to show: further off than any of them stirs, so there is time to think better of it. */
+const LEVEL_SHOWS = 280;
+/** Set down among the places she has been to, whichever part of it she comes to first. */
+const HEAVENS = "THE HEAVENS";
+/** And this when she first goes in at the door of the black tower, which has the same name inside and out. */
+const IN_TOWER = "INSIDE THE BLACK TOWER";
 
 /** Seconds for a leaf to swing wide, and to fall shut again. */
 const DOOR_OPEN_TIME = 0.42;
@@ -448,6 +454,12 @@ export class Game {
   private standing: Actor[];
   /** What she has set herself to do, by its id in goals.ts. */
   private goal: string | null = null;
+  /** What there is to be said of her level, once nothing that matters more is being said. */
+  private tidings: string | null = null;
+  /** When it last went up. */
+  private rose = -10;
+  /** Something to do that she has just heard of and not turned to. */
+  private news: string | null = null;
   /** The lair that is awake, as of the last frame. */
   private stirred: string | null = null;
   /** The next line to go up, when the one that is up has had its time. */
@@ -513,6 +525,9 @@ export class Game {
 
   private readonly hud: HudState = {
     lifeforce: 1,
+    level: 1,
+    along: 0,
+    risen: false,
     trail: 1,
     power: 1,
     gems: this.awake,
@@ -593,6 +608,7 @@ export class Game {
       known: this.satchel.known,
       lying: this.satchel.ages(this.t),
       cleared: [...this.cleared],
+      earned: this.mage.earned,
       ...this.fray.toll(),
       errands: this.errands.standing(),
       awake: [...this.awake],
@@ -611,7 +627,6 @@ export class Game {
     const moved = was.v === 1 && whichRealm(was.at.x) === null;
     this.cam = moved ? this.byWaystone() : this.standingAt(was.at);
     this.transitionLock = true;
-    this.mage.life = Math.max(0.1, Math.min(1, was.life));
     this.mage.power = Math.max(0, Math.min(1, was.power));
     this.satchel.resume(was.held, was.known, was.lying, this.t);
     for (const [all, some] of [[this.cleared, was.cleared], [this.seen, was.seen], [this.taken, was.taken], [this.learned, was.learned]] as const) {
@@ -630,6 +645,8 @@ export class Game {
       if (lit && i < 3) this.awake[i] = true;
     });
     this.count();
+    this.mage.earned = Math.max(0, was.earned ?? this.reckon());
+    this.mage.life = Math.max(0.1, Math.min(this.mage.most(), was.life));
     this.standing = this.stones();
     this.settleHere(Infinity);
     // Places have been altered since some of these were written.
@@ -801,7 +818,10 @@ export class Game {
   private turnTo(): void {
     const all = goalsFrom(this.progress(), ...this.aboveXY());
     if (all.length < 2) return;
-    this.goal = all[(all.findIndex((g) => g.id === this.goal) + 1) % all.length].id;
+    // What she has only just heard of comes before the next in the list.
+    const news = all.find((g) => g.id === this.news && g.id !== this.goal);
+    this.news = null;
+    this.goal = (news ?? all[(all.findIndex((g) => g.id === this.goal) + 1) % all.length]).id;
     this.cue("page");
   }
 
@@ -1011,6 +1031,7 @@ export class Game {
     if (casting > 0) this.cast(casting - 1);
     if (open && !this.leap) this.wade(dt);
     if (open) {
+      this.learn();
       this.gather();
       this.snatch();
     }
@@ -1507,11 +1528,20 @@ export class Game {
 
   /** What she has run over does what it does, there and then. */
   private snatch(): void {
-    for (const f of this.fray.slain) this.drops.slain(f.x, f.y, this.mage.life, this.wild(), f.byFlame, this.cam, this.t);
+    for (const f of this.fray.slain) {
+      if (!this.drops.slain(f, this.mage.life, this.wild(), this.cam, this.t)) continue;
+      // A little to one side, or the one its lair leaves would lie on top of it.
+      const at = clearOf(f.x, f.y, this.cam);
+      const by = clearOf(at.x + 14, at.y, at);
+      this.satchel.leaveOne(by.x, by.y, this.t);
+    }
     this.fray.slain.length = 0;
-    for (const what of this.drops.taken(this.cam.x, this.cam.y, this.mage.life, this.t)) {
+    const most = this.mage.most();
+    const room = this.mage.life < most - 0.015;
+    if (!room && !this.word && this.drops.heartAt(this.cam.x, this.cam.y, this.t)) this.say(`NO MORE LIFE TO BE HAD AT LEVEL ${this.mage.level}`);
+    for (const what of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
       if (what === "heart") {
-        this.mage.mend(HEART_MENDS);
+        this.mage.mend(HEART_MENDS, most);
         this.cue("heart");
         continue;
       }
@@ -1521,6 +1551,36 @@ export class Game {
       else if (what === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, Math.max(this.fray.hush, WILD.hush), this.t);
       else this.flameOut(this.cam.x, this.cam.y, WILD.reach, WILD.harm, 0.8);
     }
+  }
+
+  /** What she has killed goes to her account, by how much there was of it to be afraid of. */
+  private learn(): void {
+    const { slain } = this.fray;
+    if (slain.length > 0) this.earn(slain.reduce((all, f) => all + f.level * (this.cleared.has(f.pack) ? STALE : 1), this.mage.earned));
+  }
+
+  /** She has learnt by so much in all. */
+  private earn(earned: number): void {
+    const was = this.mage.level;
+    this.mage.earned = earned;
+    const { level } = this.mage;
+    if (level === was) return;
+    this.rose = this.t;
+    this.cue("bless");
+    this.tidings = was === 1 ? `LEVEL ${level}   HEARTS CAN TAKE YOU FURTHER PAST FULL` : `YOU ARE LEVEL ${level}`;
+  }
+
+  /** What it would all have come to, for a game written down before it was kept. */
+  private reckon(): number {
+    const fought = this.fray.foes.reduce((all, f) => all + (this.cleared.has(f.pack) ? f.level : 0), 0);
+    return Array.from({ length: this.errands.paid() }).reduce<number>(withErrand, fought);
+  }
+
+  /** Whether she can tell how much there is to be afraid of in one of them. */
+  private plain(f: Foe): boolean {
+    if (f.faint || Math.hypot(f.x - this.cam.x, f.y - this.cam.y) > LEVEL_SHOWS) return false;
+    // One that passes for a statue, or is under the sand, is not given away.
+    return isHunting(f) || f.id === this.lock || (f.kind !== "gargoyle" && f.kind !== "devil");
   }
 
   /** Pick up any scroll she is walking over, and whatever a band has left. */
@@ -1542,6 +1602,8 @@ export class Game {
         this.word = { text: `NEW SPELL   PRESS ${this.satchel.known} FOR ${SPELLS[this.satchel.known - 1].name}`, until: this.t + 6 };
       } else this.say(e.pack === "gate" ? "THE GATE IS OPEN" : "ALL IS QUIET");
       if (TITLES[e.pack]) this.next = `${TITLES[e.pack]} IS DEAD${WITH_THEM_GONE[e.pack] ?? ""}`;
+      // Up is the way to go now, unless it is the egg she came for.
+      if (e.pack === "crown" && this.goal !== "egg" && !this.errands.heard("coal")) this.goal = "coal";
       this.take(null);
     }
     this.fray.ended.length = 0;
@@ -1971,7 +2033,7 @@ export class Game {
     this.awake[which] = true;
     this.standing = this.stones();
     this.count();
-    this.mage.life = this.mage.power = 1;
+    this.mage.heal();
     this.cue("bless");
     this.flare = 0.6;
     this.jolt = Math.max(this.jolt, 0.6);
@@ -2011,17 +2073,25 @@ export class Game {
       // What she has just been asked to do is what she is doing.
       if (told && (told.settles ? told.id !== told.settles.id : told.first)) this.goal = told.id;
       if (actor.id === CLIFF_STONE.id) this.goal = "cliff";
+      // Somebody still waiting on an errand talks of nothing else.
+      const news = lines !== told?.lines && TELL_OF_TOWER.has(actor.id) && !this.seen.has(TOLD_OF_TOWER);
+      if (news) {
+        this.seen.add(TOLD_OF_TOWER);
+        this.news = "tower";
+      }
       this.talk = { name: what.name, pages: lines.map((line) => wrapText(line, 224, 1)), page: 0 };
       this.mage.still();
-      if (what.kind === "bless") this.mage.life = this.mage.power = 1;
+      if (what.kind === "bless") this.mage.heal();
       if (told?.settles) {
+        this.earn(withErrand(this.mage.earned));
         this.satchel.add();
-        this.mage.life = this.mage.power = 1;
+        this.mage.heal();
         const { item } = told.settles;
         if (item) this.carried.splice(this.carried.indexOf(item), 1);
         this.count();
         this.next = told.settles.gives ? told.settles.gives : this.satchel.known > 1 ? "A SCROLL OF EACH KIND" : "A FLAME SCROLL";
       } else if (told?.first) this.next = "FOLLOW THE GOLD MARK";
+      else if (news && goalsFrom(this.progress(), ...this.aboveXY()).some((o) => o.id === "tower")) this.next = "PRESS G TO MAKE FOR THE BLACK TOWER";
     } else if (what.kind === "pickup" && what.kept && !this.fray.done(what.kept)) {
       this.cue("dry");
       this.say(`NOT WHILE ${TITLES[what.kept]} LIVES`);
@@ -2034,7 +2104,7 @@ export class Game {
         // It is for keeping, and not for carrying to anybody.
         if (actor.id === SCROLLS) this.satchel.add();
         this.count();
-        this.mage.life = this.mage.power = 1;
+        this.mage.heal();
         this.flare = 0.8;
         this.cue("bless");
         this.next = keeps;
@@ -2060,7 +2130,7 @@ export class Game {
       this.camp = null;
       this.standing = this.stones();
       this.cue("bless");
-      this.mage.life = this.mage.power = 1;
+      this.mage.heal();
       this.say("YOU WILL WAKE HERE IF YOU FALL");
     } else if (what.kind === "travel") {
       if (this.hunted()) {
@@ -2120,7 +2190,7 @@ export class Game {
     this.cam = this.byWaystone();
     this.settleHere(Infinity);
     this.toil.rest();
-    this.mage.life = this.mage.power = 1;
+    this.mage.heal();
     this.standing = this.stones();
     this.woke = 1;
     this.cue("bless");
@@ -2174,8 +2244,10 @@ export class Game {
   /** The fighting keys, one at a time, until she has used each in earnest. */
   private hint(): string | null {
     if (this.word && this.t < this.word.until) return this.word.text;
-    this.word = this.next ? { text: this.next, until: this.t + 4 } : null;
+    const due = this.next ?? this.tidings;
+    if (this.next === null) this.tidings = null;
     this.next = null;
+    this.word = due === null ? null : { text: due, until: this.t + 4 };
     if (this.word) return this.word.text;
     if (this.interior) return null;
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
@@ -2303,6 +2375,19 @@ export class Game {
         this.seen.add(name);
         this.goal = "cliff";
       }
+      if (r.id === "tower" && !this.seen.has(IN_TOWER)) {
+        // And so does whoever goes in at that door, but for one who was sent there.
+        this.seen.add(IN_TOWER);
+        if (!this.fray.done("crown") && !this.errands.heard("egg")) this.goal = "tower";
+      }
+      if (r.id === "heavens" && !this.seen.has(HEAVENS)) {
+        // Nobody comes up here by chance, and there is one thing to be done here.
+        this.seen.add(HEAVENS);
+        if (!this.errands.heard("coal")) {
+          this.goal = "coal";
+          this.next = "SOMEBODY IS WAITING UP THE LONG STAIR";
+        }
+      }
       return name;
     }
     if (this.interior) return SITE_NAMES[this.interior.id] ?? "INDOORS";
@@ -2347,6 +2432,10 @@ export class Game {
     this.hud.fresh = this.t - this.found.at < 1.4 ? this.found.spell : -1;
     this.hud.working = [0, this.mage.ward / WARD_TIME, this.fray.hush / HUSH_TIME, 0];
     this.hud.lifeforce = this.mage.life;
+    const { level, along } = standing(this.mage.earned);
+    this.hud.level = level;
+    this.hud.along = along;
+    this.hud.risen = this.t - this.rose < 3;
     this.hud.power = this.mage.power;
     this.hud.breath = this.toil.breath;
     this.hud.spent = this.toil.spent;
@@ -2663,6 +2752,7 @@ export class Game {
       .map((f) => ({
         ...f,
         energy: !f.faint && (f.life < f.whole || f.id === this.lock) ? f.life / f.whole : undefined,
+        level: this.plain(f) ? f.level : undefined,
         there: f.there,
         stopped: f.state === "held" ? f.heldAt : undefined,
         stance: poseOf(f),

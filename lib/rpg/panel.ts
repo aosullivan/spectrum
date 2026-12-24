@@ -10,7 +10,7 @@ import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
 import { drawn } from "@/lib/rpg/icons";
 import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
-import { B, BC, BG, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
+import { B, BC, BR, BW, BY, C, K, M, R, T, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
 import { drawDial, type DialState } from "@/lib/rpg/dial";
 
@@ -41,8 +41,12 @@ export interface PanelState extends DialState {
   t: number;
   /** What her life was a moment ago, catching up with what it is. */
   trail: number;
-  /** 0..1. */
+  /** 1 is full. Hearts can take it past that. */
   lifeforce: number;
+  /** His own, from 1 to 50, how far he is on to the next, 0 to 1, and whether it has just gone up. */
+  level: number;
+  along: number;
+  risen: boolean;
   /** 0..1. */
   power: number;
   gems: readonly boolean[];
@@ -93,6 +97,9 @@ export function drawWindow(
   s.px(x, y + h - 1, BW);
   s.px(x + w - 1, y + h - 1, BW);
 }
+
+/** On and off, for what wants looking at. */
+export const beating = (t: number): boolean => (Math.floor(t * 6) & 1) === 0;
 
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
@@ -218,7 +225,9 @@ export function drawPanel(s: Screen, p: PanelState): void {
     if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
   });
 
-  drawText(s, "LIFEFORCE", 4, 179, 1, W);
+  drawText(s, `LIFE LV${p.level}`, 4, 178, 1, p.risen && beating(p.t) ? BY : W);
+  s.rect(4, 186, 44, 1, line);
+  s.rect(4, 186, Math.round(44 * p.along), 1, BY);
   s.rect(52, 177, 134, 12, K);
   s.rect(52, 177, 134, 1, W);
   s.rect(52, 188, 134, 1, W);
@@ -231,15 +240,17 @@ export function drawPanel(s: Screen, p: PanelState): void {
 
   const segments = 13;
   const filled = Math.max(0, Math.min(segments, p.lifeforce * segments));
+  const over = Math.round((p.lifeforce - 1) * segments);
   for (let i = 0; i < segments; i++) {
     const sx = 54 + i * 10;
     if (i + 1 <= filled) {
-      s.rect(sx, 181, 8, 5, G);
-      s.rect(sx, 181, 8, 1, BG);
+      // What is over a full rail of it puts a light along the top of the first of them.
+      s.rect(sx, 181, 8, 5, BR);
+      if (i < over) s.rect(sx, 181, 8, 2, BW);
     } else if (i < filled) {
       for (let py = 0; py < 5; py++) {
         for (let px = 0; px < 8; px++) {
-          if (((px + py) & 1) === 0) s.px(sx + px, 181 + py, G);
+          if (((px + py) & 1) === 0) s.px(sx + px, 181 + py, BR);
         }
       }
     } else {

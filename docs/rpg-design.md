@@ -151,6 +151,49 @@ table or at the top of those two files.
   easy. Barrels go up when lightning or fire finds them,
   set off their neighbours, and leave the same. Nothing a wild flame kills leaves
   another, or one would pay for the next for ever.
+- **Bigger ones are likelier to leave something** (2026-12-23, asked for). It goes by level
+  (below). Up to level 4 they leave what they always did, so little fights do not pay for
+  themselves. Above that there is a further chance on what would have left nothing, rising to
+  nine tenths (`likelier`). It is a heart; but to somebody with nine tenths of his life or more
+  it is as often a scroll to keep, unless a flame killed it or it was a stray, which has a
+  scroll anyway. Kills that leave something, by `Drops.slain` 20,000 times each:
+
+  | Level | Whole, before | Whole, now | Life at 0.7, before | At 0.7, now |
+  |---|---|---|---|---|
+  | up to 4 | 14% | 14% | 36% | 36% |
+  | 10, an orc | 14% | 42% | 36% | 57% |
+  | 24, the king | 14% | 83% | 36% | 88% |
+  | 49, the giant | 14% | 91% | 36% | 94% |
+
+- **Levels** (2026-12-23, asked for). `levelOf` in `combat.ts` works one out, 1 to 50, from how
+  many bolts a thing takes and how hard it hits, so a change to either is a change to what it
+  says. Ravens are 1, spiders 2, goblins and sand devils 3, skeletons and wraiths 4, gargoyles 7,
+  orcs 10, the trolls 9, 12 and 18, the bull 21, the king 24, the other great ones 25 to 34, and
+  the giant 49. It shows over the head within 280, which is further off than anything stirs, and
+  beside the bar once there is one: over the bar it ran into the warnings. From 25 it has a red
+  plate. A gargoyle or a devil shows none until it is roused, or its hiding would be given away,
+  nor the Lamplighter in the dark. Where two would overlap only the nearer shows.
+- **His own level** (2026-12-23) is on the same scale, on his picture in the panel, with a gold
+  line under it for how far he is on to the next. All it does is set how much over-full he can
+  get. It went by lairs cleared at first, nine levels in all, and the user found it "way" too few:
+  "i have too many quests for a specific level, so that i level up too quickly". Now (`mage.ts`):
+  - a kill is worth its level, and a quarter of that out of a lair he has cleared before
+    (`STALE`), or going back and forth over the moor would be most of it;
+  - an errand is worth a third of whatever level he is, early or late, so no heap of them can
+    carry him far: five and nothing else take him from 1 to 2;
+  - a level takes 12 to begin with, and 1.85 more each time;
+  - clearing every lair once, with every errand, comes to about 28. Fourteen lairs are 7 to 10,
+    taken from the easy end. The top is for somebody who goes on playing;
+  - spells still come by lairs cleared, at 2, 5 and 9;
+  - a save from before any of this is reckoned up from what had been done (`reckon`).
+- **Life past full** (2026-12-23: "picking up hearts should give you extra life even if you are
+  full, up to a level-related limit"). Hearts, and nothing else, take him past a full bar, by up
+  to 10% at level 1, 25% at 10, 54% at 28 and 90% at 50. It lies on the bar in a
+  paler red, with the figure over it. It is lost to blows and not to time; blessings, blue fires
+  and a HEAL scroll leave it alone (`Mage.heal` never lowers life), and a fall takes it. At his
+  limit a heart is left lying and he is told why. The wyrm's fire burns all of it off at the first
+  touch: with 90% more he could outrun it, and nobody is meant to. The six bosses were measured at a plain full
+  bar, so somebody who has saved hearts up for one has it easier than that table says.
 - **The view goes over the shoulder in a fight.** Straight behind, the mage
   covers the very thing being faced, and its warnings with it.
 - **Healing.** Quick on the leyline, indoors and in shelter; slow elsewhere; none
@@ -178,14 +221,14 @@ it, three of a colour at most; the key with its number casts it.
 cleared, FREEZE after five and HEAL after nine (`LEARNT_AT`): four keys at once were
 hard to remember. Until then its scrolls do not lie about, nothing drops it, and its
 place on the panel is a blank plate. Each scroll and slot shows a picture of what it
-does (`lib/rpg/icons.ts`): a flame, a shield, a snowflake, a green cross.
+does (`lib/rpg/icons.ts`): a flame, a shield, a snowflake, a red cross.
 
 | Key | Scroll | Does |
 |---|---|---|
 | 1 | Red, BLAST | A ring of fire goes out 120 units, through shields. It does 9 to whatever is right beside the mage and about a third of that at its edge, so he has to let them come (it remembers who it has met: testing only its edge let anyone running inward step over it) |
 | 2 | Blue, SHIELD | Nothing hurts the mage for six seconds |
 | 3 | Violet, FREEZE | Everything within 170 units is held for four seconds, shields down |
-| 4 | Green, HEAL | Life and power full |
+| 4 | Red, HEAL | Life and power full |
 
 A few lie at fixed places (`LYING`), the first on the road at the start, and are
 back after fifteen minutes. Only the lairs that are hard to beat leave one (`LEFT_BY`).
@@ -336,6 +379,16 @@ timber houses still use `interior.ts`.
 - **The sky lord** wants the first coal back, which the dead queen has. For it he will
   catch the mage when he falls: once, and again after he next wakes or touches a
   waystone.
+- **Finding the way up to him** (2026-12-23: "you should be given some indication of how to get
+  the related quest"). Four people spoke of the tower and nothing came of it: with no errand
+  there, the gold mark led back out of the door from every floor, the heavens included. Now:
+  - whoever hears of it (hermit, watchman, child, landlady, seer: `TELL_OF_TOWER`), or comes
+    near it, has "FIND WHAT IS UP THE BLACK TOWER" among his goals, and `G` turns to it at once
+    when he has just been told. Going in at the door makes it the goal. It is dropped once the
+    wyrm has asked for the egg, which is the same climb;
+  - with the warden dead the goal is the sky lord, unless he came for the egg;
+  - the first time he sets foot in the heavens the goal is the sky lord whatever it was before,
+    and he is told that somebody is waiting up the long stair.
 - **How hard the six bosses are** (settled 2026-12-23), as the share of fights won with no
   scrolls, counting those fought to an end. "Any" is four kinds of simulated player, 160
   tries each from the same starts; "slow" is the one that reacts slowly, which is nearest
@@ -558,7 +611,8 @@ The control panel is the portrait (`lib/rpg/board.ts`), chosen from four rendere
 side by side; a rack of slots, two orbs and a row of hearts were declined. It shows
 the mage's face, life and power, the three gems, what he carries, the scrolls he knows
 lit in their own colours with key and count, and the dial. The face's frame goes red when he is hit, and his eyes when
-he is nearly dead. The Spectrum version has a panel of its own (`panel.ts`).
+he is nearly dead. His life and HEAL are red always (2026-12-23, asked for): the bar used to go from
+green to gold to red. The Spectrum version has a panel of its own (`panel.ts`).
 
 ## V1 slice (agreed scope)
 
