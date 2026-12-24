@@ -56,7 +56,7 @@ export const withErrand = (earned: number): number => earned + toNext(standing(e
  * a change to what anything is worth moves it, and if it is not moved to match
  * there will be a gate that he cannot come up to with what is on his own side.
  */
-const STEPS = [1, 3, 5, 8, 11, 15, 18, 21, 24, 27] as const;
+const STEPS = [1, 3, 5, 8, 11, 14, 17, 20, 22, 24] as const;
 /** The level of something `step` up, counting from 1; it can be part of the way. */
 const at = (step: number): number => {
   const i = Math.max(0, Math.min(STEPS.length - 2, Math.floor(step) - 1));

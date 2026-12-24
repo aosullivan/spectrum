@@ -11,10 +11,10 @@ import type { Denizen } from "@/lib/rpg/denizens";
 import { ERRANDS, LEY_STONES, type Errand, type Errands } from "@/lib/rpg/errands";
 import type { Spot } from "@/lib/rpg/lands";
 import {
-  BAND_POS, CARRION_POS, CINDER_POS, FROST_POS, GALLOWS_POS, HOLLOW_POS, LAND_NAMES, REEDS_POS, SLAG_POS, SNOWCAMP_POS, SOUTHROAD_POS, STATUES_POS,
-  SUNKEN_POS, TEMPLE_POS, THICKET_POS, WATCHERS_POS,
+  BAND_POS, BARROWS_POS, CARRION_POS, CINDER_POS, FROST_POS, GALLOWS_POS, HOLLOW_POS, LAND_NAMES, REEDS_POS, SLAG_POS, SNOWCAMP_POS, SOUTHROAD_POS, STATUES_POS,
+  SUNKEN_POS, TEMPLE_POS, THICKET_POS, WATCHERS_POS, WATCHTOWER_POS,
 } from "@/lib/rpg/lands";
-import { FOR_GOOD } from "@/lib/rpg/combat";
+import { FOR_GOOD, HOMES } from "@/lib/rpg/combat";
 import { levelAt, levelOf, levelOfErrand, readyFor, upTo } from "@/lib/rpg/levels";
 import { placeIn } from "@/lib/rpg/realms";
 import { CLIFF_DOORSTEP, CLIFF_STONE_POS, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
@@ -99,6 +99,12 @@ const HUNTS: ReadonlyArray<readonly [pack: string, text: string, at: Spot]> = [
   ["snowcamp", "CLEAR THE SNOW CAMP", SNOWCAMP_POS],
   ["cinder", "CLEAR THE CINDER WOOD", CINDER_POS],
   ["slag", "CLEAR THE SLAG PITS", SLAG_POS],
+  ["web", "CLEAR THE WEBS IN THE WEST", HOMES.web],
+  ["towers", "BRING DOWN THE GARGOYLES ON THE KEEP", HOMES.towers],
+  ["mirage", "LAY THE WRAITHS IN THE DESERT", HOMES.mirage],
+  ["vultures", "DRIVE OFF THE VULTURES", HOMES.vultures],
+  ["barrows", "LAY THE DEAD IN THE BARROWS", BARROWS_POS],
+  ["watchtower", "CLEAR THE WATCHTOWER", WATCHTOWER_POS],
 ];
 
 const about = new Map<string, number>();
