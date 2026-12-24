@@ -3,7 +3,7 @@
 // Rules only, like combat.ts. It is told what is held down and answers how far
 // she goes this frame; the game decides whether there is a wall in the way.
 
-import { TOP, standing } from "@/lib/rpg/levels";
+import { CHARGES_AT, TOP, standing } from "@/lib/rpg/levels";
 import type { Cue } from "@/lib/rpg/sound";
 
 export const TURN_RATE = 2.3; // rad/s
@@ -26,7 +26,7 @@ const POWER_BACK = 0.32;
 const POWER_WAIT = 0.4;
 /** Held this long, a press begins to gather, and this long after that it is full. */
 const CHARGE_FROM = 0.16;
-export const CHARGE_TIME = 3.4;
+export const CHARGE_TIME = 2.6;
 /** Let go with less than this of it and nothing goes. */
 const CHARGE_LEAST = 0.1;
 /** How fast it gathers with no power left, as a share of how fast it does with. */
@@ -192,7 +192,7 @@ export class Mage {
     }
     if (!this.gathering) return 0;
     this.held += dt;
-    if (this.held < CHARGE_FROM || this.charge >= 1) return 0;
+    if (this.held < CHARGE_FROM || this.charge >= 1 || this.level < CHARGES_AT) return 0;
     // With nothing left to spend it still gathers, but slowly: a key held down
     // and nothing coming of it is only ever taken for a fault.
     const pace = (dt * this.gifts.staff) / CHARGE_TIME;
@@ -278,6 +278,11 @@ export class Mage {
     this.life = Math.max(1, this.life);
     this.power = 1;
     this.wait = 0;
+  }
+
+  /** Holding on for a charge that he is not strong enough to gather. */
+  get tooSoon(): boolean {
+    return this.held > 0.7 && this.level < CHARGES_AT;
   }
 
   /** From 1 to TOP, by the same count as everything else (levels.ts). */

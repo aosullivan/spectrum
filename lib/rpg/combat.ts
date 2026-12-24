@@ -638,9 +638,12 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
  * as they are, since what a thing teaches and leaves is worked out from them
  * (toughness, below), and that is the pace he goes up at. It came of ordinary
  * fights being next to nothing: somebody standing still won 97 of 100.
- * The great ones have it only for what a charge gained at the same time.
+ * It is more for those at a higher level, because by then he can charge, and
+ * then his lightning leaps (levels.ts). The great ones have it only for what a
+ * charge gained at the same time.
  */
-const STURDY = { most: 1.4, great: 1.4 } as const;
+const STURDY = { least: 1.3, each: 0.04, most: 1.8, great: 1.65 } as const;
+const sturdy = (pack: string, level: number) => (ordinary(pack) ? Math.min(STURDY.most, STURDY.least + STURDY.each * (level - 1)) : STURDY.great);
 
 /** What being taken all the way down by a devil costs. */
 const DRAGS = 0.3;
@@ -799,7 +802,7 @@ const STAGGERED = 0.8; // long enough to be out of one's way before the next
  * the next, how far apart two of them strike, how far from home they come, and
  * how much harder they hit.
  */
-const KEEN = { notice: 1.2, rest: 0.55, apart: 0.55, leash: 380, harm: 1.25 } as const;
+const KEEN = { notice: 1.2, rest: 0.55, apart: 0.55, leash: 380, harm: 1.4 } as const;
 /** Closing on her from further than this beyond where it means to stand, it runs. But she can always outrun it. */
 const RUNS_FROM = 26;
 const RUNS_AT = 1.35;
@@ -1581,12 +1584,13 @@ export class Fray {
   /**
    * Where she gets to, going from `at` to `to`, with whoever is on its feet in
    * the way. She slides round it, and shoves it along if she goes straight at
-   * it. What is reeling, frozen, or in the middle of its own blow is no bar to her.
+   * it. What is reeling, frozen, or in the middle of its own blow is no bar to
+   * her, nor what has wings: one coming down on her in a corner kept her there.
    */
   bar(at: { x: number; y: number }, to: { x: number; y: number }, z: number, dt: number): { x: number; y: number } {
     let { x, y } = to;
     for (const f of this.foes) {
-      if (!BARS.has(f.state) || f.faint || f.up > 12 || Math.abs(f.z - z) > A_FLOOR) continue;
+      if (!BARS.has(f.state) || f.faint || KINDS[f.kind].flies !== undefined || Math.abs(f.z - z) > A_FLOOR) continue;
       const wide = HER + ELBOWS + f.height * GIRTH;
       const dx = x - f.x;
       const dy = y - f.y;
@@ -1765,14 +1769,14 @@ export class Fray {
    * one within `reach` of the last, with no wall between. It stays with whoever
    * is after her, and with the lair of what it struck first, or it would wake
    * the next one along. From a barrel it may begin with whoever is standing
-   * nearest.
+   * nearest. `most` is how many it goes on to.
    */
-  chain(x: number, y: number, z: number, first: Foe | null, reach: number): Foe[] {
+  chain(x: number, y: number, z: number, first: Foe | null, reach: number, most: number): Foe[] {
     const left = new Set(this.foes.filter((o) => o !== first && o.state !== "dead" && !o.faint));
     let pack = first?.pack ?? null;
     let at = { x, y, z };
     const hops: Foe[] = [];
-    for (;;) {
+    while (hops.length < most) {
       let next: Foe | null = null;
       let near = reach;
       for (const o of left) {
@@ -1780,12 +1784,13 @@ export class Fray {
         const d = Math.hypot(o.x - at.x, o.y - at.y, o.z - at.z);
         if (d < near && this.clear(o, at.x, at.y, at.z + 18)) [next, near] = [o, d];
       }
-      if (!next) return hops;
+      if (!next) break;
       left.delete(next);
       hops.push(next);
       pack ??= next.pack;
       at = next;
     }
+    return hops;
   }
 
   /**
@@ -2001,7 +2006,7 @@ function born(r: Resident, pack: string, i: number, level: number): Foe {
   const k = KINDS[r.kind];
   const perch = r.perch ?? k.flies ?? 0;
   const listed = r.life ?? k.life;
-  const whole = listed * (ordinary(pack) ? STURDY.most : STURDY.great);
+  const whole = listed * sturdy(pack, level);
   const might = r.might ?? 1;
   return {
     id: `${pack}-${i + 1}`, kind: r.kind, pack, sprite: r.sprite ?? k.sprite, lod: k.lod, height: r.h,
@@ -2025,8 +2030,8 @@ const eased = (x: number, y: number): [number, number] => {
 /** How near she comes before it stirs. */
 const notices = (f: Foe) => (f.pack === STRAY ? STRAY_NOTICE : KINDS[f.kind].notice * (keen(f) ? KEEN.notice : 1));
 
-/** Whether a lair is one of the many, and not one of the great ones', nor what goes about alone. */
-const ordinary = (pack: string) => pack === GATE || (pack !== STRAY && !FOR_GOOD.has(pack));
+/** Whether a lair is one of the many, and not one of the great ones'. What goes about alone is. */
+const ordinary = (pack: string) => pack === GATE || !FOR_GOOD.has(pack);
 const keen = (f: Foe) => ordinary(f.pack);
 
 /** The states in which a thing is in the way of whoever would walk past it. */

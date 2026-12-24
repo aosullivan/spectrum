@@ -38,7 +38,7 @@ import { LAND_NAMES, PLACES_BEYOND, desertness, landAt, type Land } from "@/lib/
 import { inTown } from "@/lib/rpg/town";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
 import { TELL_OF_TOWER, TOLD_OF_TOWER, goalOf, goalsFrom, type Goal, type Progress } from "@/lib/rpg/goals";
-import { GATES, Gates, NEWS, STALE, gatesTo, levelOfErrand, odds, standing, upTo, withErrand, type GateId } from "@/lib/rpg/levels";
+import { CHARGES_AT, GATES, Gates, NEWS, STALE, gatesTo, leapsAt, learntBetween, levelOfErrand, odds, standing, upTo, withErrand, type GateId } from "@/lib/rpg/levels";
 import { BREAKS, FALLS, fallBy, outOfFall, resolveFall } from "@/lib/rpg/rockfall";
 import {
   actorInReach,
@@ -194,17 +194,21 @@ export function emptyInput(): InputState {
 const BOLT_RANGE = 210;
 /**
  * What a charge does, in bolts, and how that grows with it: waiting has to pay
- * better than tapping would have in the same time, and best at the end.
+ * better than tapping would have in the same time, all the way up, and best at
+ * the end. It was 14 in 3.4 seconds, which is what tapping comes to, and it was
+ * felt to be weaker, as it was: a blow jars half of it loose.
  */
-const STRIKE_HARM = 14;
+export const STRIKE_HARM = 24;
 const strikeHarm = (full: number) => 1 + (STRIKE_HARM - 1) * full ** 1.3;
 /**
- * From what it strikes it goes on to the next, and the next, through all of
- * them: this far at a hop when it has hardly gathered, and this far at the
- * full. Each after the first takes a share, a little less at every hop.
+ * From what it strikes it goes on to the next, and the next, to as many as he
+ * is strong enough for (leapsAt): this far at a hop when it has hardly gathered,
+ * and this far at the full. Each after the first takes a share, a little less
+ * at every hop. The share is small, or a charge from out of sight would be the
+ * end of a whole lair that never woke.
  */
 const HOP = { from: 74, to: 125 } as const;
-const HOP_SHARE = 0.42;
+const HOP_SHARE = 0.3;
 const HOP_KEEPS = 0.92;
 /** Seconds from one to the next: seen to travel, and over before they can answer. */
 const HOP_TIME = 0.05;
@@ -342,9 +346,11 @@ const LADDER_ACTOR: Actor = {
   ...LADDER_FOOT, id: "ladder-foot", sprite: ROPE, height: 0, reach: 34, label: "CLIMB THE LADDER", interaction: { kind: "ladder" },
 };
 
+/** What he is not told of until he is strong enough for it. */
+const CHARGE = "charge";
 const HINTS: ReadonlyArray<readonly [string, string]> = [
   ["fire", "SPACE   LOOSE A BOLT"],
-  ["charge", "HOLD SPACE TO CHARGE   LET GO TO STRIKE"],
+  [CHARGE, "HOLD SPACE TO CHARGE   LET GO TO STRIKE"],
   ["slide", "A AND D   SLIDE OUT OF THE WAY"],
   ["lock", "Q   KEEP FACING IT UNTIL YOU TURN"],
 ];
@@ -1135,6 +1141,10 @@ export class Game {
     const open = !this.interior;
     this.mage.tick(dt, open && this.onLey());
     const shot = grip ? 0 : this.mage.trigger(dt, fired, input.charge);
+    if (this.mage.tooSoon && !this.learned.has("soon")) {
+      this.learned.add("soon");
+      this.news.push(`AT LEVEL ${CHARGES_AT} YOU CAN HOLD SPACE TO CHARGE`);
+    }
     if (shot === "bolt") this.loose();
     else if (shot === "swing") this.swingStaff();
     else if (shot > 0) this.strike(shot);
@@ -1701,6 +1711,7 @@ export class Game {
     if (level === was) return;
     this.rose = this.t;
     this.cue("level");
+    this.news.push(...learntBetween(was, level));
     this.tidings = was === 1 ? `LEVEL ${level}   HEARTS CAN TAKE YOU FURTHER PAST FULL` : `YOU ARE LEVEL ${level}`;
   }
 
@@ -1996,7 +2007,7 @@ export class Game {
     const harm = strikeHarm(full);
     let hops: Foe[] = [];
     if (at.foe || at.keg) {
-      hops = this.fray.chain(at.x, at.y, at.foe?.z ?? 0, at.foe, HOP.from + (HOP.to - HOP.from) * full);
+      hops = this.fray.chain(at.x, at.y, at.foe?.z ?? 0, at.foe, HOP.from + (HOP.to - HOP.from) * full, leapsAt(this.mage.level));
       let from: { x: number; y: number } = at;
       let share = harm * HOP_SHARE;
       hops.forEach((foe, i) => {
@@ -2015,7 +2026,7 @@ export class Game {
     else if (at.cask) this.breakCask(at.cask);
     else if (at.wyrm) this.glance(at);
     this.wasted(at);
-    this.jolt = Math.max(this.jolt, full * 0.6);
+    this.jolt = Math.max(this.jolt, full * 0.9);
     if (full >= 1) this.flare = Math.max(this.flare, 0.35);
     this.loosedAt = this.t;
     this.lightning = {
@@ -2410,12 +2421,12 @@ export class Game {
     if (this.interior) return null;
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
     if (this.fray.hunted()) {
-      if (this.t - this.baffled < 3) return "SHIELDED   CHARGE UP TO BREAK THROUGH";
+      if (this.t - this.baffled < 3) return this.mage.level < CHARGES_AT ? "SHIELDED   SHOOT AS IT SWINGS" : "SHIELDED   CHARGE UP TO BREAK THROUGH";
       if (this.fray.stirred() === "lamplighter") {
         if (this.t - this.missed < 3) return "HE IS ONLY REAL WHERE A LAMP SHINES ON HIM";
         if (this.fray.lamps.all.every((l) => !l.burning)) return "SHOOT A LAMP TO LIGHT IT";
       }
-      const next = HINTS.find(([key]) => !this.learned.has(key));
+      const next = HINTS.find(([key]) => !this.learned.has(key) && (key !== CHARGE || this.mage.level >= CHARGES_AT));
       return next ? next[1] : null;
     }
     if (this.mage.life < 0.6 && this.calm > 0.5 && !this.onLey()) return desertness(this.cam.y) > 0.5 ? "THE OASIS WILL MEND YOU" : "THE LEYLINE WILL MEND YOU";

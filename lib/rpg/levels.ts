@@ -135,6 +135,25 @@ export const overHim = (its: number, his: number): boolean => apart(its, his) > 
 export const upTo = (its: number, his: number): boolean => apart(its, his) <= 1;
 export const readyFor = (its: number, his: number): boolean => apart(its, his) <= 0.5;
 
+// ------------------------------------------------- what his lightning comes to
+
+/** From this level he can hold it back in the staff, and let it all go at once. */
+export const CHARGES_AT = 4;
+/** And from each of these a charge goes on from what it strikes to so many more. */
+const LEAPS: ReadonlyArray<readonly [level: number, to: number]> = [[9, 2], [13, 3], [17, 4], [21, Infinity]];
+
+/** How many more a charge goes on to, for somebody of `level`. */
+export const leapsAt = (level: number): number => LEAPS.reduce((most, [from, to]) => (level >= from ? to : most), 0);
+
+/** What there is to be told of all that came to him between one level and another. */
+export function learntBetween(was: number, now: number): string[] {
+  const came = (at: number) => at > was && at <= now;
+  const out = came(CHARGES_AT) ? ["NOW HOLD SPACE TO CHARGE   LET GO TO STRIKE"] : [];
+  const [level, to] = LEAPS.findLast(([at]) => came(at)) ?? [];
+  if (level === undefined || to === undefined) return out;
+  return [...out, level === LEAPS[0][0] ? `A CHARGE NOW LEAPS ON TO ${to} MORE` : to === Infinity ? "A CHARGE NOW LEAPS ON TO ALL OF THEM" : `A CHARGE NOW LEAPS ON TO ${to}`];
+}
+
 // ---------------------------------------------------------- what is shut to him
 
 export type GateId = "ridge-pass" | "ridge-gap" | "tower" | "under";

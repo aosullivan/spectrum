@@ -120,14 +120,46 @@ table or at the top of those two files.
   "too many baddies, there's no respite". Simulated wandering went from a middling
   rest of 4 seconds between fights to about 23.
 - **The mage.** Sliding starts and turns about at once; it is the whole of the
-  defence. Bolts drain a power bar that refills. Holding `Space` charges for up to
-  3.4 seconds and letting go strikes as chain lightning: it leaps from the first thing
-  hit to the nearest not yet hit, further the fuller the charge, and at full reaches
-  nearly everyone in the fight. It keeps to those already fighting and the lair it struck.
+  defence. Bolts drain a power bar that refills. From level 4, holding `Space` charges for
+  up to 2.6 seconds and letting go strikes one thing with up to 24 bolts' worth
+  (`STRIKE_HARM`). From level 9 it is chain lightning, and leaps on to the nearest not yet
+  hit, further the fuller the charge: to 2 more, 3 at level 13, 4 at 17 and all of them at 21
+  (`LEAPS` in `levels.ts`). It keeps to those already fighting and the lair it struck. It is
+  better than tapping for as long at every point of the way, from 1.2 times to 2.15 at the
+  full. (2026-12-23: it was 14 in 3.4 seconds, the same as tapping, and "feels less powerful
+  than many small bolts but it should be stronger".) An old save goes by its level in this
+  like any other, whatever it could do before.
   A full charge takes half the bar. With the bar empty it still gathers, at half
   pace (`DRY` in `mage.ts`): when it stopped dead there, long fights ground to a halt. He moves slower
   while charging, and a blow jars half of it out. (Asked for in place of pouring
   lightning while held, which had replaced an earlier charged bolt.)
+- **More danger** (2026-12-23, asked for: "the enemies are too easy to kill", "not
+  aggressive enough and should be better at blocking you from passing, though you can run
+  away or go around them"). For ordinary lairs and lone ones, and not the great ones':
+  - Nobody walks through one that is on its feet (`bar` in `combat.ts`). He slides round it,
+    or shoves it along slowly, so that nothing can shut him in; what is reeling, frozen or
+    striking does not stop him, nor what has wings, and he can jump over. It is reckoned
+    before walls and gates are, or he could be pushed through one.
+  - If he is going somewhere, and not dodging, they get in front of him and stand side by side
+    (`across`). They run to close with him, but at his fastest he is always faster.
+  - `KEEN`: they notice from further, come further from home, wait about half as long between
+    blows and hit 1.4 times as hard. `STURDY`: they take 1.3 times as much, up to 1.8 at
+    level 14, when his lightning leaps. The great ones only take 1.65 times as much, which is
+    what the charge gained. **What a thing teaches and leaves still goes by the tables**, so
+    none of this moves the pace he goes up at; keep it so.
+  - Two at once is still the most that strike, one lair at a time, with the quiet after it.
+
+  At an even level, simulated, all ordinary lairs together (won, and life left over):
+
+  | Player | Before | Now |
+  |---|---|---|
+  | dodges well, taps | 99%, 95% | 97%, 82% |
+  | dodges well, full charges | 100%, 88% | 98%, 81% |
+  | dodges half the time, and late | 99%, 87% | 94%, 73% |
+  | never dodges | 98%, 72% | 60%, 33% |
+  | walks straight through | 95%, 78% | 96%, 66% |
+  | runs straight through | 97%, 92% | 99%, 90% |
+  | goes round | 100%, 99% | 100%, 99% |
 - **With the bar empty, `Space` swings the staff.** Four fifths of a bolt's
   harm, a little over two a second, with a step into it to reach what is just too far. It is slow going: a goblin
   takes 2.5 seconds, an orc 8.
@@ -587,8 +619,8 @@ you power up enough", quests and monsters levelled the same way, further off mea
 the highest shut until certain quests are done; and then that there should be a
 lot more levels: "i have too many quests for a specific level, so that i level up too quickly".
 
-- **What a level is.** Two of the same level fight exactly as they did before there were
-  levels: 504 simulated fights in every lair came out the same, blow for blow. A level only
+- **What a level is.** Between two of the same level it does nothing: when levels came in,
+  504 simulated fights in every lair came out the same as without, blow for blow. A level only
   weighs the difference. Falls, lava, cold and burns have no level.
 - **Steps.** The land goes up by ten steps, and the odds are reckoned in those: each step above
   him makes a thing's blows 26% heavier and his 20% weaker, each beneath 15% lighter and 14%
@@ -610,8 +642,8 @@ lot more levels: "i have too many quests for a specific level, so that i level u
   14, the tower at 21, the queen at 23, and ends at 25 with every errand done. Every lair there is
   cleared once comes to about 28. **Nothing in the land is above 24**: from there to 50 is for
   somebody who goes on playing, and is room for whatever is built next.
-- **What a level gives him**: the odds, how far past full hearts can take him, and what is open
-  to him. Coming to one does not heal him. With fifty of them it would be a heal every few fights.
+- **What a level gives him**: the odds, how far past full hearts can take him, what is open
+  to him, and what his lightning can do (charging at 4, leaping from 9: see The mage, above). Coming to one does not heal him. With fifty of them it would be a heal every few fights.
 - **What is shut** (`GATES`), and it always says why at the door and on the map:
 
 | Way | Opens at | And |
