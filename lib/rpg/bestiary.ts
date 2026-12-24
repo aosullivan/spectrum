@@ -186,6 +186,24 @@ export const RAVEN = sprite(
   { k: K, b: B, r: BR, y: BY },
 );
 
+/** The rook, that has not got up for anybody. (8x11) */
+export const ROOK = sprite(
+  [
+    "...kk...",
+    "..kbbk..",
+    ".kbrbyyy",
+    "..kbbk..",
+    ".kbbbbk.",
+    "kbkbbkbk",
+    "kbkbbkbk",
+    "kbkbbkbk",
+    ".kkbbkk.",
+    "..y..y..",
+    "...kk...",
+  ],
+  { k: K, b: B, r: BR, y: BY },
+);
+
 /** A waterspout that has got down off its tower: horns, wings and claws. (18x15) */
 export const GARGOYLE = sprite(
   [

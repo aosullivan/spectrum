@@ -45,6 +45,8 @@ const RESTS = 4;
 const SECOND_WIND = 0.3;
 /** In the heat it goes this many times as fast, and comes back as many times slower. */
 const HEAT = 1.8;
+/** How fast he tires with a rook's feather in his hat. */
+const LIGHTER = 0.55;
 /** Seconds in the snow before the cold begins to hurt, and to lose it on a way, and by a fire. */
 const FREEZES = 26;
 const THAWS = 9;
@@ -62,6 +64,8 @@ export interface Kit {
   cloak: boolean;
   /** From the nomad: nor the heat. */
   shade: boolean;
+  /** From the rook: he is lighter on his feet, and does not tire so soon. */
+  feather: boolean;
 }
 
 export class Toil {
@@ -87,7 +91,7 @@ export class Toil {
     const free = hunted || on === "trodden" || on === "fire";
     const runs = running && (free || !this.winded);
     this.breath = runs && !free
-      ? Math.max(0, this.breath - (dt / RUNS) * (hot ? HEAT : 1))
+      ? Math.max(0, this.breath - (dt / RUNS) * (hot ? HEAT : 1) * (kit.feather ? LIGHTER : 1))
       : Math.min(1, this.breath + dt / RESTS / (hot ? HEAT : 1));
     if (this.breath <= 0) this.winded = true;
     else if (this.breath >= SECOND_WIND) this.winded = false;

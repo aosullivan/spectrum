@@ -6,7 +6,7 @@
 // are a hundred to the figure's height, feet at the bottom, x from the middle.
 
 import {
-  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, LAMPLIGHTER, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
+  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, LAMPLIGHTER, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, ROOK, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
 } from "@/lib/rpg/bestiary";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
@@ -285,6 +285,36 @@ const raven: Figure = {
     c.ball(0, 34 + b, 10.5, 10, CROW, { lift: 0.16 });
     c.limb(0, 35 + b, 0, 48 + b, 4.4, 1, GOLD);
     c.spot(-5, 32 + b, 2.4, BR).spot(5, 32 + b, 2.4, BR);
+  },
+};
+
+/** One that is sitting, and looks at you with first one eye and then the other. */
+const rook: Figure = {
+  aspect: 0.8, frames: 8, fps: 2,
+  build(c, p) {
+    const look = [0, 0, 0, 1, 1, 0, -1, -1][Math.floor(p * 8) % 8];
+    const nod = p > 0.5 ? 1.4 : 0;
+    c.plate([[-8, 74], [8, 74], [11, 97], [0, 100], [-11, 97]], CROW, 0.3);
+    for (const d of [-1, 1]) {
+      c.limb(d * 7, 78, d * 8, 92, 2, 1.8, GOLD);
+      for (const k of [-1, 0, 1]) c.limb(d * 8, 92, d * 8 + k * 5, 96, 1.7, 0.8, GOLD);
+    }
+    c.ball(0, 58, 21, 25, CROW, { lift: 0.08 });
+    // Wings folded down either side of it, with the light on the edges of the feathers.
+    for (const d of [-1, 1]) {
+      c.plate([[d * 12, 38], [d * 25, 48], [d * 26, 70], [d * 15, 90], [d * 13, 66]], CROW, 0.8);
+      c.cut(d * 19, 58, d * 17, 82, K).cut(d * 23, 60, d * 20, 76, K);
+    }
+    // The ruff, the head, and a good deal of beak.
+    c.ball(0, 38 + nod, 15, 11, CROW, { lift: 0.14 });
+    c.ball(look * 2, 24 + nod, 13.5, 13, CROW, { lift: 0.2 });
+    if (look === 0) {
+      c.limb(0, 25 + nod, 0, 41 + nod, 5, 1.2, BONE, { lift: 0.2 });
+      c.spot(-6.4, 21 + nod, 2.6, BY).spot(6.4, 21 + nod, 2.6, BY).spot(-6, 21 + nod, 1.1, K).spot(6, 21 + nod, 1.1, K);
+    } else {
+      c.limb(look * 11, 25 + nod, look * 33, 30 + nod, 5, 1.2, BONE, { lift: 0.2 });
+      c.spot(look * 6, 21 + nod, 3, BY).spot(look * 6.6, 21 + nod, 1.3, K);
+    }
   },
 };
 
@@ -1182,6 +1212,7 @@ const CAST = new Map<Sprite, Figure>([
   [GHOUL, skeleton],
   [SPIDER, spider],
   [RAVEN, raven],
+  [ROOK, rook],
   [GARGOYLE, gargoyle],
   [TROLL, trollYoung],
   [TROLL_COOK, trollCook],

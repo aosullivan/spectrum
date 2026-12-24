@@ -1004,7 +1004,7 @@ function drawHero(s: Screen, t: number, fight?: FightView): void {
   // Ley-glow pools on the ground UNDER the mage, so it goes down first —
   // drawn after, it washed over the robe.
   const glowY = HUD_TOP - 3;
-  for (let gy = glowY - 3; gy <= glowY + 1; gy++) {
+  for (let gy = glowY - 3; gy <= glowY + 1 && !fight?.pose.leaping; gy++) {
     const dy = gy - glowY;
     const half = Math.max(3, Math.round(Math.sqrt(Math.max(0, 1 - (dy * dy) / 16)) * 13));
     for (let gx = mid - half; gx <= mid + half; gx++) {

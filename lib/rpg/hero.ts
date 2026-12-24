@@ -22,6 +22,10 @@ export interface HeroPose {
   climb?: number | null;
   /** How many pixels of him have gone into the ground. */
   sunk?: number;
+  /** He is in the air. */
+  leaping?: boolean;
+  /** How many pixels he is up off the bottom of the picture. */
+  aloft?: number;
   /** It is lamplight that he has in the staff now. */
   gilt?: boolean;
 }
@@ -201,7 +205,7 @@ const lifted = (p: HeroPose) => Math.max(Math.min(1, p.charge * 2.2), p.loosed !
 /** Where the staff is, for a mage standing in column `mid`. */
 function held(mid: number, t: number, p: HeroPose): Held {
   const up = lifted(p);
-  const base = HUD_TOP - 1 - TALL + breathe(t) + (p.sunk ?? 0);
+  const base = HUD_TOP - 1 - TALL + breathe(t) + (p.sunk ?? 0) - (p.aloft ?? 0);
   const hx = mid + (HAND.x + up) * UNIT;
   const hy = base + (HAND.y - up * 12) * UNIT;
   if (p.swing !== null) {
@@ -314,7 +318,7 @@ export function drawMage(s: Screen, mid: number, t: number, p: HeroPose): void {
   const sway = p.swing !== null ? Math.round(5 - ease(p.swing) * 10) : Math.round(Math.sin(t * (2.4 + p.pace * 4 + p.charge * 9)) * wide);
   const art = figure(sway, Math.round(p.pace * 2 + p.charge * 4), p.swing !== null ? -3 : Math.round(lifted(p) * 3));
   const x = mid - (art.w >> 1);
-  const y = HUD_TOP - 1 - art.h + breathe(t) + (p.sunk ?? 0);
+  const y = HUD_TOP - 1 - art.h + breathe(t) + (p.sunk ?? 0) - (p.aloft ?? 0);
   // In a swing the staff goes by in front of him, which is behind him from here.
   const beyond = p.swing !== null && p.swing > 0.12 && p.swing < 0.9;
   if (p.swing !== null) streak(s, mid, t, p);

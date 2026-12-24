@@ -7,11 +7,12 @@
 // moment ago, so there is no going through anything on the ladder. Where the
 // boards are is in boughs.ts; what they look like is in treehouses.ts.
 
-import { DECKS, FOREST_POS, HOSTS, HUTS, LADDER, REACH, roomAt, solidAt, underfoot } from "@/lib/rpg/boughs";
-import { ELF_ARCHER, NPC_SEER } from "@/lib/rpg/bestiary";
+import { CAPS, DECKS, FOREST_POS, HOSTS, HUTS, LADDER, LIP, REACH, boardsOver, roomAloft, roomAt, slide, solidAt, underfoot } from "@/lib/rpg/boughs";
+import { ELF_ARCHER, NPC_SEER, ROOK } from "@/lib/rpg/bestiary";
 import { Chamber, NONE, OPEN, SOLID } from "@/lib/rpg/chamber";
 import { BUSH, SPIRIT_WISP } from "@/lib/rpg/flora";
 import type { Interaction } from "@/lib/rpg/interact";
+import { ITEM_FEATHER } from "@/lib/rpg/items";
 import { K } from "@/lib/rpg/palette";
 import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, CAULDRON, CRYSTAL_BLUE, CRYSTAL_ROSE, ROPE, TOADSTOOLS } from "@/lib/rpg/props";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -26,26 +27,21 @@ export const CANOPY = { x: FOREST_POS.x - REACH, y: FOREST_POS.y - REACH };
 class Canopy extends Chamber {
   /** Slide a move along the edge of things, which up here is never straight. */
   override walk(fromX: number, fromY: number, toX: number, toY: number, r = 7): { x: number; y: number } {
-    const room = (x: number, y: number) => roomAt(x + CANOPY.x, y + CANOPY.y, r);
-    const got = room(toX, toY);
-    if (got >= 0) return { x: toX, y: toY };
-    const from = { x: fromX, y: fromY };
-    const was = room(fromX, fromY);
-    // Caught on something already: let go of it, if that is the way she is going.
-    if (was < 0) return got > was ? { x: toX, y: toY } : from;
-    // Back off whatever it is, by the shortest way.
-    let [x, y] = [toX, toY];
-    for (let k = 0; k < 4; k++) {
-      const short = room(x, y);
-      if (short >= 0) break;
-      const [gx, gy] = [room(x + 0.2, y) - room(x - 0.2, y), room(x, y + 0.2) - room(x, y - 0.2)];
-      const g = Math.hypot(gx, gy);
-      if (g < 1e-6) return from;
-      x += (gx / g) * (0.01 - short);
-      y += (gy / g) * (0.01 - short);
-    }
-    const far = Math.hypot(toX - fromX, toY - fromY);
-    return room(x, y) >= 0 && Math.hypot(x - fromX, y - fromY) <= far * 1.01 ? { x, y } : from;
+    return slide((x, y) => roomAt(x + CANOPY.x, y + CANOPY.y, r), fromX, fromY, toX, toY);
+  }
+
+  override fits(x: number, y: number, z: number, r = 6): boolean {
+    return roomAloft(x + CANOPY.x, y + CANOPY.y, z, r) >= 0;
+  }
+  override fly(fromX: number, fromY: number, toX: number, toY: number, z: number, r = 6): { x: number; y: number } {
+    return slide((x, y) => roomAloft(x + CANOPY.x, y + CANOPY.y, z, r), fromX, fromY, toX, toY);
+  }
+  override under(x: number, y: number, z: number): number | null {
+    const on = underfoot(x + CANOPY.x, y + CANOPY.y);
+    return on !== null && z >= on - LIP ? on : null;
+  }
+  override lidOver(x: number, y: number, z: number): number {
+    return boardsOver(x + CANOPY.x, y + CANOPY.y, z);
   }
 
   override heightAt(x: number, y: number): number {
@@ -53,7 +49,7 @@ class Canopy extends Chamber {
     const on = underfoot(px, py);
     if (on !== null) return on;
     let [best, h] = [Infinity, this.base];
-    for (const d of DECKS) {
+    for (const d of [...DECKS, ...CAPS]) {
       const off = Math.hypot(px - d.x, py - d.y) - d.r;
       if (off < best) [best, h] = [off, d.h];
     }
@@ -89,7 +85,7 @@ export function canopy(): Plan {
   const put = (of: { x: number; y: number }, a: number, r: number, sprite: Sprite, height: number, solid?: number, elevate?: number) =>
     at.put(...by(of, a, r), { sprite, height, solid, elevate, scenery: sprite === BUSH });
 
-  const [landing, porch, , garden, hall, , lamps, lampHut, nest] = DECKS;
+  const [landing, porch, , garden, hall, , lamps, lampHut, nest, loft] = DECKS;
   const [cottage, elder, workshop] = HUTS;
 
   // The top of the ladder.
@@ -164,8 +160,26 @@ export function canopy(): Plan {
   at.who(...by(nest, 2.6, 18), {
     sprite: TOWN_CHILD, height: 17, id: "tree-child", reach: 30, solid: 5, label: "SPEAK TO THE CHILD",
     interaction: talk("A CHILD",
-      "THIS IS THE HIGHEST. I CAN SEE YOUR HOUSE FROM HERE. DO YOU HAVE A HOUSE?",
+      "I CAN SEE YOUR HOUSE FROM HERE. DO YOU HAVE A HOUSE?",
+      "ONLY THE ROOK IS HIGHER. IT HAS NO BRIDGE. YOU GO ROUND THE BACK OF THE BIG TREE AND YOU JUMP. I AM NOT ALLOWED.",
       "THAT IS THE KEEP OVER THERE. I WAVE AT IT EVERY NIGHT AND IT NEVER WAVES BACK.",
+    ),
+  });
+  // The rook's, that nobody built a bridge to.
+  put(loft, 1.9, 27, BARREL, 14, 5);
+  put(loft, 2.7, 26, BELLS_BLUE, 9);
+  put(loft, 0.9, 28, BUSH, 9, 5);
+  put(loft, -2.6, 25, CRYSTAL_BLUE, 12, 5);
+  at.who(...by(loft, 3.1, 19), {
+    sprite: ITEM_FEATHER, height: 13, elevate: 3, glow: true, id: "rook-feather", reach: 24, label: "TAKE THE FEATHER",
+    interaction: { kind: "pickup", item: "FEATHER", onTake: "A ROOK'S FEATHER. IT WEIGHS LESS THAN NOTHING, AND NOW SO DO YOU, A LITTLE." },
+  });
+  at.who(...by(loft, 1.75, 25), {
+    sprite: ROOK, height: 16, elevate: 14, id: "rook", reach: 26, label: "SPEAK TO THE ROOK",
+    interaction: talk("THE ROOK",
+      "YOU JUMPED. THEY ALL SAY THEY WILL, AND THEN THEY LOOK DOWN.",
+      "HAVE A FEATHER. I DROP THEM ALL OVER. A THING THAT HAS ONE DOES NOT TIRE SO SOON.",
+      "THERE ARE OTHER PLACES NOBODY GOES. A MASON SLEPT IN THE WALL OF THE GULCH. A BIT OF A STAR IS ON A ROCK IN THE CHASM. I HAVE SAT ON BOTH.",
     ),
   });
   // Something that lives in each of the trees.
@@ -173,8 +187,13 @@ export function canopy(): Plan {
 
   return {
     ...at, chamber: c, inks: { stone: [K, K], ground: [K, K] }, haze: 0, beyond: () => {},
-    palette: null, name: () => "THE TREEHOUSES", air: "wind", safe: () => true, fine: 8,
+    palette: null, air: "wind", safe: () => true, fine: 8,
     over: () => ({ ...CANOPY, up: 0, part: true, mapless: true }),
+    name: (x, y) => {
+      const [px, py] = [x + CANOPY.x, y + CANOPY.y];
+      return Math.hypot(px - loft.x, py - loft.y) < loft.r ? "THE ROOK'S LOFT" : CAPS.some((c) => Math.hypot(px - c.x, py - c.y) < c.r) ? "THE TOADSTOOLS" : "THE TREEHOUSES";
+    },
     down: { x: LADDER.x - CANOPY.x, y: LADDER.topY - CANOPY.y },
+    leapt: [...CAPS, { x: loft.x - 8, y: loft.y }].map((p) => ({ x: p.x - CANOPY.x, y: p.y - CANOPY.y })),
   };
 }

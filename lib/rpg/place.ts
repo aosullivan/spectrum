@@ -4,7 +4,7 @@ import { FOREST_POS } from "@/lib/rpg/boughs";
 import { fightJobs, type FightView } from "@/lib/rpg/fx";
 import { sixteenBit } from "@/lib/rpg/look";
 import { collectBillboards, forward, type Billboard, type CameraState } from "@/lib/rpg/projection";
-import { drawRealm, eyeIn, floorIn, onMoor, realm, type Realm } from "@/lib/rpg/realms";
+import { drawRealm, floorIn, onMoor, realm, type Realm } from "@/lib/rpg/realms";
 import { drawMoor, type MoorView } from "@/lib/rpg/render";
 import { HUD_TOP, type Screen } from "@/lib/rpg/screen";
 
@@ -16,14 +16,13 @@ export function upInTheTrees(cam: CameraState): Billboard[] {
 }
 
 /**
- * Draw it and what is in it; returns where it was seen from. `about` is what is
+ * Draw it and what is in it, from `eye`. `about` is what is
  * out on the moor, for when that can be seen.
  */
 export function drawPlace(
-  s: Screen, r: Realm, cam: CameraState, inside: readonly Billboard[], about: readonly Billboard[],
+  s: Screen, r: Realm, cam: CameraState, eye: CameraState, inside: readonly Billboard[], about: readonly Billboard[],
   t: number, fight: FightView, moor: MoorView,
-): CameraState {
-  const eye = eyeIn(r, cam);
+): void {
   const { fx, fy } = forward(cam.yaw);
   // The eye is behind her. Whatever stands between the two is left out.
   const ahead = (p: Billboard) => (p.x - cam.x) * fx + (p.y - cam.y) * fy > -6;
@@ -45,5 +44,4 @@ export function drawPlace(
   ];
   jobs.sort((a, b) => b.z - a.z);
   for (const j of jobs) j.paint(s);
-  return eye;
 }

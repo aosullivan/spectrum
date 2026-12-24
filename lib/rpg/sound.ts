@@ -23,6 +23,9 @@ export type Cue =
   | "bless"
   | "map"
   | "stairs"
+  // Off the ground, and on it again.
+  | "leap"
+  | "land"
   // Fighting.
   | "warn"
   | "swing"
@@ -216,6 +219,8 @@ const CUES: Record<Cue, Program> = {
       return [{ hz: 92 - k * 5, vol: fade(k, 14, 2.2) }, { noise: 24, vol: fade(k, 11, 3) }];
     },
   },
+  leap: { frames: 11, gain: 0.2, at: (n) => [{ hz: 190 * 1.07 ** n, vol: fade(n, 9, 0.9) }, { noise: Math.max(3, 13 - n), vol: fade(n, 10, 1) }] },
+  land: { frames: 7, gain: 0.24, at: (n) => [{ hz: 120 * 0.86 ** n, vol: fade(n, 12, 2) }, { noise: 20 + n, vol: fade(n, 9, 1.8) }] },
   rope: { frames: 9, gain: 0.16, at: (n) => [{ noise: 10 + n * 2, vol: n % 3 === 2 ? 0 : fade(n, 10, 1.1) }, { hz: 130 + n * 9, vol: fade(n, 6, 0.9) }] },
   wake: {
     frames: 60,

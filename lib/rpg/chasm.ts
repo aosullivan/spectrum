@@ -33,6 +33,10 @@ const ISLES = {
   top: { x: 640, y: 944, r: 84, z: 176 },
 } as const satisfies Record<string, Isle>;
 
+/** The rocks that go out to the little isle from the one with the first crystal, and the isle. */
+const STONES: readonly Isle[] = [{ x: 584, y: 322, r: 28, z: 57 }, { x: 656, y: 338, r: 28, z: 74 }, { x: 728, y: 322, r: 28, z: 91 }];
+const LITTLE: Isle = { x: 824, y: 338, r: 54, z: 108 };
+
 export function chasm(): Plan {
   const c = new Chamber(W0, D0, GEODE, 0);
   const at = new Site(c);
@@ -51,6 +55,10 @@ export function chasm(): Plan {
   for (const o of Object.values(ISLES)) isle(o);
   // Small ones, that go nowhere.
   for (const [x, y, r, z] of [[300, 210, 24, 26], [640, 220, 30, 70], [330, 590, 18, 120], [700, 460, 26, 150], [90, 620, 22, 40], [420, 850, 28, 90], [800, 780, 24, 210], [440, 1010, 20, 230]] as const) isle({ x, y, r, z });
+
+  // And some that do, if she can jump: off to the east, and there is no bridge to it.
+  for (const o of STONES) c.round(o.x, o.y, o.r, { floor: o.z, ceil: OPEN, skin: GEODE, face: GEODE });
+  isle(LITTLE);
 
   // Stone, where there is any: up from the shore, and up to the top.
   c.stair(452 - 24, 160, 452 + 24, 256, "north", 0, 40, { ceil: OPEN, skin: STEP, face: GEODE });
@@ -116,6 +124,13 @@ export function chasm(): Plan {
     interaction: { kind: "pickup", item: "FALLEN STAR", onTake: "IT IS WARM   AND IT HUMS" },
   }).glow(ISLES.top.x - 36, ISLES.top.y + 4, ISLES.top.z + 24, 150, 1);
 
+  at.who(LITTLE.x + 14, LITTLE.y + 6, {
+    sprite: ITEM_STAR, height: 10, elevate: 8, id: "star-splinter", reach: 32, label: "TAKE THE SPLINTER",
+    interaction: { kind: "pickup", item: "SPLINTER", onTake: "A BIT THAT CAME OFF WHEN IT LANDED. IT GOES STRAIGHT TO THE HEAD OF THE STAFF AND STAYS THERE." },
+  }).glow(LITTLE.x + 14, LITTLE.y + 6, LITTLE.z + 18, 130, 0.9);
+  at.put(LITTLE.x - 18, LITTLE.y + 22, { sprite: TOADSTOOLS, height: 11 });
+  for (const o of STONES) at.glow(o.x, o.y, o.z + 20, 80, 0.5);
+
   // Lights that have got loose, over the drop as well as over the rocks.
   for (const [x, y, z] of [[380, 200, 40], [540, 240, 66], [330, 330, 84], [260, 520, 90], [130, 560, 120], [380, 620, 130], [420, 760, 150], [650, 560, 160], [700, 800, 190], [560, 980, 210], [760, 640, 150]] as const) {
     at.props.push({ x, y, sprite: SPIRIT_WISP, height: 13, stands: z });
@@ -127,7 +142,8 @@ export function chasm(): Plan {
   return {
     ...at, chamber: c, inks: { stone: [K, B, M, BM, W], ground: [K, B, BC] }, haze: 0,
     beyond: starsAllRound, round: starsAllRound, thick: 110, palette: () => CHASM,
-    name: (_, y) => (y > 850 ? "WHERE THE STAR FELL" : y < 200 ? "THE EDGE OF THE CHASM" : "THE CHASM"),
+    leapt: [...STONES, LITTLE],
+    name: (x, y) => (x > LITTLE.x - LITTLE.r && y < 440 ? "THE LITTLE ISLE" : y > 850 ? "WHERE THE STAR FELL" : y < 200 ? "THE EDGE OF THE CHASM" : "THE CHASM"),
     air: "sky",
   };
 }

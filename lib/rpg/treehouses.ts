@@ -3,8 +3,8 @@
 // thing is looked at from under it and from on top; this is what each is like.
 
 import {
-  DECKS, DOOR_HALF, EAVES, HOSTS, HUTS, LADDER, LINTEL, OVERHANG, PEAK, SPANS, SPAN_HALF, THICK,
-  spanAt, type Blossom, type Deck, type Host, type Hut, type Span,
+  CAPS, DECKS, DOOR_HALF, EAVES, GAPS, HOSTS, HUTS, LADDER, LINTEL, OVERHANG, PEAK, SPANS, SPAN_HALF, THICK,
+  railed, spanAt, type Blossom, type Cap, type Deck, type Host, type Hut, type Span,
 } from "@/lib/rpg/boughs";
 import { bayer, noise } from "@/lib/rpg/dither";
 import { mod, oak, rung } from "@/lib/rpg/facade";
@@ -12,7 +12,7 @@ import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import { BB, BC, BM, BR, BW, BY, C, RAMP_F0, RAMP_K0, RAMP_L0, RAMP_S0, W, Y } from "@/lib/rpg/palette";
 import type { CameraState } from "@/lib/rpg/projection";
 import { hash, type Screen } from "@/lib/rpg/screen";
-import { HEATH0, HEATH_N, washed } from "@/lib/rpg/sixteen";
+import { CHALK0, HEATH0, HEATH_N, washed } from "@/lib/rpg/sixteen";
 import { CLEAR, Solids, type FloorSkin, type LeafSkin, type RoundSkin } from "@/lib/rpg/solids";
 
 /** They are drawn from no further off than this. Past it there is their shape on the skyline. */
@@ -322,27 +322,12 @@ const ROPE_H = 13;
 const cord = (_: number, across: number, sx: number, sy: number) => rung(oak(), 0.72 - across * 0.4, sx, sy);
 const stake = (_: number, across: number, sx: number, sy: number) => rung(oak(), 0.56 - across * 0.5, sx, sy);
 
-/** Where round the edge of a deck there is a way off it, and none of the railing. */
-function gapsOf(d: Deck): { a: number; half: number }[] {
-  const out: { a: number; half: number }[] = [];
-  for (const s of SPANS) {
-    for (const [x, y] of [[s.x0, s.y0], [s.x1, s.y1]]) {
-      const r = Math.hypot(x - d.x, y - d.y);
-      if (Math.abs(r - d.r) < 6) out.push({ a: Math.atan2(x - d.x, y - d.y), half: (SPAN_HALF + 2) / d.r });
-    }
-  }
-  if (d === DECKS[0]) out.push({ a: Math.PI, half: 13 / d.r });
-  return out;
-}
-const turnOff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-
 /** The posts of every deck's railing, and which of them have rope to the next. */
-const RAILS: ReadonlyArray<ReadonlyArray<{ x: number; y: number; h: number; next: boolean }>> = DECKS.map((d) => {
+const RAILS: ReadonlyArray<ReadonlyArray<{ x: number; y: number; h: number; next: boolean }>> = DECKS.map((d, k) => {
   const n = Math.round((Math.PI * 2 * d.r) / 19);
-  const gaps = gapsOf(d);
+  const gaps = GAPS[k];
   const r = d.r - 2.5;
-  const inside = (a: number) => DECKS.some((o) => o !== d && Math.hypot(d.x + Math.sin(a) * r - o.x, d.y + Math.cos(a) * r - o.y) < o.r - 3);
-  const free = (a: number) => !inside(a) && !gaps.some((g) => turnOff(a, g.a) < g.half);
+  const free = (a: number) => railed(k, a);
   const posts: { x: number; y: number; h: number; next: boolean }[] = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
@@ -453,6 +438,37 @@ const CREEPERS = DECKS.flatMap((d, n) =>
 /** Strings of little lights from one tree to the next. */
 const STRINGS = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]].map(([i, j]) => [HOSTS[i], HOSTS[j]] as const);
 
+/** A toadstool to be stood on: a pale stalk, a skirt of gills, and a cap as flat as a table with spots on it. */
+function toadstool(o: Solids, c: Cap, n: number, t: number, far: boolean): void {
+  const kind = n % 3 === 1 ? "gold" : "bloom";
+  const spot = (u: number, v: number) => {
+    const [a, b] = [Math.floor(u / 7.5), Math.floor(v / 7.5)];
+    const roll = hash(a * 5 + n, b * 9 + 3);
+    if (roll % 5 < 2) return false;
+    return Math.hypot(u - (a + 0.34 + (roll % 4) * 0.1) * 7.5, v - (b + 0.34 + ((roll >> 3) % 4) * 0.1) * 7.5) < 1.5 + (roll % 3) * 0.5;
+  };
+  const pale = sixteenBit() ? CHALK0 : RAMP_K0;
+  const stalk: RoundSkin = (a, h, light, _z, sx, sy) => rung(pale, 0.34 + light * 0.5 + (fleck(a * 22, h * 0.4) - 0.5) * 0.24, sx, sy);
+  const deep = 7;
+  o.taper(c.x, c.y, 0, 5.5 + c.h * 0.012, 7, 3.8 + c.h * 0.01, stalk);
+  o.taper(c.x, c.y, 7, 3.8 + c.h * 0.01, c.h - deep, 3, stalk);
+  // The side of the cap, and the light that comes from under it.
+  o.taper(c.x, c.y, c.h - deep, c.r + 0.6, c.h, c.r - 1.2, (a, h, light, _z, sx, sy) =>
+    h < c.h - deep + 1.1 ? (sixteenBit() ? CHALK0 + 6 : W) : spot(a * c.r, h - c.h) ? BW : leafInk(kind, 0.24 + light * 0.44 + (h - c.h + deep) * 0.03, sx, sy));
+  o.round(c.x, c.y, c.r - 0.8, c.h, deep, (x, y, _z, sx, sy, under) => {
+    const [dx, dy] = [x - c.x, y - c.y];
+    const r = Math.hypot(dx, dy);
+    if (under) return rung(pale, mod(Math.atan2(dx, dy) * 9, 1) < 0.3 ? 0.34 : 0.74 - (r / c.r) * 0.16, sx, sy);
+    if (r > c.r - 2.6) return leafInk(kind, 0.86, sx, sy);
+    return spot(dx + 40, dy + 40) ? BW : leafInk(kind, 0.62 - (r / c.r) * 0.16 + (fleck(x, y) - 0.5) * 0.16, sx, sy);
+  }, () => CLEAR);
+  if (far) return;
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + n;
+    lamp(o, c.x + Math.sin(a) * (c.r - 2), c.y + Math.cos(a) * (c.r - 2), c.h - deep - 3 - Math.sin(t * 1.3 + i + n) * 1.2, t, 1 + ((i + n) % 2), 1.5);
+  }
+}
+
 /** Everything they have built up there, put into a picture that has its ground already. */
 export function drawBoughs(s: Screen, cam: CameraState, t: number): void {
   const o = new Solids(s, cam);
@@ -464,6 +480,7 @@ export function drawBoughs(s: Screen, cam: CameraState, t: number): void {
     if (!far && o.eh < d.h) struts(o, d);
   });
   for (const h of HUTS) house(o, h);
+  CAPS.forEach((c, n) => toadstool(o, c, n, t, Math.hypot(c.x - cam.x, c.y - cam.y) > 380));
   SPANS.forEach((b, n) => bridge(o, b, n, t, Math.hypot((b.x0 + b.x1) / 2 - cam.x, (b.y0 + b.y1) / 2 - cam.y) > 430));
   ladder(o);
   for (const c of CREEPERS) {
