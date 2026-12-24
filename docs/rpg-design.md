@@ -352,7 +352,7 @@ all in `lib/rpg/lands.ts`; add a place there first.
   phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
   random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
   It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
-  gold and sometimes a scroll, teaches nothing and is not saved. The next comes one to two minutes of
+  gold and sometimes a scroll, teaches him what anything as tough would, and is not saved. The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
   alone it would never land a blow.
