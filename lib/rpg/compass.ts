@@ -6,10 +6,11 @@ import { textWidth } from "@/lib/rpg/assets";
 import { sixteenBit } from "@/lib/rpg/look";
 import { odds, overHim } from "@/lib/rpg/levels";
 import { BR, BW, BY, K, W, Y } from "@/lib/rpg/palette";
-import { ODDS_INK, chrome, drawText } from "@/lib/rpg/panel";
+import { chrome, drawText } from "@/lib/rpg/panel";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DROP, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { ODDS_INK } from "@/lib/rpg/text";
 
 export interface Guide {
   text: string;

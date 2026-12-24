@@ -2,9 +2,14 @@
 // having the whole of the panel, and the map in its corner, to do it with.
 
 import { glyph } from "@/lib/rpg/assets";
+import type { Odds } from "@/lib/rpg/levels";
 import { sixteenBit } from "@/lib/rpg/look";
+import { BG, BR, BW, BY } from "@/lib/rpg/palette";
 import type { Screen } from "@/lib/rpg/screen";
 import { DROP } from "@/lib/rpg/sixteen";
+
+/** What colour the level of a thing is written in, by what sort of a match it is for him. */
+export const ODDS_INK: Readonly<Record<Odds, number>> = { easy: BG, even: BW, hard: BY, grim: BR };
 
 export function drawText(
   s: Screen,

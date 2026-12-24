@@ -27,7 +27,7 @@ import { LAND_NAMES, PLACES_BEYOND, TRACKS, fromPool, landAt, type Land } from "
 import { odds, overHim } from "@/lib/rpg/levels";
 import { RUINS } from "@/lib/rpg/ruins";
 import { terrainHeight } from "@/lib/rpg/terrain";
-import { ODDS_INK,
+import {
   chrome,
   drawGems,
   drawText,
@@ -36,6 +36,7 @@ import { ODDS_INK,
 } from "@/lib/rpg/panel";
 import { MARK_INK, type MarkKind } from "@/lib/rpg/dial";
 import { textWidth } from "@/lib/rpg/assets";
+import { ODDS_INK } from "@/lib/rpg/text";
 import { noise } from "@/lib/rpg/dither";
 import { sixteenBit } from "@/lib/rpg/look";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, R, RAMP_F0, RAMP_G0, RAMP_K0, RAMP_L0, RAMP_S0, W, Y } from "@/lib/rpg/palette";

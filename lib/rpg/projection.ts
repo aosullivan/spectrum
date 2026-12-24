@@ -18,7 +18,7 @@ import { gateSprite, type GateKind } from "@/lib/rpg/gates";
 import { drawGhost, type Ghost } from "@/lib/rpg/mist";
 import { redrawn } from "@/lib/rpg/redrawn";
 import type { Odds } from "@/lib/rpg/levels";
-import { ODDS_INK } from "@/lib/rpg/panel";
+import { ODDS_INK } from "@/lib/rpg/text";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";

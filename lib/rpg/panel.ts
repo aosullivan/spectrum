@@ -5,12 +5,11 @@
 // It is drawn after the attribute pass, so the full Spectrum palette remains
 // available for crisp runes and status lights.
 
-import type { Odds } from "@/lib/rpg/levels";
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
 import { drawn } from "@/lib/rpg/icons";
 import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
-import { B, BC, BG, BR, BW, BY, C, K, M, R, T, W, Y } from "@/lib/rpg/palette";
+import { B, BC, BR, BW, BY, C, K, M, R, T, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
 import { drawDial, type DialState } from "@/lib/rpg/dial";
 import { drawText } from "@/lib/rpg/text";
@@ -79,9 +78,6 @@ export function drawWindow(
   s.px(x, y + h - 1, BW);
   s.px(x + w - 1, y + h - 1, BW);
 }
-
-/** What colour the level of a thing is written in, by what sort of a match it is for him. */
-export const ODDS_INK: Readonly<Record<Odds, number>> = { easy: BG, even: BW, hard: BY, grim: BR };
 
 /** On and off, for what wants looking at. */
 export const beating = (t: number): boolean => (Math.floor(t * 6) & 1) === 0;
