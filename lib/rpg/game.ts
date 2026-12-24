@@ -2240,8 +2240,10 @@ export class Game {
         this.count();
         this.next = told.settles.gives ? told.settles.gives : this.satchel.known > 1 ? "A SCROLL OF EACH KIND" : "A FLAME SCROLL";
       } else if (told?.first && !early) this.next = "FOLLOW THE GOLD MARK";
-      else if (news && !this.gates.isOpen("tower") && !this.gates.may("tower")) this.next = `THE BLACK TOWER   ${this.gates.lacks("tower")}`;
-      else if (news && goalsFrom(this.progress(), ...this.aboveXY()).some((o) => o.id === "tower")) this.next = "PRESS G TO MAKE FOR THE BLACK TOWER";
+      else if (news && !this.gates.isOpen("tower") && !this.gates.may("tower")) {
+        this.next = "THE BLACK TOWER IS SEALED";
+        this.news.push(this.gates.lacks("tower"));
+      } else if (news && goalsFrom(this.progress(), ...this.aboveXY()).some((o) => o.id === "tower")) this.next = "PRESS G TO MAKE FOR THE BLACK TOWER";
       if (early) this.news.push(`THAT IS A LEVEL ${its} ERRAND   YOU ARE LEVEL ${this.mage.level}`);
     } else if (what.kind === "pickup" && what.kept && !this.fray.done(what.kept)) {
       this.cue("dry");
