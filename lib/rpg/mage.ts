@@ -80,6 +80,8 @@ export class Mage {
   /** The key has been down since a bolt went. */
   private gathering = false;
   private shotAsked = 0;
+  /** The key has been down since a press that has yet to loose anything. */
+  private waiting = false;
   readonly cues: Cue[] = [];
 
   restore(): void {
@@ -91,7 +93,7 @@ export class Mage {
   /** Stop where she is: a conversation, a map, a doorway. */
   still(): void {
     this.speed = this.side = this.shoveX = this.shoveY = this.stepX = this.stepY = this.held = this.charge = this.shotAsked = 0;
-    this.gathering = false;
+    this.gathering = this.waiting = false;
   }
 
   /** The clocks that run whatever she is doing. `well` is standing on the ley. */
@@ -150,7 +152,11 @@ export class Mage {
    */
   trigger(dt: number, pressed: boolean, down: boolean): "bolt" | "swing" | number {
     this.shotAsked = pressed ? EAGER : Math.max(0, this.shotAsked - dt);
-    if (this.shotAsked > 0 && this.cooling <= 0) {
+    // A tap too soon is soon forgotten, but not a key that is still down: a swing
+    // takes longer than EAGER, and the whole of that press would come to nothing.
+    this.waiting = pressed || (this.waiting && down);
+    if ((this.shotAsked > 0 || this.waiting) && this.cooling <= 0) {
+      this.waiting = false;
       this.shotAsked = this.held = this.charge = 0;
       this.gathering = down;
       if (this.power < BOLT_COST) {
