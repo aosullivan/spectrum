@@ -5,14 +5,17 @@
 // It is drawn after the attribute pass, so the full Spectrum palette remains
 // available for crisp runes and status lights.
 
-import { glyph } from "@/lib/rpg/assets";
+import type { Odds } from "@/lib/rpg/levels";
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
 import { drawn } from "@/lib/rpg/icons";
 import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
-import { B, BC, BG, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
+import { B, BC, BG, BR, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
 import { drawDial, type DialState } from "@/lib/rpg/dial";
+import { drawText } from "@/lib/rpg/text";
+
+export { drawText };
 
 /**
  * The panel's own colours: the frames round things, not the things. Under the
@@ -45,29 +48,11 @@ export interface PanelState extends DialState {
   lifeforce: number;
   /** 0..1. */
   power: number;
+  /** How strong he is, and how far on the way to being stronger, to 1. */
+  level: number;
+  next: number;
   gems: readonly boolean[];
   carried: readonly string[];
-}
-
-export function drawText(
-  s: Screen,
-  str: string,
-  x: number,
-  y: number,
-  scale: number,
-  colour: number,
-): void {
-  if (sixteenBit() && colour !== DROP) drawText(s, str, x + 1, y + 1, scale, DROP);
-  let cx = x;
-  for (const ch of str) {
-    const g = glyph(ch, colour);
-    if (g) {
-      s.blit(g, cx, y, scale);
-      cx += (g.w + 1) * scale;
-    } else {
-      cx += 4 * scale;
-    }
-  }
 }
 
 /** Black panel with a thin coloured border and bright corner pins. */
@@ -93,6 +78,9 @@ export function drawWindow(
   s.px(x, y + h - 1, BW);
   s.px(x + w - 1, y + h - 1, BW);
 }
+
+/** What colour the level of a thing is written in, by what sort of a match it is for him. */
+export const ODDS_INK: Readonly<Record<Odds, number>> = { easy: BG, even: BW, hard: BY, grim: BR };
 
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
@@ -218,7 +206,11 @@ export function drawPanel(s: Screen, p: PanelState): void {
     if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
   });
 
-  drawText(s, "LIFEFORCE", 4, 179, 1, W);
+  drawText(s, "LIFEFORCE", 4, 176, 1, W);
+  drawText(s, `LEVEL ${p.level}`, 4, 183, 1, BY);
+  // And how far on he is with the next, along the foot of it.
+  s.rect(4, 189, 44, 1, line);
+  s.rect(4, 189, Math.round(44 * p.next), 1, BY);
   s.rect(52, 177, 134, 12, K);
   s.rect(52, 177, 134, 1, W);
   s.rect(52, 188, 134, 1, W);

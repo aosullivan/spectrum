@@ -95,6 +95,16 @@ function face(s: Screen, x: number, y: number, p: PanelState): void {
       s.px(ex - side * 2, y + row + 1, low ? R : C);
     }
   }
+  // How strong he is, on a band across the foot of it, and how near to being stronger along the edge of that.
+  s.rect(x + 1, y + 24, 32, 11, DROP);
+  s.rect(x + 1, y + 24, 32, 1, EDGE_DARK);
+  const n = String(p.level);
+  const [word, digits] = [textWidth("LEVEL", 1), textWidth(n, 1)];
+  const from = x + 17 - ((word + 3 + digits) >> 1);
+  drawText(s, "LEVEL", from, y + 26, 1, W);
+  drawText(s, n, from + word + 3, y + 26, 1, BY);
+  s.rect(x + 2, y + 33, 30, 1, EDGE_DARK);
+  s.rect(x + 2, y + 33, Math.round(30 * share(p.next)), 1, BY);
   frame(s, x, y, 34, 36, hurt || low ? BR : BY);
 }
 
