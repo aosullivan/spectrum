@@ -98,11 +98,12 @@ function face(s: Screen, x: number, y: number, p: PanelState): void {
     }
   }
   const level = `LV${p.level}`;
-  s.rect(x + 1, y + 26, textWidth(level, 1) + 3, 7, K);
-  drawText(s, level, x + 3, y + 27, 1, p.risen && beating(p.t) ? BY : W);
+  s.rect(x + 1, y + 23, textWidth(level, 1) + 3, 8, K);
+  drawText(s, level, x + 3, y + 24, 1, p.risen && beating(p.t) ? BY : W);
   // How far on he is to the next.
-  s.rect(x + 1, y + 33, 32, 2, K);
-  s.rect(x + 1, y + 34, Math.round(32 * p.along), 1, BY);
+  s.rect(x + 1, y + 31, 32, 4, K);
+  s.rect(x + 2, y + 32, 30, 1, EDGE_DARK);
+  s.rect(x + 2, y + 32, Math.round(30 * p.along), 1, BY);
   frame(s, x, y, 34, 36, hurt || low ? BR : BY);
 }
 

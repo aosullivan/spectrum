@@ -560,8 +560,8 @@ const barWidth = (spriteWidth: number) => Math.max(8, Math.min(28, Math.round(sp
 
 const LV = "LV";
 const MARK_H = 7;
-/** Below the compass and what is written under it. */
-const MARK_TOP = 44;
+/** Below the compass, and what he is being told under it. */
+const MARK_TOP = 50;
 /**
  * Over its head; or at the near end of the bar when there is one, as over that
  * is where warnings go; or for what is taller than there is room to write over,
@@ -573,7 +573,7 @@ function drawMark(s: Screen, cx: number, top: number, wide: number, { level, odd
   const tall = top < MARK_TOP;
   const beside = cx - wide * 0.4 - w - 2;
   const x = Math.round(tall ? (beside > 4 ? beside : Math.min(252 - w, cx + wide * 0.4 + 2)) : bar ? cx - barWidth(wide) / 2 - 4 - w : cx - w / 2);
-  const y = Math.round(tall ? MARK_TOP + 12 : bar ? top : top - up);
+  const y = Math.round(tall ? MARK_TOP + 6 : bar ? top : top - up);
   if (x + w < 0 || x > 256 || y >= HUD_TOP - MARK_H + 1) return;
   // Red figures on black cannot be read, so what is far too much for him has a plate of its own.
   const grim = odds === "grim";

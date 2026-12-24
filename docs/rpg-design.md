@@ -151,41 +151,26 @@ table or at the top of those two files.
   easy. Barrels go up when lightning or fire finds them,
   set off their neighbours, and leave the same. Nothing a wild flame kills leaves
   another, or one would pay for the next for ever.
-- **Bigger ones are likelier to leave something** (2026-12-23, asked for). It goes by level
-  (below). Up to level 4 they leave what they always did, so little fights do not pay for
+- **Bigger ones are likelier to leave something** (2026-12-23, asked for). It goes by how tough
+  they are (below), and not by level. Up to 4 they leave what they always did, so little fights do not pay for
   themselves. Above that there is a further chance on what would have left nothing, rising to
   nine tenths (`likelier`). It is a heart; but to somebody with nine tenths of his life or more
   it is as often a scroll to keep, unless a flame killed it or it was a stray, which has a
   scroll anyway. Kills that leave something, by `Drops.slain` 20,000 times each:
 
-  | Level | Whole, before | Whole, now | Life at 0.7, before | At 0.7, now |
+  | Tough | Whole, before | Whole, now | Life at 0.7, before | At 0.7, now |
   |---|---|---|---|---|
   | up to 4 | 14% | 14% | 36% | 36% |
   | 10, an orc | 14% | 42% | 36% | 57% |
   | 24, the king | 14% | 83% | 36% | 88% |
   | 49, the giant | 14% | 91% | 36% | 94% |
 
-- **Levels** (2026-12-23, asked for). `levelOf` in `combat.ts` works one out, 1 to 50, from how
-  many bolts a thing takes and how hard it hits, so a change to either is a change to what it
-  says. Ravens are 1, spiders 2, goblins and sand devils 3, skeletons and wraiths 4, gargoyles 7,
+- **How tough a thing is** (`toughness` in `combat.ts`, 1 to 50) is worked out from how many
+  bolts it takes and how hard it hits, so a change to either is a change to what is to be had for
+  it. Ravens are 1, spiders 2, goblins and sand devils 3, skeletons and wraiths 4, gargoyles 7,
   orcs 10, the trolls 9, 12 and 18, the bull 21, the king 24, the other great ones 25 to 34, and
-  the giant 49. It shows over the head within 280, which is further off than anything stirs, and
-  beside the bar once there is one: over the bar it ran into the warnings. From 25 it has a red
-  plate. A gargoyle or a devil shows none until it is roused, or its hiding would be given away,
-  nor the Lamplighter in the dark. Where two would overlap only the nearer shows.
-- **His own level** (2026-12-23) is on the same scale, on his picture in the panel, with a gold
-  line under it for how far he is on to the next. All it does is set how much over-full he can
-  get. It went by lairs cleared at first, nine levels in all, and the user found it "way" too few:
-  "i have too many quests for a specific level, so that i level up too quickly". Now (`mage.ts`):
-  - a kill is worth its level, and a quarter of that out of a lair he has cleared before
-    (`STALE`), or going back and forth over the moor would be most of it;
-  - an errand is worth a third of whatever level he is, early or late, so no heap of them can
-    carry him far: five and nothing else take him from 1 to 2;
-  - a level takes 12 to begin with, and 1.85 more each time;
-  - clearing every lair once, with every errand, comes to about 28. Fourteen lairs are 7 to 10,
-    taken from the easy end. The top is for somebody who goes on playing;
-  - spells still come by lairs cleared, at 2, 5 and 9;
-  - a save from before any of this is reckoned up from what had been done (`reckon`).
+  the giant 49. It is never shown. What it leaves goes by it, and what killing it teaches. It is
+  not its level, which goes by where it lives: see Levels, further down.
 - **Life past full** (2026-12-23: "picking up hearts should give you extra life even if you are
   full, up to a level-related limit"). Hearts, and nothing else, take him past a full bar, by up
   to 10% at level 1, 25% at 10, 54% at 28 and 90% at 50. It lies on the bar in a
@@ -595,44 +580,59 @@ The rook, the mason and the child in the nest each say something of where to go.
 
 ## Levels (built 2026-12-23)
 
-Asked for: "the way through the mountains should be blocked until you power up enough",
-start at level one and go up to ten, quests and monsters levelled the same way, higher ones
-open to anybody but harder, further off means higher, and the highest shut until certain
-quests are done. The rules are all in `lib/rpg/levels.ts` and nothing in there draws.
+Two sessions each built levels on the same evening, one of ten for the land and one of fifty
+for him, and they were joined into one count, 1 to 50. The rules are in `lib/rpg/levels.ts`,
+and nothing in there draws. Asked for: "the way through the mountains should be blocked until
+you power up enough", quests and monsters levelled the same way, further off means higher, and
+the highest shut until certain quests are done; and then that there should be a
+lot more levels: "i have too many quests for a specific level, so that i level up too quickly".
 
 - **What a level is.** Two of the same level fight exactly as they did before there were
-  levels, blow for blow: every lair was compared. A level only weighs the difference. Each
-  one above him makes its blows 26% heavier and his 20% weaker; each one beneath, 15%
-  lighter and 14% stronger. Nothing takes more than four fifths of a life at a blow. Falls,
-  lava, cold and burns have no level.
-- **How much harder** (simulated ordinary player, share of fights won): four under it 50%,
-  two under 67%, one under 76%, even 92%, one over 97%. The great ones a level early: 0 to 50%.
-- **How strong things are** goes by how far there is to walk from the start (`levelAt`),
-  so it follows the bridges and passes and not the crow. The moor is 1 to 5, the desert 3
-  to 5, the mire 5 to 7, the burnt land 5 to 8, the fells 7 to 9. What is under a roof has a
-  level of its own (`INDOORS`), and so have a few of the great ones (`OWN`); the dead queen is 10.
-- **What earns it:** killing (less for what is beneath him, nothing at four under), a lair
-  cleared for the first time, an errand done, a ley-stone woken. Following the gold mark and
-  nothing else is enough: there is always something for him to do at his own level or one
-  above it (`goals.ts` puts it that way round), and it ends at 10 with all 18 errands done.
+  levels: 504 simulated fights in every lair came out the same, blow for blow. A level only
+  weighs the difference. Falls, lava, cold and burns have no level.
+- **Steps.** The land goes up by ten steps, and the odds are reckoned in those: each step above
+  him makes a thing's blows 26% heavier and his 20% weaker, each beneath 15% lighter and 14%
+  stronger, and nothing takes more than four fifths of a life at a blow. `STEPS` says what level
+  each step is. It is **measured and not chosen**: the level he is at when the gold mark first
+  sends him there. Anything that changes what is earned wants it measured again, or a gate can
+  come out higher than what there is on his own side of it will take him.
+- **How strong things are** goes by how far there is to walk from the start (`levelAt`), so it
+  follows the bridges and passes and not the crow. The moor is 1 to 10, the desert 5 to 10,
+  the mire 10 to 18, the burnt land 12 to 20 and the fells 17 to 21. What is under a roof has a step of its own (`INDOORS`), and so have a
+  few of the great ones (`OWN`). The dead queen, the highest thing there is, is 24.
+- **How he climbs**:
+  - a kill is worth how tough the thing was, and a quarter of that out of a lair he has cleared
+    before (`STALE`), or going back and forth over the moor would be most of it;
+  - an errand is worth a third of whatever level he is, early or late, so no heap of them can
+    carry him far: five and nothing else take him from 1 to 2;
+  - a level takes 12 to begin with, and 1.85 more each time.
+- **Where that takes him.** Following the gold mark and nothing else, he comes to the passes at
+  14, the tower at 21, the queen at 23, and ends at 25 with every errand done. Every lair there is
+  cleared once comes to about 28. **Nothing in the land is above 24**: from there to 50 is for
+  somebody who goes on playing, and is room for whatever is built next.
+- **What a level gives him**: the odds, how far past full hearts can take him, and what is open
+  to him. Coming to one does not heal him. With fifty of them it would be a heal every few fights.
 - **What is shut** (`GATES`), and it always says why at the door and on the map:
 
 | Way | Opens at | And |
 |---|---|---|
-| The two passes to the fells | level 6 | he breaks the rocks himself, `E` or a charge |
-| The black tower, and the heavens over it | level 7 | the gaoler killed for the wyrm |
-| The underworld | level 8 | the wyrm's egg taken to it |
+| The two passes to the fells | level 14 | he breaks the rocks himself, `E` or a charge |
+| The black tower, and the heavens over it | level 17 | the gaoler killed for the wyrm |
+| The underworld | level 20 | the wyrm's egg taken to it |
 
   There is no way round any of them, on foot or by jumping: tried by flooding the whole
   land, and off the edge of everything high. A step is stopped by which side of the heap it
   would end on (`resolveFall` in `rockfall.ts`), so nothing is fast enough to be through it.
   Saving against a shut gate and opening the save again does not get through it either: what
   mends a save made in stone used to put him inside the rocks (`outOfFall` puts him back).
-- **Where it shows:** LEVEL and a gold line on the panel in both looks; a level over a foe,
-  coloured by the odds (green, white, gold, red); on the compass and in the map's list when it
-  is above him; the levels of each land under the map, and a red cross on a pass that is shut.
-- **Old saves** had no levels. What they had done is reckoned up into one (`reckoned`), and
-  any gate they had been past is open (`openBehind`): nobody is shut in or out by the change.
+- **Where it shows**, and it is kept small, as the user wanted it "more subtle": `LV` and a number
+  at the foot of his picture with a gold line for how far he is to the next, and the same over
+  the one foe he is facing. That is green, white or gold by the odds, and on a red plate for what
+  is far too much for him. A statue or a sand devil shows none until it is roused, nor the
+  Lamplighter in the dark. The compass and the map's list say a level only when it is a good deal
+  above him. The map says the levels of each land, and crosses out a pass that is shut.
+- **Old saves** had no levels. What they had done is reckoned up into one (`reckon`), and any
+  gate they had been past is open (`openBehind`): nobody is shut in or out by the change.
 
 ## Music and panel (built 2026-12-22, music by place 2026-12-23)
 
