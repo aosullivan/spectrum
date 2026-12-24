@@ -151,9 +151,9 @@ export function drawBoard(s: Screen, p: PanelState): void {
     const art = drawn(SPELLS[i].id, "bare");
     s.blit(n > 0 ? art : faint(art, EDGE_MID, EDGE_DARK), x + ((25 - art.w) >> 1), 157 + ((19 - art.h) >> 1));
     keycap(s, x + 3, 178, i + 1, n > 0);
-    // As many places as he has room for of it.
+    // As many places as he has room for of it, close together if there are four.
     for (let k = 0; k < p.room; k++) {
-      const px = x + 11 + k * 4;
+      const px = x + 11 + k * (p.room > 3 ? 3 : 4);
       s.rect(px, 178, 4, 9, K);
       s.rect(px + 1, 179, 2, 7, k < n ? ink : EDGE_DARK);
       if (k < n) s.rect(px + 1, 179, 1, 5, BW);

@@ -6,7 +6,7 @@
 // are a hundred to the figure's height, feet at the bottom, x from the middle.
 
 import {
-  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, LAMPLIGHTER, NPC_HERMIT, NPC_SEER, NPC_SHADE, RAVEN, ROOK, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
+  BULL, CAT, DEVIL, ELF_ARCHER, GARGOYLE, GHOUL, HERO_SHADE, LAMPLIGHTER, NPC_HERMIT, NPC_SEER, NPC_SHADE, NPC_TINKER, RAVEN, ROOK, SKY_LORD, NPC_NOMAD, NPC_WITCH, SPIDER, TROLL, TROLL_COOK, TROLL_OLD, WATER_SPIRIT,
 } from "@/lib/rpg/bestiary";
 import { SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
@@ -782,6 +782,43 @@ const nomad: Figure = {
   },
 };
 
+/** Not let in at the gate: a hedge witch under everything she owns, and some of it is awake. */
+const tinker: Figure = {
+  aspect: 1.02, frames: 8, fps: 4,
+  build(c, p) {
+    const s = Math.sin(p * TAU);
+    const b = s * 0.8;
+    const gown = mat(0.5, K, G, C, BC);
+    const shawl = mat(0.5, R, Y, BY, BW);
+    const scarf = mat(0.5, K, M, BM, BM);
+    const glass = (...inks: number[]): Material => ({ inks, blend: 0.8, glows: true });
+    // The pack, a good deal wider than she is, with a roll of bedding across the top.
+    c.ball(4, 45 + b, 34, 31, LEATHER, { folds: 3, foldDepth: 0.2 });
+    c.limb(-24, 17 + b, 32, 15 + b, 7.5, 7.5, mat(0.5, K, R, BR, W), { lift: 0.1 });
+    for (const x of [-14, 21]) c.limb(x, 9 + b, x + 1, 24 + b, 1.5, 1.5, WOOD, { lift: 0.3 });
+    // What hangs off it: three bottles, and a pan.
+    for (const [x, y, swing, inks] of [[-31, 58, 2, [B, BB, BC, BW]], [38, 52, -2, [M, BM, BM, BW]], [34, 72, 1.4, [G, BG, BG, BW]]] as const) {
+      c.limb(x, y - 13 + b, x + s * swing, y - 5 + b, 0.9, 0.9, WOOD);
+      c.ball(x + s * swing, y + 1 + b, 5.6, 6.4, glass(...inks), { lift: 0.2 }).limb(x + s * swing, y - 6 + b, x + s * swing, y - 4 + b, 2, 2, WOOD);
+    }
+    c.ball(-34, 76 + b, 6.4, 6.4, mat(0.4, K, B, W), { lift: 0.1 }).limb(-32, 69 + b, -29, 60 + b, 1.5, 1.5, mat(0.4, K, B, W));
+    // Her: a patched gown, a shawl, one hand out for the money.
+    c.drape([[48 + b, -11, 11], [70 + b, -17, 16], [97, -22, 21]], gown, { folds: 5, ragged: 2 });
+    c.plate([[-10, 78], [-2, 76], [-1, 86], [-10, 88]], mat(0.5, R, BR), 0.6, { lift: 0.2 }).plate([[6, 85], [13, 84], [14, 92], [7, 93]], mat(0.5, Y, BY), 0.6, { lift: 0.2 });
+    c.drape([[45 + b, -13, 13], [60 + b, -18, 17]], shawl, { folds: 4, ragged: 2.4, lift: 0.14 });
+    c.limb(-14, 50 + b, -20, 63 + b, 5, 4.2, gown).limb(-20, 63 + b, -9, 67 + b + s, 4, 3, gown, { lift: 0.3, fused: true }).ball(-6, 67 + b + s, 3.4, 2.6, SKIN, { lift: 0.4 });
+    c.limb(14, 50 + b, 19, 65 + b, 5, 4, gown).ball(18, 68 + b, 3, 3, SKIN, { lift: 0.3 });
+    // Ears that say what she is, and two round glasses with the light in them.
+    for (const d of [-1, 1]) c.plate([[d * 8, 30 + b], [d * 20, 25 + b], [d * 9, 37 + b]], SKIN, 0.6, { lift: 0.1 });
+    c.ball(0, 33 + b, 10.4, 11, SKIN);
+    c.drape([[21 + b, -8, 8], [28 + b, -11.4, 11.4]], scarf, { folds: 3, lift: 0.24 }).ball(0, 23 + b, 10.8, 5, scarf, { lift: 0.24, fused: true });
+    c.limb(9, 24 + b, 16, 30 + b + s, 2.6, 1.4, scarf, { lift: 0.24 });
+    for (const x of [-4.2, 4.2]) c.spot(x, 33.4 + b, 2.7, BY).spot(x + 0.4, 33.6 + b, 1.1, K);
+    c.ball(0, 38 + b, 2, 2.4, SKIN, { lift: 0.3 });
+    c.cut(-3, 42.4 + b, 4, 41.6 + b, R);
+  },
+};
+
 /** Nobody's, but it has moved in. */
 const cat: Figure = {
   aspect: 1.1, frames: 8, fps: 3,
@@ -1222,6 +1259,7 @@ const CAST = new Map<Sprite, Figure>([
   [LAMPLIGHTER, lamplighter],
   [NPC_WITCH, witch],
   [NPC_NOMAD, nomad],
+  [NPC_TINKER, tinker],
   [CAT, cat],
   [ELF_ARCHER, warden],
   [NPC_HERMIT, hermit],

@@ -224,8 +224,9 @@ export function drawPanel(s: Screen, p: PanelState): void {
     const art = drawn(id, "bare");
     s.blit(n > 0 ? art : faint(art, line), x + 14, 155 + ((18 - art.h) >> 1));
     for (let k = 0; k < p.room; k++) {
-      s.rect(x + 33 + k * 6, 161, 5, 7, k < n ? ink : line);
-      if (k >= n) s.rect(x + 34 + k * 6, 162, 3, 5, K);
+      const [px, wide] = p.room > 3 ? [x + 32 + k * 5, 4] : [x + 33 + k * 6, 5];
+      s.rect(px, 161, wide, 7, k < n ? ink : line);
+      if (k >= n) s.rect(px + 1, 162, wide - 2, 5, K);
     }
     if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
   });

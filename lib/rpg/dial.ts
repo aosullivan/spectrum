@@ -48,6 +48,8 @@ export interface Blip {
   x: number;
   y: number;
   kind: MarkKind;
+  /** Further off than the dial goes, and to be shown at the edge of it. */
+  far?: boolean;
 }
 
 /** The plan of the room she is in, when there is one. Rows run south to north. */
@@ -71,6 +73,8 @@ export interface DialState {
   /** Where she stands and which way she looks: that way is up. */
   cam: { x: number; y: number; yaw: number };
   blips: readonly Blip[];
+  /** Seconds, for whatever blinks. */
+  t: number;
   /** Where she is going, which is on the rim when it is further off than that. */
   guide: { x: number; y: number; via?: { x: number; y: number } } | null;
   /** Set indoors; the dial draws the room instead of the moor. */
@@ -217,7 +221,14 @@ export function drawDial(s: Screen, p: DialState, at: DialAt): void {
   for (const kind of ["item", "way", "friend", "foe"] as const) {
     for (const b of p.blips) {
       if (b.kind !== kind) continue;
-      const { dx, dy } = toDial(b.x, b.y);
+      let { dx, dy } = toDial(b.x, b.y);
+      if (b.far) {
+        const k = (r - 2) / (round ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy)));
+        // On and off, or it would be taken for something that is there.
+        if (k < 1) [dx, dy] = [dx * k, dy * k];
+        if (Math.floor(p.t * 2.5) & 1) mark(dx, dy, 2, BW);
+        continue;
+      }
       mark(dx, dy, kind === "item" ? 1 : kind === "foe" ? 3 : 2, kind === "item" && rich ? BW : MARK_INK[kind]);
     }
   }

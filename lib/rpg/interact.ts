@@ -22,6 +22,8 @@ export type Interaction =
    * out.
    */
   | { kind: "bless"; name: string; lines: readonly string[] }
+  /** Says her piece the first time, and then it is what she has to sell (wares.ts). */
+  | { kind: "shop"; name: string; lines: readonly string[] }
   /** Where she will wake, from now on. */
   | { kind: "waystone" }
   /** From the fire she wakes at to any other she has been to. */

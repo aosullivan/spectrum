@@ -4,7 +4,7 @@ import { FOREST_POS } from "@/lib/rpg/boughs";
 import { HERMITAGE_POS } from "@/lib/rpg/hermitage";
 import { LASTPOST_POS, LOOKOUT_POS, OASIS_POS, REEDCUTTER_POS } from "@/lib/rpg/lands";
 import { realmAt } from "@/lib/rpg/realms";
-import { TOWN_POS } from "@/lib/rpg/town";
+import { TINKER_POS, TOWN_POS } from "@/lib/rpg/town";
 import { VILLAGE_POS } from "@/lib/rpg/village";
 import { CIRCLE_POS, GROVE_POS } from "@/lib/rpg/world";
 
@@ -22,6 +22,8 @@ export const SHELTER: ReadonlyArray<{ x: number; y: number; r: number }> = [
   { ...LASTPOST_POS, r: 115 },
   { ...OASIS_POS, r: 150 },
   { ...FOREST_POS, r: 330 },
+  // She is just outside the wall, and he stands with his back to the moor to buy.
+  { ...TINKER_POS, r: 95 },
 ];
 
 export function sheltered(x: number, y: number): boolean {

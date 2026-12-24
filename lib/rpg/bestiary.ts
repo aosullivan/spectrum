@@ -556,6 +556,7 @@ export const TROLL_OLD: Sprite = { ...REFERENCE_BRUTE };
 export const BULL: Sprite = { ...REFERENCE_BRUTE };
 export const NPC_WITCH: Sprite = { ...REFERENCE_GOBLIN };
 export const NPC_NOMAD: Sprite = { ...REFERENCE_GOBLIN };
+export const NPC_TINKER: Sprite = { ...REFERENCE_GOBLIN };
 export const CAT: Sprite = { ...REFERENCE_GOBLIN };
 export const DEVIL: Sprite = { ...REFERENCE_GOBLIN };
 export const LAMPLIGHTER: Sprite = { ...REFERENCE_WRAITH };

@@ -3,7 +3,7 @@
 
 import { ITEM_BELL, ITEM_COAL, ITEM_EGG, ITEM_HORN, ITEM_LAMP, ITEM_LANTERN, ITEM_MASK, ITEM_PURSE, ITEM_RING, ITEM_STAR, ITEM_THREAD } from "@/lib/rpg/items";
 import { BB, B, BC, BM, BR, BW, BY, C, G, BG, K, M, R, W, Y } from "@/lib/rpg/palette";
-import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, LAMP_DARK, LAMP_LIT, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
+import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, HANDCART, LAMP_DARK, LAMP_LIT, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
 import { HEARTH, HERB_RACK, WOODPILE } from "@/lib/rpg/hermitage";
 import { sixteenBit } from "@/lib/rpg/look";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -384,6 +384,53 @@ const tent = still(1.24, (c) => {
   c.plate([[1, 2], [17, 5], [1, 10]], cloth[1], 0.8);
 });
 
+/** Two wheels, a striped cloth, a lamp, and a shelf of things that shine by themselves. */
+const handcart: Figure = {
+  aspect: 1.42, frames: 8, fps: 5,
+  build(c, p) {
+    const a = p * Math.PI * 2;
+    const shine = (...inks: number[]): Material => ({ inks, blend: 0.8, glows: true });
+    // Posts, and the back of it in the dark under the cloth.
+    c.plate([[-48, 24], [48, 24], [48, 66], [-48, 66]], { inks: [K, K, R], blend: 0.8 }, 0.45);
+    for (const x of [-49, 49]) c.limb(x, 20, x, 72, 2.2, 2.2, OAK);
+    c.limb(-48, 45, 48, 45, 1.7, 1.7, OAK, { lift: 0.1 });
+    // On the shelf, and on the boards under it.
+    const jar = (x: number, y: number, r: number, inks: number[], beat = 0) => {
+      c.ball(x, y - r, r, r * 1.12, shine(...inks), { lift: 0.08 + Math.sin(a + beat) * 0.1 }).limb(x, y - r * 2.2, x, y - r * 2, r * 0.45, r * 0.45, OAK);
+    };
+    jar(-37, 43.6, 5, [B, BB, BC, BW]);
+    jar(-23, 43.6, 4, [M, BM, BM, BW], 2);
+    jar(24, 43.6, 4.4, [G, BG, BG, BW], 4);
+    jar(38, 43.6, 5, [R, BR, BY, BW], 1);
+    c.limb(-9, 43.6, -9, 31, 1.4, 1.4, BRASS).limb(9, 43.6, 9, 31, 1.4, 1.4, BRASS).limb(-10, 31, 10, 31, 1.8, 1.8, BRASS);
+    c.ball(0, 37.5, 4, 5, BRASS, { lift: 0.3 });
+    jar(-34, 65, 6.4, [R, Y, BY, BW], 3);
+    jar(-16, 65, 5, [B, C, BC, BW], 5);
+    c.ball(4, 58, 9, 7.4, HIDE).limb(-2, 50, 9, 50, 1.6, 1.6, BRASS, { lift: 0.2 });
+    jar(23, 65, 5, [M, BM, BM, BW]);
+    c.limb(34, 65, 42, 50, 1.6, 1.6, OAK, { lift: 0.3 }).ball(42, 50, 2.8, 2.8, shine(C, BC, BW));
+    // The bed of it, the shafts it is pulled by, and the wheels.
+    c.plate([[-56, 65], [56, 65], [52, 79], [-52, 79]], OAK, 0.62, { lift: 0.1 });
+    for (const x of [-30, -4, 24]) c.cut(x, 66, x * 0.97, 78);
+    c.limb(52, 70, 70, 92, 2.4, 1.8, OAK);
+    for (const x of [-34, 34]) {
+      c.ball(x, 83, 15, 15, OAK).ball(x, 83, 11, 11, { inks: [K, K, B], blend: 0.4 }, { fused: true });
+      for (let k = 0; k < 4; k++) c.limb(x - Math.cos(k * 0.785) * 11, 83 - Math.sin(k * 0.785) * 11, x + Math.cos(k * 0.785) * 11, 83 + Math.sin(k * 0.785) * 11, 1.2, 1.2, OAK, { lift: 0.2, fused: true });
+      c.ball(x, 83, 3, 3, IRON, { lift: 0.3 });
+    }
+    // The cloth, in stripes, with its edge hanging over.
+    const GORES = 8;
+    const stripe: Material[] = [{ inks: [M, BM, BM, BW], blend: 0.8 }, { inks: [R, Y, BY, BW], blend: 0.8 }];
+    for (let i = 0; i < GORES; i++) {
+      const x0 = -1 + (i / GORES) * 2;
+      const x1 = -1 + ((i + 1) / GORES) * 2;
+      c.plate([[x0 * 44, 4], [x1 * 44, 4], [x1 * 57, 22], [x0 * 57, 22]], stripe[i & 1], 0.84 - (i / GORES) * 0.3, { fused: true });
+      c.ball(((x0 + x1) / 2) * 57, 23, 57 / GORES, 4.6, stripe[i & 1], { lift: 0.08, fused: true });
+    }
+    c.limb(-54, 26, -54, 33, 0.9, 0.9, IRON).ball(-54, 38, 4.4, 5.6, shine(Y, BY, BW), { lift: 0.1 + Math.sin(a * 2) * 0.1 });
+  },
+};
+
 const glass = still(0.9, (c) => {
   const m: Material = { inks: [K, K, B, M, BM], blend: 0.9 };
   for (const [x, lean, top, w] of [[-26, -13, 46, 8], [24, 14, 34, 9], [-9, -9, 20, 9], [8, 5, 4, 11]] as const) {
@@ -431,7 +478,7 @@ const star: Figure = {
 
 const THINGS = new Map<Sprite, Figure>([
   [CAULDRON, cauldron], [TOADSTOOLS, toadstools], [RIBS, ribs], [BIG_SKULL, skull], [RAG_POST, ragPost],
-  [PALM, palm], [TENT, tent], [GLASS, glass], [ITEM_MASK, mask],
+  [PALM, palm], [TENT, tent], [GLASS, glass], [HANDCART, handcart], [ITEM_MASK, mask],
   [BELLS_BLUE, bellsOf(B, BB, BB, BC, BW)], [BELLS_ROSE, bellsOf(M, M, BM, BM, BW)], [BELLS_GOLD, bellsOf(R, Y, BY, BY, BW)],
   [CRYSTAL_ASLEEP, crystalOf([K, B, BB, W], false)],
   [CRYSTAL_ROSE, crystalOf([M, M, BM, BM, BW], true)],

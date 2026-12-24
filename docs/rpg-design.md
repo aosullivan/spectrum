@@ -288,9 +288,40 @@ A save made before this has its scrolls in the old order, and is read by name
 Asked for: "enemies should drop gold", "gold should be the default" for quests. It is counted on
 a tab at the left of the panel, saved, and not lost by a fall. Following the gold mark brings
 about 1,800 in: half from what he kills, mostly late on, and half from errands, which pay
-25 and 8 for each of their levels (`wages`). **There is nothing to spend it on yet.** What the
-user has said of that: magic items, experience, and being let in to things, the town among them.
-Selling experience would move the pace he goes up at, which they have approved.
+25 and 8 for each of their levels (`wages`). The user's ideas for spending it were
+magic items, experience, and being let in to things, the town among them, and asked which should
+come first they said magic items. Selling experience would move the pace he goes up at, which
+they have approved.
+
+## The tinker (built 2026-12-24)
+
+She has a cart outside the west gate of the town, because the watchman will not let tinkers in;
+she says she is a hedge witch, which is how she comes to have magic to sell (the user's rule is that
+only magical people do). Being outside the wall she will still be there when the town is
+made harder to get into. The first time he has enough for anything he is told of her, once, and the
+watchman speaks of her. She is on safe ground (`shelter.ts`).
+
+Six things (`lib/rpg/wares.ts`), each bought once and kept. The first `E` is her piece, and from then on
+it opens the list: arrows, `E` to buy, `M` to leave. It says what each does before he pays.
+
+| Thing | Gold | Does |
+|---|---|---|
+| Otter ring | 60 | deep water does not slow him |
+| Lodestone | 100 | gold and hearts within 95 come to him |
+| Spell jar | 160 | loose spells last 26 seconds, not 13 |
+| Dowsing rod | 220 | scrolls within 900 blink at the edge of the dial |
+| Hourglass | 320 | shield and freeze, off a scroll or loose, last half as long again |
+| Deep satchel | 500 | room for one more of every scroll |
+
+1,360 for the lot, out of the 1,800 or so that the gold mark brings: the first by level 4, and the last
+about level 20. **None of them makes his lightning stronger or a blow lighter**, because the user has
+approved the fights as they are, and nothing is sold that is used up, because an extra life for gold would
+undo them too. With all six against none, five sorts of simulated player won as many fights: 99, 91, 100,
+94 and 42 in 100 of the ordinary ones, where it was 98, 91, 100, 94 and 38, and of the great ones 67, 77,
+94, 52 and 16, where it was 67, 78, 93, 46 and 15. Those players use what is loose, but no scrolls they
+have kept.
+
+What he has bought is kept with what he has taken (`ware-ring` and so on), so a save needs nothing new.
 
 ## The lands (built 2026-12-22)
 
@@ -321,7 +352,7 @@ all in `lib/rpg/lands.ts`; add a place there first.
   phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
   random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
   It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
-  gold and sometimes a scroll, and is not saved. The next comes one to two minutes of
+  gold and sometimes a scroll, teaches nothing and is not saved. The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
   alone it would never land a blow.

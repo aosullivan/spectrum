@@ -15,7 +15,7 @@ import { LIGHT_AZIMUTH, LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/li
 import { AT_REST, HERO_TALL, drawMage, heroShade, staffLight, staffTip, type HeroPose } from "@/lib/rpg/hero";
 import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN } from "@/lib/rpg/lowsun";
-import { B, BC, BG, BW, BY, C, G, K, R, RAMP_G0, RAMP_G_N, RAMP_S0, RAMP_S_N, W, Y, dimmed, isLeyLight } from "@/lib/rpg/palette";
+import { B, BC, BG, BR, BW, BY, C, G, K, R, RAMP_G0, RAMP_G_N, RAMP_S0, RAMP_S_N, W, Y, dimmed, isLeyLight } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import {
 } from "@/lib/rpg/reference-art.generated";
@@ -35,7 +35,8 @@ import {
 import { drawBoard } from "@/lib/rpg/board";
 import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/compass";
 import type { Blip, DialPlan } from "@/lib/rpg/dial";
-import { chrome, drawPanel } from "@/lib/rpg/panel";
+import { chrome, drawCoin, drawPanel } from "@/lib/rpg/panel";
+import { pictureOf, type Ware } from "@/lib/rpg/wares";
 import {
   SHADOW_RANGE,
   setShadowCasters,
@@ -1288,6 +1289,8 @@ export interface OverlayState {
   dialogue: { name: string; lines: readonly string[]; more: boolean } | null;
   /** A list to pick one from, and which of them the mark is against. */
   choice?: { title: string; of: readonly string[]; at: number };
+  /** What somebody has to sell, which of it the mark is against, and what is said of that. */
+  shop?: { name: string; gold: number; of: ReadonlyArray<Ware & { his: boolean }>; at: number; says: readonly string[] };
 }
 
 function drawPrompt(s: Screen, text: string, y = 132): void {
@@ -1338,6 +1341,35 @@ function drawChoice(s: Screen, c: NonNullable<OverlayState["choice"]>): void {
   drawText(s, foot, x + 12, y + h - 11, 1, BG);
 }
 
+/** Her list: what each thing costs, and the one under the mark with a picture of it and what it does. */
+function drawShop(s: Screen, c: NonNullable<OverlayState["shop"]>): void {
+  const [x, y, w] = [6, 27, 244];
+  const right = x + w - 12;
+  drawWindow(s, x, y, w, 113);
+  const coins = (n: number, ty: number, ink: number) => {
+    const text = String(n);
+    const tx = right - textWidth(text, 1);
+    drawText(s, text, tx, ty, 1, ink);
+    drawCoin(s, tx - 8, ty);
+  };
+  drawText(s, c.name, x + 12, y + 7, 1, BC);
+  coins(c.gold, y + 7, BY);
+  s.rect(x + 12, y + 14, w - 24, 1, chrome().line);
+  c.of.forEach(({ name, price, his }, i) => {
+    const on = i === c.at;
+    const ty = y + 19 + i * 10;
+    if (on) s.blit(SPELL_DOT, x + 12, ty + 1);
+    drawText(s, name, x + 24, ty, 1, on ? BY : his ? BG : W);
+    if (his) drawText(s, "YOURS", right - textWidth("YOURS", 1), ty, 1, BG);
+    else coins(price, ty, price > c.gold ? BR : on ? BY : W);
+  });
+  s.rect(x + 12, y + 79, w - 24, 1, chrome().line);
+  const art = pictureOf(c.of[c.at].id);
+  s.blit(art, x + 12 + ((17 - art.w) >> 1), y + 82 + ((17 - art.h) >> 1));
+  c.says.forEach((line, i) => drawText(s, line, x + 36, y + (c.says.length > 1 ? 84 : 88) + i * 9, 1, W));
+  drawText(s, "ARROWS CHOOSE   E BUY   M LEAVE", x + 12, y + 103, 1, BG);
+}
+
 // -------------------------------------------------------------------- frame
 
 /**
@@ -1357,6 +1389,7 @@ export function drawOverlay(
   if (!hud.plan) drawGale(s, hud.cam, t);
   drawFrost(s, hud.chill);
   if (overlay?.choice) drawChoice(s, overlay.choice);
+  else if (overlay?.shop) drawShop(s, overlay.shop);
   else if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
   // In a house there is one room to look at and no north to it.

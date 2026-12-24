@@ -111,6 +111,8 @@ export class Satchel {
   readonly held = [0, 0, 0, 0];
   private scrolls: Scroll[] = LYING.map(([spell, x, y]) => ({ spell, x, y, taken: null, dropped: false }));
   private readonly level: () => number;
+  /** How many more of each there is room for than his level says (wares.ts). */
+  more = 0;
 
   constructor(level: () => number) {
     this.level = level;
@@ -122,7 +124,7 @@ export class Satchel {
   }
   /** And how many of each he has room for. */
   get room(): number {
-    return roomAt(this.level());
+    return roomAt(this.level()) + this.more;
   }
 
   reads(spell: Spell): boolean {

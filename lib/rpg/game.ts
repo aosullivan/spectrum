@@ -38,6 +38,7 @@ import { fury } from "@/lib/rpg/desert";
 import { LAMP_HIGH, lampId, lampOf, type Lamp } from "@/lib/rpg/lamplight";
 import { LAND_NAMES, PLACES_BEYOND, desertness, landAt, type Land } from "@/lib/rpg/lands";
 import { inTown } from "@/lib/rpg/town";
+import { DOWSES, JARRED_FOR, RUNS_ON, WARES, keptAs, type WareId } from "@/lib/rpg/wares";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
 import { TELL_OF_TOWER, TOLD_OF_TOWER, goalOf, goalsFrom, type Goal, type Progress } from "@/lib/rpg/goals";
 import { CHARGES_AT, GATES, Gates, NEWS, STALE, gatesTo, leapsAt, learntBetween, levelOfErrand, odds, standing, upTo, wages, withErrand, type GateId } from "@/lib/rpg/levels";
@@ -324,6 +325,9 @@ const BOONS = { power: 1.4, hide: 0.72, staff: 1.4 } as const;
 const SCALE_HIDE = 0.84;
 /** And how much faster she goes in the shoes the witch made. */
 const STAR_SHOES = 1.28;
+/** Set down among the places he has been: that there is somebody who takes gold, and that he has met her. */
+const TOLD_OF_TINKER = "TOLD OF THE TINKER";
+const MET_TINKER = "THE TINKER";
 /** What it costs to jump off where there is no bottom, and what it leaves her. */
 const ABYSS_HARM = 0.16;
 const ABYSS_LEAVES = 0.1;
@@ -521,9 +525,13 @@ export class Game {
   private readonly fires = new Set<string>([WAYSTONES[0].id]);
   /** She is choosing which of them to go to: how far down the list she is. */
   private journey: { at: number } | null = null;
+  /** What there is to be bought is open: which of it the mark is against, and what she last said. */
+  private shop: { at: number; name: string; says: string | null } | null = null;
   /** What the country takes out of her, and what she has been given against it. */
   private readonly toil = new Toil();
-  private readonly kit = { cloak: false, shade: false, boots: false, feather: false };
+  private readonly kit = { cloak: false, shade: false, boots: false, feather: false, ring: false };
+  /** How many times as long as they did shield and freeze go on. */
+  private runsOn = 1;
   /** She is standing in molten rock, and the seconds until it bites again. */
   private inLava = false;
   private sear = 0;
@@ -615,7 +623,7 @@ export class Game {
   /** What the mage is carrying. */
   private readonly carried: string[] = [];
   /** The open conversation, if any. */
-  private talk: { name: string; pages: string[][]; page: number } | null = null;
+  private talk: { name: string; pages: string[][]; page: number; sells?: boolean } | null = null;
   /** A transient line — "YOU TAKE THE TORC" — and when it expires. */
   private notice: { text: string; until: number } | null = null;
   private lightning: LightningState | null = null;
@@ -1011,6 +1019,12 @@ export class Game {
       return;
     }
 
+    if (this.shop) {
+      this.browse(LEAVES[leaf][1], pressed, input.toggleMap);
+      input.toggleMap = false;
+      return;
+    }
+
     // The map is modal: opening it stops the world, as the spellbook does.
     // Nor can it be got out in the air.
     if (this.leap) input.toggleMap = false;
@@ -1039,7 +1053,10 @@ export class Game {
       if (pressed) {
         this.talk.page++;
         this.cue("page");
-        if (this.talk.page >= this.talk.pages.length) this.talk = null;
+        if (this.talk.page >= this.talk.pages.length) {
+          if (this.talk.sells) this.openShop(this.talk.name);
+          this.talk = null;
+        }
       }
       this.mage.still();
       return;
@@ -1168,7 +1185,7 @@ export class Game {
     if (open) {
       // The last of a lair is paid for before the lair is known to be cleared.
       this.study();
-      this.snatch();
+      this.snatch(dt);
       this.gather();
     }
     this.spread(dt);
@@ -1611,8 +1628,8 @@ export class Game {
     this.word = null;
     this.cue(id);
     if (id === "mend") this.mage.heal();
-    else if (id === "ward") this.mage.ward = WARD_TIME;
-    else if (id === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, HUSH_TIME, this.t);
+    else if (id === "ward") this.mage.ward = WARD_TIME * this.runsOn;
+    else if (id === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, HUSH_TIME * this.runsOn, this.t);
     else this.flameOut(this.cam.x, this.cam.y, BLAST_REACH, BLAST_HARM, 1);
   }
 
@@ -1678,10 +1695,14 @@ export class Game {
     this.gold += worth;
     this.paidAt = this.t;
     this.gains.push({ x, y, z, worth, gold: true, at: this.t });
+    // The first time there is anything he could have for it, he is told where.
+    if (this.gold < WARES[0].price || this.seen.has(TOLD_OF_TINKER)) return;
+    this.seen.add(TOLD_OF_TINKER);
+    this.news.push("THE TINKER BY THE TOWN GATE TAKES GOLD");
   }
 
   /** What she has run over does what it does, there and then. */
-  private snatch(): void {
+  private snatch(dt: number): void {
     for (const f of this.fray.slain) {
       const scroll = this.drops.slain(f, this.cleared.has(f.pack), this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
       if (!scroll) continue;
@@ -1694,6 +1715,7 @@ export class Game {
     const most = this.mage.most();
     const room = this.mage.life < most - 0.015;
     if (!room && !this.word && this.drops.heartAt(this.cam.x, this.cam.y, this.t)) this.say(`NO MORE LIFE TO BE HAD AT LEVEL ${this.mage.level}`);
+    this.drops.comeTo(this.cam.x, this.cam.y, room, dt, this.t);
     for (const { what, worth } of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
       if (what === "gold") {
         const { fx, fy } = forward(this.cam.yaw);
@@ -1710,8 +1732,8 @@ export class Game {
       this.learned.add(WILD_ONE);
       this.last = { spell: SPELLS.findIndex((s) => s.id === what), x: this.cam.x, y: this.cam.y, z: this.stands(), at: this.t };
       this.cue(what);
-      if (what === "ward") this.mage.ward = Math.max(this.mage.ward, WILD.ward);
-      else if (what === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, Math.max(this.fray.hush, WILD.hush), this.t);
+      if (what === "ward") this.mage.ward = Math.max(this.mage.ward, WILD.ward * this.runsOn);
+      else if (what === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, Math.max(this.fray.hush, WILD.hush * this.runsOn), this.t);
       else this.flameOut(this.cam.x, this.cam.y, WILD.reach, WILD.harm, 0.8);
     }
   }
@@ -1742,7 +1764,7 @@ export class Game {
       this.found = { spell: i, at: this.t };
       this.news.push(`NEW SPELL   PRESS ${i + 1} FOR ${SPELLS[i].name}`);
     }
-    if (roomAt(level) > roomAt(was)) this.news.push(`YOU HAVE ROOM FOR ${roomAt(level)} OF EACH SCROLL NOW`);
+    if (roomAt(level) > roomAt(was)) this.news.push(`YOU HAVE ROOM FOR ${this.satchel.room} OF EACH SCROLL NOW`);
     this.news.push(...learntBetween(was, level));
     this.tidings = was === 1 ? `LEVEL ${level}   HEARTS CAN TAKE YOU FURTHER PAST FULL` : `YOU ARE LEVEL ${level}`;
   }
@@ -1865,6 +1887,7 @@ export class Game {
     this.mage.restore();
     this.toil.rest();
     this.journey = null;
+    this.shop = null;
     this.risen = false;
     // What she had cleared from about where she wakes does not wake with her.
     if (this.camp) this.fray.resume([], this.fray.near(this.cam.x, this.cam.y, CAMP_CLEAR, this.camp.dead), this.t);
@@ -2196,6 +2219,16 @@ export class Game {
     gifts.thrift = this.taken.has(LAMP) ? THRIFT : 1;
     if (this.taken.has(SPLINTER)) gifts.power *= SPARKS;
     this.kit.feather = this.taken.has(FEATHER);
+    // And what he has bought.
+    this.kit.ring = this.owns("ring");
+    this.drops.draws = this.owns("lodestone");
+    this.drops.keeps = this.owns("jar") ? JARRED_FOR : 1;
+    this.runsOn = this.owns("hourglass") ? RUNS_ON : 1;
+    this.satchel.more = this.owns("satchel") ? 1 : 0;
+  }
+
+  private owns(id: WareId): boolean {
+    return this.taken.has(keptAs(id));
   }
 
   /** Lay her hand on one of the three. */
@@ -2322,6 +2355,21 @@ export class Game {
       this.cue("bless");
       this.mage.heal();
       this.say("YOU WILL WAKE HERE IF YOU FALL");
+    } else if (what.kind === "shop") {
+      if (this.hunted()) {
+        this.cue("dry");
+        this.say("NOT WITH SOMETHING AFTER YOU");
+        return;
+      }
+      this.mage.still();
+      this.notice = null;
+      if (this.seen.has(MET_TINKER)) {
+        this.openShop(what.name);
+        return;
+      }
+      this.seen.add(MET_TINKER).add(TOLD_OF_TINKER);
+      this.cue("talk");
+      this.talk = { name: what.name, pages: what.lines.map((line) => wrapText(line, 224, 1)), page: 0, sells: true };
     } else if (what.kind === "travel") {
       if (this.hunted()) {
         this.cue("dry");
@@ -2413,6 +2461,41 @@ export class Game {
     this.say(to.name);
   }
 
+  /** What she has to sell, with the mark against the first of it that is not his. */
+  private openShop(name: string): void {
+    this.shop = { at: Math.max(0, WARES.findIndex((w) => !this.owns(w.id))), name, says: null };
+    this.cue("map");
+  }
+
+  /** Her list is open. `up` moves the mark on it. It stays open until he has done with it. */
+  private browse(up: number, buy: boolean, leave: boolean): void {
+    const on = this.shop!;
+    this.mage.still();
+    if (leave) {
+      this.shop = null;
+      this.cue("map");
+      return;
+    }
+    if (up !== 0) {
+      on.at = (on.at - up + WARES.length) % WARES.length;
+      on.says = null;
+      this.cue("page");
+    }
+    if (!buy) return;
+    const { id, price } = WARES[on.at];
+    const short = price - this.gold;
+    if (this.owns(id) || short > 0) {
+      on.says = this.owns(id) ? "YOU HAVE ONE. NOBODY NEEDS TWO." : `THAT IS ${short} MORE THAN YOU HAVE. I CAN WAIT.`;
+      this.cue("dry");
+      return;
+    }
+    this.gold -= price;
+    this.taken.add(keptAs(id));
+    this.count();
+    on.says = "DONE. IT IS YOURS, AND IT KNOWS IT.";
+    this.cue("take");
+  }
+
   /** Out of the house, on to its doorstep. */
   private leaveInterior(): void {
     this.cue("doorOpen");
@@ -2429,6 +2512,14 @@ export class Game {
     // Before anything else there may be to read: the keys are the list's.
     if (this.journey) {
       return { prompt: null, dialogue: null, choice: { title: "TRAVEL TO", of: this.others().map((w) => w.name), at: this.journey.at } };
+    }
+    if (this.shop) {
+      const { at, name, says } = this.shop;
+      const on = WARES[at];
+      return {
+        prompt: null, dialogue: null,
+        shop: { name, gold: this.gold, of: WARES.map((w) => ({ ...w, his: this.owns(w.id) })), at, says: wrapText(says ?? on.does, 196, 1) },
+      };
     }
     if (this.talk) {
       return {
@@ -2663,7 +2754,7 @@ export class Game {
     this.hud.scrolls = this.satchel.held;
     this.hud.known = this.satchel.known;
     this.hud.fresh = this.t - this.found.at < 1.4 ? this.found.spell : -1;
-    this.hud.working = SPELLS.map(({ id }) => (id === "ward" ? this.mage.ward / WARD_TIME : id === "hush" ? this.fray.hush / HUSH_TIME : 0));
+    this.hud.working = SPELLS.map(({ id }) => (id === "ward" ? this.mage.ward / (WARD_TIME * this.runsOn) : id === "hush" ? this.fray.hush / (HUSH_TIME * this.runsOn) : 0));
     this.hud.room = this.satchel.room;
     this.hud.gold = this.gold;
     this.hud.richer = this.t - this.paidAt < 1.2;
@@ -2713,8 +2804,10 @@ export class Game {
       if (a.interaction && !this.taken.has(a.id) && near(a.x, a.y)) blips.push({ x: a.x, y: a.y, kind: "item" });
     }
     if (near(LADDER_ACTOR.x, LADDER_ACTOR.y)) blips.push({ x: LADDER_ACTOR.x, y: LADDER_ACTOR.y, kind: "way" });
+    const rod = this.owns("rod");
     for (const s of this.satchel.lying()) {
       if (near(s.x, s.y)) blips.push({ x: s.x, y: s.y, kind: "item" });
+      else if (rod && Math.hypot(s.x - this.cam.x, s.y - this.cam.y) < DOWSES) blips.push({ x: s.x, y: s.y, kind: "item", far: true });
     }
     for (const d of this.drops.lying()) {
       if (near(d.x, d.y)) blips.push({ x: d.x, y: d.y, kind: "item" });

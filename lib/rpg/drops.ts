@@ -14,6 +14,7 @@ import type { Kill, Kind } from "@/lib/rpg/combat";
 import type { Spell } from "@/lib/rpg/spells";
 import { clearOf } from "@/lib/rpg/footing";
 import { KEGS } from "@/lib/rpg/world";
+import { DRAWS_AT, DRAWS_FROM } from "@/lib/rpg/wares";
 
 /** What a heart gives back. */
 export const HEART_MENDS = 0.16;
@@ -108,6 +109,9 @@ export class Drops {
   private list: Drop[] = [];
   readonly kegs: Keg[] = KEGS.map(([x, y, height], id) => ({ id, x, y, height, gone: null, lit: null }));
   private dice = 7;
+  /** How many times as long a loose spell lasts as it did, and whether gold and hearts come to him (wares.ts). */
+  keeps = 1;
+  draws = false;
   /** Things killed since anything last fell: luck may not stay out for ever. */
   private dry = 0;
 
@@ -211,12 +215,30 @@ export class Drops {
     return this.kegs.filter((k) => k.gone === null && k.lit !== null && t >= k.lit);
   }
 
+  /** How long this one lies there. */
+  private lasts(d: Drop): number {
+    return LASTS[d.what] * (d.what === "gold" || d.what === "heart" ? 1 : this.keeps);
+  }
+
+  /** What a lodestone moves comes to (x, y); but not hearts he has no `room` for. */
+  comeTo(x: number, y: number, room: boolean, dt: number, t: number): void {
+    if (!this.draws) return;
+    for (const d of this.list) {
+      if ((d.what !== "gold" && (d.what !== "heart" || !room)) || t - d.at < FALLS) continue;
+      const off = Math.hypot(x - d.x, y - d.y);
+      if (off > DRAWS_FROM || off < 1) continue;
+      const by = Math.min(1, (DRAWS_AT * dt) / off);
+      d.x += (x - d.x) * by;
+      d.y += (y - d.y) * by;
+    }
+  }
+
   /** Whatever she has run over. Hearts are left lying if she has no `room` for one. */
   taken(x: number, y: number, room: boolean, t: number): Drop[] {
     const got: Drop[] = [];
     this.list = this.list.filter((d) => {
       const age = t - d.at;
-      if (age > LASTS[d.what]) return false;
+      if (age > this.lasts(d)) return false;
       if (age < FALLS || Math.hypot(d.x - x, d.y - y) > (d.what === "gold" ? GOLD_REACH : REACH) || (d.what === "heart" && !room)) return true;
       got.push(d);
       return false;
@@ -241,7 +263,7 @@ export class Drops {
     }
     for (const d of this.list) {
       const age = t - d.at;
-      const left = LASTS[d.what] - age;
+      const left = this.lasts(d) - age;
       if (left < GOING && Math.floor(t * 9) & 1) continue;
       const p = Math.min(1, age / FALLS);
       out.push({
