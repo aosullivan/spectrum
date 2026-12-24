@@ -4,8 +4,9 @@
 
 import { textWidth } from "@/lib/rpg/assets";
 import { sixteenBit } from "@/lib/rpg/look";
+import { odds } from "@/lib/rpg/levels";
 import { BR, BW, BY, K, W, Y } from "@/lib/rpg/palette";
-import { chrome, drawText } from "@/lib/rpg/panel";
+import { ODDS_INK, chrome, drawText } from "@/lib/rpg/panel";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DROP, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
@@ -19,6 +20,9 @@ export interface Guide {
   /** What to make for first, when there is no going straight there, and how far it is by that way. */
   via?: { x: number; y: number };
   far?: number;
+  /** How strong what is there is, and he is, if it is more than he is. */
+  level?: number;
+  his?: number;
 }
 
 /** Everything the strip needs: where she is, where to go, and what is after her. */
@@ -114,7 +118,10 @@ export function drawCompass(s: Screen, c: CompassState, quiet: boolean): void {
   if (quiet) return;
   const paces = `${Math.max(1, Math.round(away / PACE))}`;
   const there = away <= 60;
-  const long = textWidth(c.guide.text, 1) + (there ? 0 : 8 + textWidth(paces, 1));
+  // Only of what is more than a match for him is there any need to be told.
+  const { level = 1, his = level } = c.guide;
+  const warned = level > his ? `LEVEL ${level}` : "";
+  const long = textWidth(c.guide.text, 1) + (warned ? 8 + textWidth(warned, 1) : 0) + (there ? 0 : 8 + textWidth(paces, 1));
   const left = MIDDLE - (long >> 1);
   // Set on its own shadow, all round: the sky behind it may be any colour.
   const write = (text: string, tx: number, ink: number) => {
@@ -123,6 +130,7 @@ export function drawCompass(s: Screen, c: CompassState, quiet: boolean): void {
     drawText(s, text, tx, LINE_Y, 1, ink);
   };
   write(c.guide.text, left, BW);
+  if (warned) write(warned, left + textWidth(c.guide.text, 1) + 8, ODDS_INK[odds(level, his)]);
   if (!there) write(paces, left + long - textWidth(paces, 1), BY);
 }
 

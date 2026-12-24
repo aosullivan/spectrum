@@ -21,6 +21,8 @@ export type Cue =
   | "page"
   | "take"
   | "bless"
+  // A level come to.
+  | "level"
   | "map"
   | "stairs"
   // Off the ground, and on it again.
@@ -158,6 +160,16 @@ const CUES: Record<Cue, Program> = {
       tune(n, [0, 7, 12, 16, 19, 24], 8, 12, n < 40 ? 0.6 : 0.24),
       { hz: note(n < 24 ? 0 : 7) + Math.sin(n * 0.7) * 2, vol: Math.min(9, n * 0.4) * Math.min(1, (90 - n) / 40) },
       { hz: note(-12), vol: Math.min(10, n * 0.5) * Math.min(1, (90 - n) / 40) },
+    ],
+  },
+  // Up, and up again, and then all of it at once.
+  level: {
+    frames: 74,
+    gain: 0.32,
+    at: (n) => [
+      tune(n, [0, 4, 7, 12, 7, 12, 16, 24], 4, 14, n < 32 ? 1 : 0.32),
+      n < 32 ? { hz: note(n < 16 ? 0 : 5), vol: 7 } : { hz: note(16) + Math.sin(n) * 3, vol: fade(n - 32, 11, 0.27) },
+      n < 32 ? { vol: 0 } : { hz: note(0), vol: fade(n - 32, 11, 0.26) },
     ],
   },
   map: {

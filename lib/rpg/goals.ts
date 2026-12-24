@@ -10,10 +10,15 @@ import { lengthOf, routeTo } from "@/lib/rpg/borders";
 import type { Denizen } from "@/lib/rpg/denizens";
 import { ERRANDS, LEY_STONES, type Errand, type Errands } from "@/lib/rpg/errands";
 import type { Spot } from "@/lib/rpg/lands";
-import { LAND_NAMES } from "@/lib/rpg/lands";
+import {
+  BAND_POS, CARRION_POS, CINDER_POS, FROST_POS, GALLOWS_POS, HOLLOW_POS, LAND_NAMES, REEDS_POS, SLAG_POS, SNOWCAMP_POS, SOUTHROAD_POS, STATUES_POS,
+  SUNKEN_POS, TEMPLE_POS, THICKET_POS, WATCHERS_POS,
+} from "@/lib/rpg/lands";
+import { FOR_GOOD } from "@/lib/rpg/combat";
+import { levelAt, levelOf, levelOfErrand } from "@/lib/rpg/levels";
 import { placeIn } from "@/lib/rpg/realms";
 import { CLIFF_DOORSTEP, CLIFF_STONE_POS } from "@/lib/rpg/thresholds";
-import { KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
+import { HENGE_POS, KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
 
 export interface Goal {
   id: string;
@@ -27,6 +32,8 @@ export interface Goal {
   close: boolean;
   /** Where it really is, if that is under or over the moor and (x, y) is only the door to it. */
   within?: Spot;
+  /** How strong whatever is to be met with there is. */
+  level: number;
   /** What there is to be made for first, if that is not it, and how far it all comes to. */
   via?: Spot;
   far?: number;
@@ -42,15 +49,60 @@ export interface Progress {
   /** She has been to a place, by its name, or has taken a thing, by its id. */
   seen: (place: string) => boolean;
   taken: (id: string) => boolean;
+  /** A lair has been emptied at least once. */
+  cleared: (pack: string) => boolean;
+  /** How strong he is, and whether there is no getting to a place yet. */
+  level: number;
+  shut: (x: number, y: number) => boolean;
 }
 
-/** Soonest first: what is only waiting to be collected, then what was asked, then the rest. */
+/**
+ * Soonest first: what is only waiting to be collected, then what was asked, then
+ * the rest; and with none of that left that he is a match for, something to get
+ * stronger by. What is a good deal more than a match for him comes after it all.
+ */
 const COLLECT = 0;
 const ASKED = 1;
 const OPEN = 2;
+const HUNT = 3;
+const BEYOND_HIM = 4;
+/** He can try what is one above him; but one of the great ones, not until there is nothing better to do. */
+const TRIES = 1;
+const GREAT = HUNT + 0.5;
+const great = (pack: string | undefined, item?: string) => FOR_GOOD.has(pack ?? "") || item === "EGG" || item === "FIRST COAL";
 
 interface Ranked extends Goal {
   rank: number;
+  /** One of those that is only to be beaten the once. */
+  great?: boolean;
+}
+
+/** Lairs that nobody asks about, for whoever wants the practice. */
+const HUNTS: ReadonlyArray<readonly [pack: string, text: string, at: Spot]> = [
+  ["southroad", "CLEAR THE SOUTH ROAD", SOUTHROAD_POS],
+  ["thicket", "CLEAR THE SPIDERS FROM THE THICKET", THICKET_POS],
+  ["band", "BREAK UP THE BAND SOUTH OF THE KEEP", BAND_POS],
+  ["watchers", "LAY THE WATCHERS IN THE WEST", WATCHERS_POS],
+  ["henge", "CLEAR THE HENGE", HENGE_POS],
+  ["gallows", "CLEAR THE GALLOWS", GALLOWS_POS],
+  ["temple", "CLEAR THE BURIED TEMPLE", TEMPLE_POS],
+  ["hollow", "CLEAR THE SPIDER HOLLOW", HOLLOW_POS],
+  ["reeds", "CLEAR THE REEDS", REEDS_POS],
+  ["statues", "BREAK THE STATUES ON THE FIRE ROAD", STATUES_POS],
+  ["sunken", "CLEAR THE SUNKEN GRAVES", SUNKEN_POS],
+  ["carrion", "CLEAR THE GIBBETS", CARRION_POS],
+  ["frost", "CLEAR THE FROZEN DEAD", FROST_POS],
+  ["snowcamp", "CLEAR THE SNOW CAMP", SNOWCAMP_POS],
+  ["cinder", "CLEAR THE CINDER WOOD", CINDER_POS],
+  ["slag", "CLEAR THE SLAG PITS", SLAG_POS],
+];
+
+const about = new Map<string, number>();
+/** How strong what is round somebody is. They do not go far enough for it to change. */
+function levelBy(id: string, at: Spot): number {
+  let level = about.get(id);
+  if (level === undefined) about.set(id, (level = levelAt(at.x, at.y)));
+  return level;
 }
 
 /** Everything there is to do just now, best first from (x, y). */
@@ -66,7 +118,7 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
     if (p.awake[i]) return;
     const dead = p.beaten(s.keeper);
     all.push({
-      id: `stone-${s.land}`, x: s.x, y: s.y, high: 66, close: dead, rank: dead ? COLLECT : OPEN,
+      id: `stone-${s.land}`, x: s.x, y: s.y, high: 66, close: dead, rank: dead ? COLLECT : OPEN, level: dead ? 1 : levelBy(s.keeper, s), great: !dead,
       text: dead ? `TOUCH THE STONE IN ${LAND_NAMES[s.land]}` : `KILL ${s.title}`,
     });
   });
@@ -75,8 +127,8 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
     const giver = asker(e);
     if (e.ready && giver) {
       const text = e.item ? `TAKE THE ${e.item} TO THE ${e.who}` : `TELL THE ${e.who} IT IS DONE`;
-      all.push({ id: e.id, text, ...giver, close: true, rank: COLLECT });
-    } else all.push({ id: e.id, text: e.goal, x: e.at.x, y: e.at.y, high: 44, close: e.item !== undefined || e.within !== undefined, within: e.within, rank: ASKED });
+      all.push({ id: e.id, text, ...giver, close: true, rank: COLLECT, level: 1 });
+    } else all.push({ id: e.id, text: e.goal, x: e.at.x, y: e.at.y, high: 44, close: e.item !== undefined || e.within !== undefined, within: e.within, rank: ASKED, level: levelOfErrand(e), great: great(e.lair, e.item) });
   }
   ERRANDS.forEach((e, i) => {
     const giver = asker(e);
@@ -85,23 +137,32 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
     if (ERRANDS.slice(0, i).some((o) => o.giver === e.giver && !p.errands.done(o.id))) return;
     // There is no way up to the sky until the black tower has been won.
     if (e.after && !p.beaten(e.after)) return;
-    all.push({ id: e.id, text: `SPEAK TO THE ${e.who}`, ...giver, close: true, rank: OPEN });
+    all.push({ id: e.id, text: `SPEAK TO THE ${e.who}`, ...giver, close: true, rank: OPEN, level: levelBy(e.giver, giver.within ?? giver) });
   });
   if (!p.beaten("gate")) {
-    all.push({ id: "gate", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: OPEN });
+    all.push({ id: "gate", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: OPEN, level: levelBy("gate", KEEP_POS), great: true });
   }
   // Nobody tells her about the cliff. She has to have come across it.
   if (p.seen("THE CLIFF") && !p.taken("undying-lamp")) {
     const been = p.seen("INSIDE THE CLIFF");
     const dead = p.beaten("lamplighter");
     all.push({
-      id: "cliff", ...(been ? CLIFF_DOORSTEP : CLIFF_STONE_POS), high: 44, close: !been || dead, rank: dead ? COLLECT : OPEN,
+      id: "cliff", ...(been ? CLIFF_DOORSTEP : CLIFF_STONE_POS), high: 44, close: !been || dead, rank: dead ? COLLECT : OPEN, great: !dead, level: dead ? 1 : levelOf("lamplighter", placeIn("cliff", 272, 340).x, 340),
       text: dead ? "TAKE THE LAMP FROM THE SHRINE" : been ? "BEAT THE LAMPLIGHTER ON THE CLIFF" : "FIND A WAY UP THE CLIFF",
       within: been ? placeIn("cliff", 272, dead ? 216 : 340) : undefined,
     });
   }
-  const far = new Map(all.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));
-  return all.sort((a, b) => a.rank - b.rank || far.get(a)! - far.get(b)!);
+  for (const [pack, text, at] of HUNTS) {
+    if (!p.cleared(pack)) all.push({ id: `hunt-${pack}`, text, x: at.x, y: at.y, high: 44, close: false, rank: HUNT, level: levelBy(pack, at) });
+  }
+  // What there is no getting to yet is not something to be set about.
+  const can = all.filter((g) => !p.shut((g.within ?? g).x, (g.within ?? g).y));
+  for (const g of can) {
+    if (g.level > p.level + TRIES) g.rank = BEYOND_HIM + g.level;
+    else if (g.level > p.level && g.great) g.rank = GREAT;
+  }
+  const far = new Map(can.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));
+  return can.sort((a, b) => a.rank - b.rank || far.get(a)! - far.get(b)!);
 }
 
 /** The one she is on: whichever it was, while there is still something to it. */

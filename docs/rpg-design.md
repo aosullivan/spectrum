@@ -540,6 +540,47 @@ The rook, the mason and the child in the nest each say something of where to go.
   be reached that was not before, and there must be a way back from everywhere he can land. The first time, that found
   the far end of the culvert, a nook behind the Pale Queen's seat and the corners of the crypt.
 
+## Levels (built 2026-12-23)
+
+Asked for: "the way through the mountains should be blocked until you power up enough",
+start at level one and go up to ten, quests and monsters levelled the same way, higher ones
+open to anybody but harder, further off means higher, and the highest shut until certain
+quests are done. The rules are all in `lib/rpg/levels.ts` and nothing in there draws.
+
+- **What a level is.** Two of the same level fight exactly as they did before there were
+  levels, blow for blow: every lair was compared. A level only weighs the difference. Each
+  one above him makes its blows 26% heavier and his 20% weaker; each one beneath, 15%
+  lighter and 14% stronger. Nothing takes more than four fifths of a life at a blow. Falls,
+  lava, cold and burns have no level.
+- **How much harder** (simulated ordinary player, share of fights won): four under it 50%,
+  two under 67%, one under 76%, even 92%, one over 97%. The great ones a level early: 0 to 50%.
+- **How strong things are** goes by how far there is to walk from the start (`levelAt`),
+  so it follows the bridges and passes and not the crow. The moor is 1 to 5, the desert 3
+  to 5, the mire 5 to 7, the burnt land 5 to 8, the fells 7 to 9. What is under a roof has a
+  level of its own (`INDOORS`), and so have a few of the great ones (`OWN`); the dead queen is 10.
+- **What earns it:** killing (less for what is beneath him, nothing at four under), a lair
+  cleared for the first time, an errand done, a ley-stone woken. Following the gold mark and
+  nothing else is enough: there is always something for him to do at his own level or one
+  above it (`goals.ts` puts it that way round), and it ends at 10 with all 18 errands done.
+- **What is shut** (`GATES`), and it always says why at the door and on the map:
+
+| Way | Opens at | And |
+|---|---|---|
+| The two passes to the fells | level 6 | he breaks the rocks himself, `E` or a charge |
+| The black tower, and the heavens over it | level 7 | the gaoler killed for the wyrm |
+| The underworld | level 8 | the wyrm's egg taken to it |
+
+  There is no way round any of them, on foot or by jumping: tried by flooding the whole
+  land, and off the edge of everything high. A step is stopped by which side of the heap it
+  would end on (`resolveFall` in `rockfall.ts`), so nothing is fast enough to be through it.
+  Saving against a shut gate and opening the save again does not get through it either: what
+  mends a save made in stone used to put him inside the rocks (`outOfFall` puts him back).
+- **Where it shows:** LEVEL and a gold line on the panel in both looks; a level over a foe,
+  coloured by the odds (green, white, gold, red); on the compass and in the map's list when it
+  is above him; the levels of each land under the map, and a red cross on a pass that is shut.
+- **Old saves** had no levels. What they had done is reckoned up into one (`reckoned`), and
+  any gate they had been past is open (`openBehind`): nobody is shut in or out by the change.
+
 ## Music and panel (built 2026-12-22, music by place 2026-12-23)
 
 Fourteen tunes. How one is written down is `lib/rpg/notation.ts`, the tunes are

@@ -38,6 +38,9 @@ export interface Saved {
   goal?: string;
   /** The blue fires she has been to. Not in what was written before 24 December 2026. */
   fires?: string[];
+  /** All he has learnt, and what has given way to him (levels.ts). Not in what was written before 25 December 2026. */
+  worth?: number;
+  opened?: string[];
 }
 
 const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -54,6 +57,8 @@ export function readSaved(text: string | null): Saved | null {
       number(s.at?.x) && number(s.at?.y) && number(s.at?.yaw) &&
       (s.goal === undefined || word(s.goal)) &&
       (s.fires === undefined || listOf(s.fires, word)) &&
+      (s.worth === undefined || number(s.worth)) &&
+      (s.opened === undefined || listOf(s.opened, word)) &&
       number(s.life) && number(s.power) && number(s.known) && word(s.waystone) &&
       listOf(s.held, number) &&
       listOf(s.lying, (x) => x === null || number(x)) &&

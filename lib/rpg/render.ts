@@ -67,6 +67,7 @@ import {
 import { CAIRN_POS, FORT_POS, RING_POS, TEMPLE_POS, WATCHTOWER_POS, desertness } from "@/lib/rpg/lands";
 import { collectBones } from "@/lib/rpg/bones";
 import { FOREST_POS } from "@/lib/rpg/boughs";
+import { drawRockfalls } from "@/lib/rpg/rockfall";
 import { BOUGHS_CULL, drawBoughs } from "@/lib/rpg/treehouses";
 import { drawDarkRain } from "@/lib/rpg/darkfire";
 import { CRAG_BOXES, CRAG_CULL, CRAG_HEIGHT, collectCrag } from "@/lib/rpg/crag";
@@ -1211,6 +1212,9 @@ export interface HudState {
   trail: number;
   /** 0..1, what she has to cast with. */
   power: number;
+  /** How strong he is, and how far on the way to being stronger, to 1. */
+  level: number;
+  next: number;
   gems: [boolean, boolean, boolean];
   /** Where she is, named. Captions the area map. */
   place: string;
@@ -1368,7 +1372,10 @@ export interface MoorView {
   fight?: FightView;
   /** She is up on something, and not on it. */
   aloft?: boolean;
+  /** How far each of the rockfalls has come apart, to 1. Absent means whole. */
+  broken?: ReadonlyMap<string, number>;
 }
+const NONE_BROKEN: ReadonlyMap<string, number> = new Map();
 
 /** The moor and everything on it, but for the mage. */
 export function drawMoor(
@@ -1376,7 +1383,7 @@ export function drawMoor(
   cam: CameraState,
   entities: readonly Billboard[],
   t: number,
-  { omit, doors, fight, aloft }: MoorView,
+  { omit, doors, fight, aloft, broken }: MoorView,
 ): void {
   s.clear();
   if (LOOK.shadows) {
@@ -1424,6 +1431,7 @@ export function drawMoor(
   if (Math.hypot(cam.x - FOREST_POS.x, cam.y - FOREST_POS.y) < BOUGHS_CULL) {
     drawBoughs(s, LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, t);
   }
+  if (cam.y > 2100) drawRockfalls(s, LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, broken ?? NONE_BROKEN);
   // The cliff is the same rock from here as it is to climb, and goes down before
   // whatever is in front of it or behind it: how far off it is, is written down.
   if (!omit?.has("cliff") && Math.hypot(cam.x - CLIFF_POS.x, cam.y - CLIFF_POS.y) < CLIFF_CULL) {

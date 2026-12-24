@@ -59,6 +59,7 @@ import { airAt, floorAt, inSight, openTo, resolveMove, standsAt } from "@/lib/rp
 import { midAt } from "@/lib/rpg/gulch";
 import { Lamps, type Lamp } from "@/lib/rpg/lamplight";
 import { placeIn, whichRealm } from "@/lib/rpg/realms";
+import { bites, forClearing, forKilling, levelAt, levelOf, weighs } from "@/lib/rpg/levels";
 import { layStray, type Stray } from "@/lib/rpg/strays";
 import { CAMP_POS, GRAVES_POS, HENGE_POS, KEEP_POS, ROOKERY_POS } from "@/lib/rpg/world";
 
@@ -459,6 +460,25 @@ const LAIRS: Readonly<Record<string, readonly Resident[]>> = {
   ],
 };
 
+/** How strong whatever keeps each of them is: one answer for the lair, by where the middle of it is. */
+export const LEVELS: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.entries(LAIRS).map(([pack, all]) => {
+    const mid = (of: (r: Resident) => number) => all.reduce((sum, r) => sum + of(r), 0) / all.length;
+    return [pack, levelOf(pack, mid((r) => r.x), mid((r) => r.y))];
+  }),
+);
+/** What clearing out the whole of each of them once would have taught somebody of its own level, for what was written down before there were any. */
+export const TEACHES: Readonly<Record<string, number>> = Object.fromEntries(
+  Object.entries(LAIRS).map(([pack, all]) => {
+    const its = LEVELS[pack];
+    return [pack, forClearing(its) + all.reduce((sum, r) => sum + forKilling(r.life ?? KINDS[r.kind].life, its, its), 0)];
+  }),
+);
+/** Where each of them is. */
+export const HOMES: Readonly<Record<string, { x: number; y: number }>> = Object.fromEntries(Object.entries(LAIRS).map(([pack, [r]]) => [pack, { x: r.x, y: r.y }]));
+/** However much the stronger, nothing takes more than this of a whole life at a blow, or there is no learning from it. */
+const MOST_DEALT = 0.8;
+
 const GATE = "gate";
 /** The one that belongs to no lair (strays.ts). It is dead for as long as there is none abroad. */
 export const STRAY = "stray";
@@ -474,7 +494,7 @@ const STRAY_NOTICE = 180;
 /** How much life makes one of them something to worry about. */
 const DIRE = 16;
 /** The great ones, and the gate's: beaten once, they are beaten. */
-const FOR_GOOD: ReadonlySet<string> = new Set([GATE, "brood", "giant", "king", "gaoler", "crown", "queen", "trolls", "bull", "mouth", "lamplighter"]);
+export const FOR_GOOD: ReadonlySet<string> = new Set([GATE, "brood", "giant", "king", "gaoler", "crown", "queen", "trolls", "bull", "mouth", "lamplighter"]);
 
 /** "grip" is having hold of her. */
 export type State = "idle" | "alert" | "hunt" | "warn" | "strike" | "recover" | "reel" | "held" | "grip" | "home" | "dead";
@@ -498,6 +518,8 @@ export interface Foe extends Billboard {
   /** How much harder it hits than most of its kind, and how much bigger it is. */
   might: number;
   size: number;
+  /** How strong it is, by the same count as he is (levels.ts). */
+  level: number;
   /** Seconds until it may attack again. */
   rest: number;
   /** The way it is attacking, once it has made up its mind. */
@@ -775,10 +797,12 @@ export class Fray {
   grip: Grip | null = null;
   /** Seconds left of nothing here being able to stir. */
   hush = 0;
-  /** Whatever has died and where, for whoever sees to what it leaves. */
-  readonly slain: { x: number; y: number; byFlame: boolean }[] = [];
+  /** How strong he is, which is what every blow is weighed by. */
+  against = 1;
+  /** Whatever has died and where, for whoever sees to what it leaves, and what it had been. */
+  readonly slain: { x: number; y: number; z?: number; byFlame: boolean; whole: number; level: number }[] = [];
   /** The lairs whose last has fallen, and where, for whoever wants to know. */
-  readonly ended: { pack: string; x: number; y: number }[] = [];
+  readonly ended: { pack: string; x: number; y: number; level: number }[] = [];
   /** Seconds left of being let alone. */
   lull = BREATHER;
   /** Whether anything was after her a moment ago. */
@@ -798,8 +822,8 @@ export class Fray {
   private strayIn = FIRST_STRAY;
 
   constructor() {
-    this.foes = Object.entries(LAIRS).flatMap(([pack, all]) => all.map((r, i) => born(r, pack, i)));
-    this.stray = born({ kind: "orc", x: 0, y: 0, h: 26, phase: 0 }, STRAY, 0);
+    this.foes = Object.entries(LAIRS).flatMap(([pack, all]) => all.map((r, i) => born(r, pack, i, LEVELS[pack])));
+    this.stray = born({ kind: "orc", x: 0, y: 0, h: 26, phase: 0 }, STRAY, 0, 1);
     this.foes.push(this.stray);
     this.putAway();
   }
@@ -904,7 +928,7 @@ export class Fray {
     if (!next) return;
     this.strayIs = next.stray;
     const { kind, h, life, might, size } = next.stray;
-    Object.assign(f, born({ kind, x: next.x, y: next.y, h, life, might, size, phase: this.roll() * 6, perch: 0 }, STRAY, 0));
+    Object.assign(f, born({ kind, x: next.x, y: next.y, h, life, might, size, phase: this.roll() * 6, perch: 0 }, STRAY, 0, levelAt(next.x, next.y)));
   }
 
   private revive(f: Foe): void {
@@ -1228,7 +1252,7 @@ export class Fray {
                 const ax = f.aimX * Math.cos(turn) - f.aimY * Math.sin(turn);
                 const ay = f.aimY * Math.cos(turn) + f.aimX * Math.sin(turn);
                 this.orbs.push({
-                  x: f.x + ax * 8, y: f.y + ay * 8, vx: ax * ORB_SPEED, vy: ay * ORB_SPEED, left: 3, harm: k.harm * f.might,
+                  x: f.x + ax * 8, y: f.y + ay * 8, vx: ax * ORB_SPEED, vy: ay * ORB_SPEED, left: 3, harm: this.deals(f, k.harm * f.might),
                   z: f.stands, rise: Math.max(-90, Math.min(90, ((her.z - f.z) * ORB_SPEED) / Math.max(d, 30))),
                 });
               }
@@ -1240,7 +1264,7 @@ export class Fray {
                 if (Math.abs(floorAt(x, y) - floorAt(f.landX, f.landY)) > 12) continue;
                 this.falls.push({
                   what: "snuffer", x, y, z: floorAt(f.landX, f.landY), wide: SNUFF_WIDE, age: 0, lasts: SNUFF_TIME + Math.abs(side) / 160 + (side < 0 ? 0.3 : 0),
-                  harm: k.harm * f.might * 0.8, fromX: x, fromY: y, fromZ: 170,
+                  harm: this.deals(f, k.harm * f.might * 0.8), fromX: x, fromY: y, fromZ: 170,
                 });
               }
               this.cues.push("heave");
@@ -1249,12 +1273,12 @@ export class Fray {
               for (const side of f.kind === "devil" ? [-54, 0, 54] : []) {
                 this.falls.push({
                   what: "fire", x: f.landX - f.aimY * side, y: f.landY + f.aimX * side, wide: 24, age: 0, lasts: THROW_TIME + 0.2 + Math.abs(side) / 180,
-                  harm: 0.16, fromX: f.x + f.aimX * 10, fromY: f.y + f.aimY * 10, fromZ: f.height * 1.4,
+                  harm: this.deals(f, 0.16), fromX: f.x + f.aimX * 10, fromY: f.y + f.aimY * 10, fromZ: f.height * 1.4,
                 });
               }
               if (f.kind === "troll") this.falls.push({
                 what: "rock", x: f.landX, y: f.landY, z: f.stands === undefined ? undefined : floorAt(f.landX, f.landY), wide: ROCK_WIDE * f.size ** 0.6,
-                age: 0, lasts: THROW_TIME, harm: k.harm * f.might, fromX: f.x + f.aimX * 10, fromY: f.y + f.aimY * 10, fromZ: f.height * 1.05,
+                age: 0, lasts: THROW_TIME, harm: this.deals(f, k.harm * f.might), fromX: f.x + f.aimX * 10, fromY: f.y + f.aimY * 10, fromZ: f.height * 1.05,
               });
               this.cues.push("heave");
             } else this.cues.push(f.kind === "bull" ? "roar" : HEAVY.has(f.kind) ? "slam" : "swing");
@@ -1266,7 +1290,7 @@ export class Fray {
           const hit = this.strike(f, k, d, ux, uy, dt, t);
           if (hit && !f.landed && Math.abs(her.z - f.z) < A_FLOOR && sees) {
             f.landed = true;
-            if (f.kind !== "devil") blows.push({ harm: k.harm * f.might, fromX: f.x, fromY: f.y });
+            if (f.kind !== "devil") blows.push({ harm: this.deals(f, k.harm * f.might), fromX: f.x, fromY: f.y });
             else if (!this.grip) {
               this.grip = { foe: f, held: 0, wrench: 0 };
               this.enter(f, "grip");
@@ -1300,7 +1324,7 @@ export class Fray {
           if (her.safe) this.unhand(0);
           else if (grip.held >= UNDER) {
             // All the way down, and it does not like the taste of her either.
-            blows.push({ harm: 0.3 * f.might, fromX: f.x, fromY: f.y });
+            blows.push({ harm: this.deals(f, 0.3 * f.might), fromX: f.x, fromY: f.y });
             this.unhand(0);
           }
           break;
@@ -1363,7 +1387,7 @@ export class Fray {
     if (grip.wrench < 1) return false;
     const { foe } = grip;
     this.unhand(200);
-    foe.life -= 2;
+    foe.life -= 2 * bites(this.against, foe.level);
     foe.smart = 0.2;
     this.cues.push("loose");
     if (!this.spent(foe, t)) this.cry(foe, "hurt");
@@ -1556,7 +1580,7 @@ export class Fray {
       this.marks.push({ what: "block", x: f.x, y: f.y, at: t, z: f.stands });
       return "block";
     }
-    f.life -= 1;
+    f.life -= bites(this.against, f.level);
     f.smart = 0.14;
     this.cues.push("hit");
     if (this.spent(f, t)) return "kill";
@@ -1576,7 +1600,7 @@ export class Fray {
   smite(f: Foe, harm: number, full: number, fx: number, fy: number, t: number): Outcome {
     if (f.faint) return "through";
     this.stir(f);
-    f.life -= harm;
+    f.life -= harm * bites(this.against, f.level);
     f.smart = 0.2;
     this.cues.push("hit");
     if (this.spent(f, t)) return "kill";
@@ -1642,7 +1666,7 @@ export class Fray {
       if (!this.clear(f, x, y, z + 18)) continue;
       met.add(f.id);
       this.stir(f);
-      f.life -= harm;
+      f.life -= harm * bites(this.against, f.level);
       f.smart = 0.16;
       this.cues.push("hit");
       if (this.spent(f, t)) {
@@ -1660,6 +1684,12 @@ export class Fray {
       this.enter(f, "reel");
     }
     return out;
+  }
+
+  /** What a blow of its comes to, against somebody as strong as he is. */
+  private deals(f: Foe, harm: number): number {
+    const more = weighs(f.level, this.against);
+    return more <= 1 ? harm * more : Math.max(harm, Math.min(MOST_DEALT, harm * more));
   }
 
   /** What is alone is big enough to stand its ground, or being shot at would hold it off for ever. */
@@ -1687,9 +1717,9 @@ export class Fray {
     this.enter(f, "dead");
     f.diedAt = t;
     if (f.kind === "lamplighter") this.settle(f);
-    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, byFlame });
+    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, z: f.stands, byFlame, whole: f.whole, level: f.level });
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
-      this.ended.push({ pack: f.pack, x: f.x, y: f.y });
+      this.ended.push({ pack: f.pack, x: f.x, y: f.y, level: f.level });
       if (FOR_GOOD.has(f.pack)) this.beaten.add(f.pack);
       if (f === this.stray) this.strayIn = NEXT_STRAY * (1 + this.roll());
       // Here, not when the fight is seen to end: a blast can clear a lair that
@@ -1718,7 +1748,7 @@ export class Fray {
       had.add(f.id);
       met++;
       this.stir(f);
-      f.life -= harm(d);
+      f.life -= harm(d) * bites(this.against, f.level);
       f.smart = 0.14;
       if (f.life <= 0) {
         this.kill(f, t, true);
@@ -1826,13 +1856,13 @@ export class Fray {
 
 
 /** One of them, whole and at home. */
-function born(r: Resident, pack: string, i: number): Foe {
+function born(r: Resident, pack: string, i: number, level: number): Foe {
   const k = KINDS[r.kind];
   const perch = r.perch ?? k.flies ?? 0;
   return {
     id: `${pack}-${i + 1}`, kind: r.kind, pack, sprite: r.sprite ?? k.sprite, lod: k.lod, height: r.h,
     x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
-    state: "idle", clock: 0, warning: k.warn, life: r.life ?? k.life, whole: r.life ?? k.life, might: r.might ?? 1, size: r.size ?? 1, rest: 0,
+    state: "idle", clock: 0, warning: k.warn, life: r.life ?? k.life, whole: r.life ?? k.life, might: r.might ?? 1, size: r.size ?? 1, level, rest: 0,
     aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
     smart: 0, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
     up: perch, perch, elevate: perch || undefined, heldAt: 0,

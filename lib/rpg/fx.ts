@@ -42,6 +42,10 @@ export interface FightView {
   pose: HeroPose;
   /** Seconds left of the ward. */
   ward: number;
+  /** What he has just learnt, where whatever taught it to him fell, and how long since. */
+  gains: readonly { x: number; y: number; z?: number; worth: number; age: number }[];
+  /** The level he has just come to, and how long since. */
+  grown: { level: number; age: number } | null;
   /** The scroll cast a moment ago. */
   cast: { spell: number; x: number; y: number; z?: number; age: number } | null;
 }
@@ -81,6 +85,15 @@ function spot(cam: CameraState, x: number, y: number, h: number, ground: Ground)
   const scale = FOCAL / z;
   const eye = eyeHeight(cam) + ground.here - ground.at(x, y);
   return { x: 128 + (dx * fy - dy * fx) * scale, y: HORIZON + (eye - h) * scale, z, scale };
+}
+
+/** How long what he has learnt is up for, and the level he has come to. */
+export const GAIN_LASTS = 1.1;
+export const GROWN_LASTS = 2.8;
+
+function outlined(s: Screen, text: string, x: number, y: number, size: number, ink: number): void {
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (ox || oy) drawText(s, text, x + ox * Math.min(2, size), y + oy * Math.min(2, size), size, K);
+  drawText(s, text, x, y, size, ink);
 }
 
 function dot(s: Screen, x: number, y: number, ink: number): void {
@@ -435,6 +448,14 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
       },
     });
   }
+  for (const g of v.gains) {
+    const at = spot(cam, g.x, g.y, 16 + g.age * 26, level(ground, g.z));
+    if (!at) continue;
+    const text = `+${g.worth}`;
+    const [x, y] = [Math.round(at.x) - (textWidth(text, 1) >> 1), Math.round(at.y)];
+    // Nearer than what it came from, or it would be behind the body.
+    if (y > 24 && y < HUD_TOP - 8) jobs.push({ z: Math.max(1, at.z - 24), paint: (s) => outlined(s, text, x, y, 1, g.age > GAIN_LASTS - 0.25 ? Y : BY) });
+  }
   const beat = Math.floor(t * 16);
   for (const f of v.falls) jobs.push(...fallJobs(cam, f, t, ground));
   for (const b of v.burns) jobs.push(...burnJobs(cam, b, t, ground));
@@ -613,6 +634,15 @@ export function drawFightGlass(s: Screen, cam: CameraState, v: FightView, t: num
       s.rect(x, y - i, 1, i * 2 + 1, on ? BR : BY);
       if (i === 8) s.rect(x + (right ? -1 : 1), y - i - 1, 1, i * 2 + 3, K);
     }
+  }
+  if (v.grown && v.fallen === null) {
+    const { level: to, age } = v.grown;
+    const text = `LEVEL ${to}`;
+    const size = age < 0.08 ? 5 : age < 0.16 ? 4 : 3;
+    const [x, y] = [128 - (textWidth(text, size) >> 1), 66 - size * 4];
+    // Light going out from behind it, and then only the words.
+    if (age < 0.7) star(s, 128, 66, 20 + age * 60, 40 + age * 190, 18, age * 0.8, age < 0.25 ? [BW, BY] : [BY, Y]);
+    if (age < GROWN_LASTS - 0.5 || Math.floor(t * 12) & 1) outlined(s, text, x, y, size, age < 0.2 ? BW : BY);
   }
   if (v.fallen !== null && v.fallen > 0.9) {
     const text = "YOUR LIGHT GOES OUT";

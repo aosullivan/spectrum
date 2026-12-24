@@ -3,6 +3,7 @@
 // prompt appears, and one key does the deed.
 
 import { textWidth } from "@/lib/rpg/assets";
+import type { GateId } from "@/lib/rpg/levels";
 import type { Billboard } from "@/lib/rpg/projection";
 import type { Sprite } from "@/lib/rpg/screen";
 
@@ -31,6 +32,8 @@ export type Interaction =
   | { kind: "climb"; rope: number }
   /** The one out of doors, which is up from the moor or down to it (boughs.ts). */
   | { kind: "ladder" }
+  /** What has come down in a way through the mountains, to be blown out of it (rockfall.ts). */
+  | { kind: "rocks"; which: GateId }
   /** One of the lamps on the cliff, to be lit (lamplight.ts). */
   | { kind: "lamp"; which: number }
   /** Something that wakes when it is touched, and changes the place (site.ts). */

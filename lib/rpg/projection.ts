@@ -16,6 +16,8 @@ import {
 import { gateSprite, type GateKind } from "@/lib/rpg/gates";
 import { drawGhost, type Ghost } from "@/lib/rpg/mist";
 import { redrawn } from "@/lib/rpg/redrawn";
+import { textWidth } from "@/lib/rpg/assets";
+import { drawText } from "@/lib/rpg/text";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
@@ -204,12 +206,22 @@ export interface Billboard {
   there?: number;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
+  /** A word to be written over it. */
+  mark?: Mark;
   /**
    * Standing in still water: paint a dimmed, foreshortened, upside-down
    * copy below the foot line. Only meaningful over the pool — a reflection
    * on grass is a stain.
    */
   mirror?: boolean;
+}
+
+/** A word over somebody's head, and what to write it in. */
+export interface Mark {
+  text: string;
+  ink: number;
+  /** Pixels further up, to be clear of something else that is there. */
+  up?: number;
 }
 
 /**
@@ -259,6 +271,7 @@ export function collectBillboards(
     there?: number;
     ghost?: Ghost;
     energy?: number;
+    mark?: Mark;
     flash?: "hurt" | "glint" | "held";
     mirror?: boolean;
     /** Screen pixels between the foot line and the surface it hovers over. */
@@ -368,6 +381,7 @@ export function collectBillboards(
       highlight: it.highlight,
       there: it.there,
       energy: it.energy,
+      mark: it.mark,
       flash: it.flash,
       mirror: it.mirror,
       hoverPx: ((it.elevate ?? 0) * FOCAL) / zDraw,
@@ -488,6 +502,7 @@ export function collectBillboards(
         if (it.energy !== undefined) {
           drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
         }
+        if (it.mark) drawMark(s, it.screenX, footY - it.h - 14 - (it.mark.up ?? 0), w, it.mark);
       },
     };
   });
@@ -537,6 +552,20 @@ function inWall(
     },
   };
 }
+
+/** Over its head; or for what is taller than there is room to write over, beside it, and not across its face. */
+function drawMark(s: Screen, cx: number, top: number, wide: number, { text, ink }: Mark): void {
+  const w = textWidth(text, 1);
+  const tall = top < MARK_TOP;
+  const beside = cx - wide * 0.4 - w - 2;
+  const x = Math.round(!tall ? cx - w / 2 : beside > 4 ? beside : Math.min(252 - w, cx + wide * 0.4 + 2));
+  if (x + w < 0 || x > 256 || top >= HUD_TOP - 5) return;
+  const y = tall ? MARK_TOP + 12 : Math.round(top);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) drawText(s, text, x + ox, y + oy, 1, K);
+  drawText(s, text, x, y, 1, ink);
+}
+/** Below the compass and what is written under it. */
+const MARK_TOP = 44;
 
 function drawEnergyBar(
   s: Screen,

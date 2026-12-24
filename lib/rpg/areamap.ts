@@ -24,9 +24,10 @@ import { CLIFF_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { CROSSINGS, lieAt, nearBorder, routeTo, storminess, type Step } from "@/lib/rpg/borders";
 import { LAND_NAMES, PLACES_BEYOND, TRACKS, fromPool, landAt, type Land } from "@/lib/rpg/lands";
+import { odds } from "@/lib/rpg/levels";
 import { RUINS } from "@/lib/rpg/ruins";
 import { terrainHeight } from "@/lib/rpg/terrain";
-import {
+import { ODDS_INK,
   chrome,
   drawGems,
   drawText,
@@ -212,11 +213,15 @@ export interface MapState {
   /** The places beyond the moor she has been to, by name. */
   seen: ReadonlySet<string>;
   /** What she has been asked to do; the ready are to be told to whoever asked. */
-  todo: readonly { id: string; text: string; x: number; y: number; ready: boolean }[];
+  todo: readonly { id: string; text: string; x: number; y: number; ready: boolean; level: number }[];
+  /** How strong he is; how strong what lives on this sheet is, from the least to the most of it; and which ways through the mountains are shut. */
+  level: number;
+  range: readonly [number, number];
+  shut: ReadonlySet<string>;
   /** What came of the last thing she asked of the map, if it was just now. */
   told: string | null;
   /** The one of them, or the thing besides them, that the compass points to; and whether it can be marked on what is open. */
-  goal: { id: string; text: string; x: number; y: number; shown: boolean } | null;
+  goal: { id: string; text: string; x: number; y: number; shown: boolean; level: number } | null;
   /** The three stones, and which are awake. */
   stones: readonly { x: number; y: number }[];
   awake: readonly boolean[];
@@ -456,7 +461,7 @@ function drawBrink(s: Screen, px: number, py: number, wx: number, wy: number): b
 }
 
 /** Where they can be. Two strokes, the way it goes over. */
-function drawCrossings(s: Screen, sheet: Sheet): void {
+function drawCrossings(s: Screen, sheet: Sheet, shut: ReadonlySet<string>): void {
   for (const c of CROSSINGS) {
     const { px, py } = plot(sheet, (c.near.x + c.far.x) / 2, (c.near.y + c.far.y) / 2);
     if (px < EDGE.x0 + 4 || px > EDGE.x1 - 4 || py < EDGE.y0 + 4 || py > EDGE.y1 - 4) continue;
@@ -467,6 +472,10 @@ function drawCrossings(s: Screen, sheet: Sheet): void {
     if (along) for (const dy of [-2, 2]) s.rect(px - half, py + dy, w, 1, BW);
     else for (const dx of [-2, 2]) s.rect(px + dx, py - half, 1, h, BW);
     s.rect(along ? px - half : px, along ? py : py - half, along ? w : 1, along ? 1 : h, Y);
+    if (!shut.has(c.id)) continue;
+    // There are rocks in it.
+    for (let i = -3; i <= 3; i++) for (const [x, y] of [[px + i, py + i], [px + i, py - i]]) s.rect(x - 1, y - 1, 3, 3, K);
+    for (let i = -3; i <= 3; i++) for (const [x, y] of [[px + i, py + i], [px + i, py - i]]) s.px(x, y, BR);
   }
 }
 
@@ -598,26 +607,34 @@ function drawNumber(s: Screen, x: number, y: number, n: number, ready: boolean):
  * chart with nothing to say what it is of would be one more thing to puzzle at.
  * What she is about now has the gold mark, and is not counted.
  */
-function jobsOn(state: MapState): { y: number; listed: { job: Job; lines: readonly string[] }[]; bare: Job[]; left: number } {
+function jobsOn(state: MapState): { y: number; listed: Listed[]; bare: Job[]; left: number } {
   const others = state.todo.filter((job) => job.id !== state.goal?.id);
   const sheet = lying(state);
   const here = others.filter((job) => state.plan || onSheet(sheet, job.x, job.y));
   const y = TODO_Y + (state.goal ? goalLines(state).length * 7 + 13 : 0) + 10;
-  const listed: { job: Job; lines: readonly string[] }[] = [];
+  const listed: Listed[] = [];
   const bare: Job[] = [];
   let at = y;
   for (const job of here) {
-    const lines = wrapText(job.text, SIDE.w - 9, 1);
+    const lines = [...wrapText(job.text, SIDE.w - 9, 1)];
+    // How strong what is there is, if that is more than he is: after the last word, where there is room.
+    let warns = job.level > state.level ? `LEVEL ${job.level}` : "";
+    if (warns && !fitsAfter(lines[lines.length - 1], warns)) {
+      if (at + lines.length * 7 + 20 > KEEP_Y) warns = `L${job.level}`;
+      else lines.push("");
+    }
     // The last line is kept back, to say how many more there are.
     if (at + lines.length * 7 > KEEP_Y - 8) bare.push(job);
     else {
-      listed.push({ job, lines });
+      listed.push({ job, lines, warns });
       at += lines.length * 7 + 3;
     }
   }
   return { y, listed, bare, left: others.length - listed.length };
 }
 type Job = MapState["todo"][number];
+interface Listed { job: Job; lines: readonly string[]; warns: string }
+const fitsAfter = (line: string, more: string) => textWidth(line, 1) + 6 + textWidth(more, 1) <= SIDE.w - 9;
 
 const WORDS: Readonly<Record<string, string>> = {
   N: "NORTH", NE: "NORTH EAST", E: "EAST", SE: "SOUTH EAST", S: "SOUTH", SW: "SOUTH WEST", W: "WEST", NW: "NORTH WEST",
@@ -627,6 +644,7 @@ function goalLines(state: MapState): readonly { text: string; ink: number }[] {
   const { goal } = state;
   if (!goal) return [];
   const lines = wrapText(goal.text, SIDE.w - 9, 1).map((text) => ({ text, ink: BW }));
+  if (goal.level > state.level) lines.push({ text: `LEVEL ${goal.level}`, ink: ODDS_INK[odds(goal.level, state.level)] });
   if (!goal.shown) return lines;
   const to = wayTo(state);
   const [{ over }] = stepsTo(state);
@@ -680,7 +698,7 @@ function drawChart(s: Screen, state: MapState): void {
     }
   }
 
-  drawCrossings(s, sheet);
+  drawCrossings(s, sheet, state.shut);
 
   // Places, and their names. Mark and name both sit on cleared paper — white
   // line-work laid straight over the woodland dither is unreadable at this
@@ -802,7 +820,14 @@ function drawChart(s: Screen, state: MapState): void {
     drawText(s, "YOU", name.x + 1 + ox, name.y + 1 + oy, 1, sixteenBit() ? DROP : K);
   }
   drawText(s, "YOU", name.x + 1, name.y + 1, 1, BM);
-  drawText(s, `${LAND_NAMES[state.sheet]}   ARROWS SHOW MORE`, VIEW.x, CAPTION_Y, 1, sixteenBit() ? W : G);
+  const [from, most] = state.range;
+  const land = LAND_NAMES[state.sheet];
+  const about = from === most ? `LEVEL ${from}` : `LEVELS ${from}-${most}`;
+  drawText(s, land, VIEW.x, CAPTION_Y, 1, sixteenBit() ? W : G);
+  drawText(s, about, VIEW.x + textWidth(land, 1) + 8, CAPTION_Y, 1, ODDS_INK[odds(from, state.level)]);
+  // As much of it as there is room for before which way he is facing.
+  const room = SCREEN_W - 13 - textWidth(`FACING ${headingOf(cam.yaw)}`, 1) - 6 - (VIEW.x + textWidth(land, 1) + textWidth(about, 1) + 16);
+  drawText(s, ["ARROWS SHOW MORE", "ARROWS TURN"].find((t) => textWidth(t, 1) <= room) ?? "", VIEW.x + textWidth(land, 1) + textWidth(about, 1) + 16, CAPTION_Y, 1, sixteenBit() ? W : G);
 }
 
 /** Where on the chart a thing is; or, if it is over the edge, where on that edge. */
@@ -904,9 +929,13 @@ function drawTodo(s: Screen, state: MapState): void {
   y += 10;
   const { y: from, listed, left } = jobsOn(state);
   y = from;
-  for (const [i, { job, lines }] of listed.entries()) {
+  for (const [i, { job, lines, warns }] of listed.entries()) {
     drawNumber(s, x, y - 1, i + 1, job.ready);
     for (const [n, text] of lines.entries()) drawText(s, text, x + 9, y + n * 7, 1, job.ready ? BG : W);
+    if (warns) {
+      const last = lines[lines.length - 1];
+      drawText(s, warns, x + 9 + (last ? textWidth(last, 1) + 6 : 0), y + (lines.length - 1) * 7, 1, ODDS_INK[odds(job.level, state.level)]);
+    }
     y += lines.length * 7 + 3;
   }
   if (left > 0) drawText(s, `AND ${left} MORE`, x, y, 1, W);
