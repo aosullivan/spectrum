@@ -633,6 +633,15 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
   return KINDS[f.kind].lock * f.size ** 1.5;
 }
 
+/**
+ * How much more there is to kill in one than the tables say. The tables stay
+ * as they are, since what a thing teaches and leaves is worked out from them
+ * (toughness, below), and that is the pace he goes up at. It came of ordinary
+ * fights being next to nothing: somebody standing still won 97 of 100.
+ * The great ones have it only for what a charge gained at the same time.
+ */
+const STURDY = { most: 1.4, great: 1.4 } as const;
+
 /** What being taken all the way down by a devil costs. */
 const DRAGS = 0.3;
 /** And how much of that to reckon it by, as most get out of it. */
@@ -641,8 +650,9 @@ const DRAGS_MOSTLY = 0.2;
 /**
  * How much there is to be afraid of in one of these: what it can take and how
  * hard it hits, together. A raven is 1, an orc 10 and the burnt king 24.
- * Worked out and not written down, so that a change to either is a change to
- * what is to be had for it.
+ * Worked out and not written down, so that a change to either in the tables is a
+ * change to what is to be had for it. STURDY and the rest of what makes them all
+ * more trouble is left out of it, or he would go up faster for it.
  */
 export function toughness(kind: Kind, whole: number, might: number): number {
   const harm = (kind === "devil" ? DRAGS_MOSTLY : KINDS[kind].harm) * might;
@@ -782,6 +792,31 @@ const HEAVY: ReadonlySet<Kind> = new Set<Kind>(["orc", "gargoyle", "troll", "bul
 /** No more than this many attack at once, and never two together. */
 const AT_ONCE = 2;
 const STAGGERED = 0.8; // long enough to be out of one's way before the next
+/**
+ * What the ordinary ones are, beyond what their tables say; the great ones and
+ * whoever stands by them were tried as they are, and are left at it. How much
+ * further off they notice her, how much less they wait between one blow and
+ * the next, how far apart two of them strike, how far from home they come, and
+ * how much harder they hit.
+ */
+const KEEN = { notice: 1.2, rest: 0.55, apart: 0.55, leash: 380, harm: 1.25 } as const;
+/** Closing on her from further than this beyond where it means to stand, it runs. But she can always outrun it. */
+const RUNS_FROM = 26;
+const RUNS_AT = 1.35;
+const FASTEST = 132;
+/** They get in front of somebody who is going somewhere, this many seconds ahead at the most, and stand this far apart about it. */
+const HEADS_OFF = 0.9;
+const ABREAST = 0.55;
+/** No further than this to either side of where she is going is in front of her. */
+const AHEAD = 0.9;
+/** Going forward faster than the first of these she is going somewhere, and by the second there is no doubt of it. */
+const GOING = [24, 64] as const;
+/** She cannot walk through one on its feet. She can shove it along, slowly, so there is nowhere it can shut her in. */
+const ELBOWS = 6;
+const GIRTH = 0.3;
+const SHOVED = 30;
+/** And how fast she is put out of one that has come up against her. */
+const EASED_OUT = 150;
 /** One of them having spoken, the rest only grunt for this long. */
 const SAYS_NO_MORE = 1.5;
 /** Once shaken it stands firm this long, or charge after charge would hold it. */
@@ -1180,7 +1215,8 @@ export class Fray {
 
       if (HUNTING.has(f.state) && f.state !== "held") {
         f.lost = d > Math.max(300, notices(f) * 1.5) || her.safe || !sees ? f.lost + dt : 0;
-        const strayed = Math.hypot(f.x - f.homeX, f.y - f.homeY) > (f.pack === this.wronged ? Math.max(GRUDGE, k.leash ?? 0) : f.pack === STRAY ? STRAY_LEASH : k.leash ?? LEASH);
+        const leash = f.pack === STRAY ? STRAY_LEASH : k.leash ?? (keen(f) ? KEEN.leash : LEASH);
+        const strayed = Math.hypot(f.x - f.homeX, f.y - f.homeY) > (f.pack === this.wronged ? Math.max(GRUDGE, k.leash ?? 0) : leash);
         // It finishes what it has started, then gives up.
         if ((f.lost > (her.safe ? 0.4 : 2.5) || strayed) && f.state !== "strike" && f.state !== "grip") {
           this.enter(f, "home");
@@ -1216,17 +1252,18 @@ export class Fray {
 
         case "hunt": {
           if (f.kind === "lamplighter" && this.tends(f, k, dt)) break;
-          this.stalk(f, k, sees ? off : off + k.stand * f.size, ux, uy, dt);
+          this.stalk(f, k, sees ? off : off + k.stand * f.size, ux, uy, dt, sees ? her : null);
           const near = f.kind === "wraith" || k.flies !== undefined || Math.abs(her.z - f.z) < A_FLOOR;
           // The great devil has the sky to throw.
           const throws = f.kind === "lamplighter" ? d > SNUFFS_FROM && d < SNUFFS_TO : (f.kind === "troll" || (f.kind === "devil" && f.size > 1.3)) && d > THROW_FROM && d < THROW_TO;
           if (f.rest <= 0 && sees && near && (throws || d < k.reach * f.size) && busy < AT_ONCE && this.gap <= 0) {
             const seen = ux * her.fx + uy * her.fy < -0.55;
             const warning = k.warn * f.size ** 1.5 * (seen ? 1 : UNSEEN);
-            if (this.crowds(warning)) break;
+            const apart = keen(f) ? KEEN.apart : STAGGERED;
+            if (this.crowds(warning, apart)) break;
             f.throws = throws;
             busy++;
-            this.gap = STAGGERED;
+            this.gap = apart;
             f.warning = warning;
             this.enter(f, "warn");
             this.cues.push("warn");
@@ -1326,7 +1363,7 @@ export class Fray {
             }
           }
           if (f.clock >= k.strike) {
-            f.rest = k.recover + k.rest * (0.7 + this.roll() * 0.6);
+            f.rest = k.recover + k.rest * (0.7 + this.roll() * 0.6) * (keen(f) ? KEEN.rest : 1);
             this.enter(f, "recover");
           }
           break;
@@ -1452,7 +1489,7 @@ export class Fray {
       if (f.pack !== pack || (f.state !== "idle" && f.state !== "home")) continue;
       f.lost = 0;
       // They do not all come at once.
-      f.rest = 0.5 + this.roll() * 0.9;
+      f.rest = (0.5 + this.roll() * 0.9) * (keen(f) ? KEEN.rest : 1);
       this.enter(f, "alert");
       if (first) this.cry(f, "call");
       first = false;
@@ -1464,12 +1501,16 @@ export class Fray {
    * apart is not enough: a great one is slower about it, and what began after
    * him can catch him up.
    */
-  private crowds(warning: number): boolean {
-    return this.foes.some((o) => o.state === "warn" && Math.abs(o.warning - o.clock - warning) < STAGGERED);
+  private crowds(warning: number, apart: number): boolean {
+    return this.foes.some((o) => o.state === "warn" && Math.abs(o.warning - o.clock - warning) < apart);
   }
 
-  /** Close to its own distance, drift round her, and keep out of each other's way. */
-  private stalk(f: Foe, k: Temper, d: number, ux: number, uy: number, dt: number): void {
+  /**
+   * Close to its own distance, drift round her, and keep out of each other's
+   * way. But if she is going somewhere it gets in front of her, with the rest
+   * of its lair to either side. `her` is null if it cannot see her.
+   */
+  private stalk(f: Foe, k: Temper, d: number, ux: number, uy: number, dt: number, her: Quarry | null): void {
     // When it is ready it comes in to where it can strike from.
     const want = (f.rest <= 0 ? Math.min(k.stand, k.reach * 0.85) : k.stand) * f.size;
     const off = d - want;
@@ -1477,6 +1518,13 @@ export class Fray {
     const side = Math.abs(off) < 40 ? (f.kind === "spider" || f.kind === "raven" ? 0.85 : 0.4) * f.drift : 0;
     let vx = ux * press - uy * side;
     let vy = uy * press + ux * side;
+    const pace = off > RUNS_FROM && keen(f) ? Math.max(k.speed, Math.min(FASTEST, k.speed * RUNS_AT)) : k.speed;
+    const bent = her && keen(f) ? Math.max(0, Math.min(1, (her.vx * her.fx + her.vy * her.fy - GOING[0]) / (GOING[1] - GOING[0]))) : 0;
+    if (her && bent > 0) {
+      const [x, y] = this.across(f, her, want, d, pace);
+      vx += (x - vx) * bent;
+      vy += (y - vy) * bent;
+    }
     for (const o of this.foes) {
       if (o === f || o.state === "dead") continue;
       const ox = f.x - o.x;
@@ -1488,7 +1536,72 @@ export class Fray {
       }
     }
     const n = Math.max(1, Math.hypot(vx, vy));
-    if (!this.step(f, (vx / n) * k.speed * dt, (vy / n) * k.speed * dt, k.flies !== undefined)) f.drift = f.drift === 1 ? -1 : 1;
+    if (!this.step(f, (vx / n) * pace * dt, (vy / n) * pace * dt, k.flies !== undefined)) f.drift = f.drift === 1 ? -1 : 1;
+  }
+
+  /**
+   * Which way for it to go to be in front of her, and how hard, to 1. They take
+   * places side by side across where she is going, each the one nearest it, and
+   * go round her to them and not through. One that is there already comes for
+   * her and stands its ground: giving way at its own distance, it would only
+   * have walked ahead of her.
+   */
+  private across(f: Foe, her: Quarry, want: number, d: number, pace: number): [number, number] {
+    const going = Math.atan2(her.vx, her.vy);
+    const from = (o: Foe, x: number, y: number) => {
+      const a = Math.atan2(o.x - x, o.y - y) - going;
+      return Math.atan2(Math.sin(a), Math.cos(a));
+    };
+    const its = from(f, her.x, her.y);
+    let before = 0;
+    let all = 1;
+    for (const o of this.foes) {
+      if (o === f || o.pack !== f.pack || !HUNTING.has(o.state)) continue;
+      all++;
+      const other = from(o, her.x, her.y);
+      if (other < its || (other === its && o.id < f.id)) before++;
+    }
+    const place = Math.max(-1.2, Math.min(1.2, (before - (all - 1) / 2) * ABREAST));
+    if (Math.abs(its) < AHEAD) {
+      const round = (place - its) * Math.max(d, want);
+      const out = Math.min(0, want - d);
+      const [sin, cos] = [(f.x - her.x) / d, (f.y - her.y) / d];
+      return eased(sin * out + cos * round, cos * out - sin * round);
+    }
+    // Straight for its place in front of her, but round her and not through.
+    const lead = Math.min(HEADS_OFF, d / pace);
+    const x = her.x + her.vx * lead + Math.sin(going + place) * want - f.x;
+    const y = her.y + her.vy * lead + Math.cos(going + place) * want - f.y;
+    const part = Math.max(0, Math.min(1, ((her.x - f.x) * x + (her.y - f.y) * y) / (x * x + y * y || 1)));
+    if (Math.hypot(f.x + x * part - her.x, f.y + y * part - her.y) > want * 0.6) return eased(x, y);
+    const side = its < 0 ? -want : want;
+    return eased(her.x + her.vx * lead * 0.5 + Math.cos(going) * side - f.x, her.y + her.vy * lead * 0.5 - Math.sin(going) * side - f.y);
+  }
+
+  /**
+   * Where she gets to, going from `at` to `to`, with whoever is on its feet in
+   * the way. She slides round it, and shoves it along if she goes straight at
+   * it. What is reeling, frozen, or in the middle of its own blow is no bar to her.
+   */
+  bar(at: { x: number; y: number }, to: { x: number; y: number }, z: number, dt: number): { x: number; y: number } {
+    let { x, y } = to;
+    for (const f of this.foes) {
+      if (!BARS.has(f.state) || f.faint || f.up > 12 || Math.abs(f.z - z) > A_FLOOR) continue;
+      const wide = HER + ELBOWS + f.height * GIRTH;
+      const dx = x - f.x;
+      const dy = y - f.y;
+      const d = Math.hypot(dx, dy) || 0.001;
+      if (d >= wide) continue;
+      // Out as far as its edge, but no faster than she came, or it would throw her.
+      const by = Math.min(wide - d, Math.max(EASED_OUT * dt, Math.hypot(to.x - at.x, to.y - at.y)));
+      x += (dx / d) * by;
+      y += (dy / d) * by;
+      if (Math.hypot(to.x - f.x, to.y - f.y) < Math.hypot(at.x - f.x, at.y - f.y)) {
+        const shoved = (SHOVED * dt) / (this.heavy(f) ? 2 : 1) / f.size;
+        this.step(f, (-dx / d) * shoved, (-dy / d) * shoved);
+      }
+    }
+    return { x, y };
   }
 
   /** One frame of an attack under way; true while it is touching her. */
@@ -1715,8 +1828,9 @@ export class Fray {
 
   /** What a blow of its comes to, against somebody as strong as he is. */
   private deals(f: Foe, harm: number): number {
+    const whole = keen(f) ? harm * KEEN.harm : harm;
     const more = weighs(f.level, this.against);
-    return more <= 1 ? harm * more : Math.max(harm, Math.min(MOST_DEALT, harm * more));
+    return more <= 1 ? whole * more : Math.max(whole, Math.min(MOST_DEALT, whole * more));
   }
 
   /** What is alone is big enough to stand its ground, or being shot at would hold it off for ever. */
@@ -1886,12 +2000,13 @@ export class Fray {
 function born(r: Resident, pack: string, i: number, level: number): Foe {
   const k = KINDS[r.kind];
   const perch = r.perch ?? k.flies ?? 0;
-  const whole = r.life ?? k.life;
+  const listed = r.life ?? k.life;
+  const whole = listed * (ordinary(pack) ? STURDY.most : STURDY.great);
   const might = r.might ?? 1;
   return {
     id: `${pack}-${i + 1}`, kind: r.kind, pack, sprite: r.sprite ?? k.sprite, lod: k.lod, height: r.h,
     x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
-    state: "idle", clock: 0, warning: k.warn, life: whole, whole, might, size: r.size ?? 1, level, tough: toughness(r.kind, whole, might), rest: 0,
+    state: "idle", clock: 0, warning: k.warn, life: whole, whole, might, size: r.size ?? 1, level, tough: toughness(r.kind, listed, might), rest: 0,
     aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
     smart: 0, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
     up: perch, perch, elevate: perch || undefined, heldAt: 0,
@@ -1901,8 +2016,21 @@ function born(r: Resident, pack: string, i: number, level: number): Foe {
   };
 }
 
+/** A way to go, no harder than flat out, and gently at the end of it. */
+const eased = (x: number, y: number): [number, number] => {
+  const n = Math.max(14, Math.hypot(x, y));
+  return [x / n, y / n];
+};
+
 /** How near she comes before it stirs. */
-const notices = (f: Foe) => (f.pack === STRAY ? STRAY_NOTICE : KINDS[f.kind].notice);
+const notices = (f: Foe) => (f.pack === STRAY ? STRAY_NOTICE : KINDS[f.kind].notice * (keen(f) ? KEEN.notice : 1));
+
+/** Whether a lair is one of the many, and not one of the great ones', nor what goes about alone. */
+const ordinary = (pack: string) => pack === GATE || (pack !== STRAY && !FOR_GOOD.has(pack));
+const keen = (f: Foe) => ordinary(f.pack);
+
+/** The states in which a thing is in the way of whoever would walk past it. */
+const BARS: ReadonlySet<State> = new Set(["alert", "hunt", "warn", "recover"]);
 
 /** The states in which a thing is after her. */
 const HUNTING: ReadonlySet<State> = new Set(["alert", "hunt", "warn", "strike", "recover", "reel", "held", "grip"]);

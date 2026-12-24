@@ -1082,8 +1082,10 @@ export class Game {
       if (text) this.word = { text, until: this.t + 4 };
     }
     if (this.toil.bitten) this.mage.wear(COLD_HARM * dt, COLD_LEAVES);
-    const nextX = this.cam.x + go.x;
-    const nextY = this.cam.y + go.y;
+    // She does not go through whoever is standing there, unless it is over them.
+    // Before the walls and the gates, so that nobody can put her through one.
+    const way = { x: this.cam.x + go.x, y: this.cam.y + go.y };
+    const { x: nextX, y: nextY } = this.interior || this.leap || grip ? way : this.fray.bar(this.cam, way, this.footed(), dt);
     let moved = this.interior
       ? resolveInteriorMove(this.interior, this.cam.x, this.cam.y, nextX, nextY)
       : this.leap ? flyMove(this.cam.x, this.cam.y, nextX, nextY, this.leap.z) : resolveMove(this.cam.x, this.cam.y, nextX, nextY);
