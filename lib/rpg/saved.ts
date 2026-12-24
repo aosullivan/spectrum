@@ -5,6 +5,7 @@
 // in it, which is why she cannot do it with something after her.
 
 import type { Standing } from "@/lib/rpg/errands";
+import type { Spell } from "@/lib/rpg/spells";
 
 /** Whoever keeps it. The engine knows no more about where than this. */
 export interface Keeper {
@@ -21,6 +22,10 @@ export interface Saved {
   power: number;
   held: number[];
   known: number;
+  /** The same by name. Not in what was written before 25 December 2026, when `held` was in another order and `lying` was of other places. */
+  scrolls?: Partial<Record<Spell, number>>;
+  /** Not in that either. */
+  gold?: number;
   /** For each scroll that lies about, how long ago it was taken, or null. */
   lying: (number | null)[];
   cleared: string[];
@@ -59,6 +64,8 @@ export function readSaved(text: string | null): Saved | null {
       (s.goal === undefined || word(s.goal)) &&
       (s.fires === undefined || listOf(s.fires, word)) &&
       (s.earned === undefined || number(s.earned)) &&
+      (s.gold === undefined || number(s.gold)) &&
+      (s.scrolls === undefined || (typeof s.scrolls === "object" && s.scrolls !== null && Object.values(s.scrolls).every(number))) &&
       (s.opened === undefined || listOf(s.opened, word)) &&
       number(s.life) && number(s.power) && number(s.known) && word(s.waystone) &&
       listOf(s.held, number) &&

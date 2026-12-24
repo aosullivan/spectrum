@@ -8,10 +8,11 @@
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
 import { EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
 import { drawn } from "@/lib/rpg/icons";
-import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
+import { SPELLS, spellInks } from "@/lib/rpg/spells";
 import { B, BC, BR, BW, BY, C, K, M, R, T, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
 import { drawDial, type DialState } from "@/lib/rpg/dial";
+import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/text";
 
 export { drawText };
@@ -53,6 +54,11 @@ export interface PanelState extends DialState {
   power: number;
   gems: readonly boolean[];
   carried: readonly string[];
+  /** How many of each scroll there is room for. */
+  room: number;
+  /** What he has to spend, and whether he has just come by some of it. */
+  gold: number;
+  richer: boolean;
 }
 
 /** Black panel with a thin coloured border and bright corner pins. */
@@ -92,6 +98,23 @@ export function headingOf(yaw: number): string {
 }
 
 // --------------------------------------------------------------- trinkets
+
+const COIN = [".yyy.", "yYwYo", "yYYYo", "yYYYo", ".ooo."];
+/** A coin, small enough to go beside a number. */
+export function drawCoin(s: Screen, x: number, y: number): void {
+  COIN.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) if (row[i] !== ".") s.px(x + i, y + j, row[i] === "w" ? BW : row[i] === "Y" ? BY : row[i] === "y" ? Y : R);
+  });
+}
+
+/** What he has to spend, on a tab standing up off the panel at the left. */
+export function drawPurse(s: Screen, p: PanelState): void {
+  const text = String(p.gold);
+  const w = textWidth(text, 1) + 15;
+  drawWindow(s, 2, HUD_TOP - 11, w, 12);
+  drawCoin(s, 6, HUD_TOP - 8);
+  drawText(s, text, 13, HUD_TOP - 8, 1, p.richer && beating(p.t) ? BW : BY);
+}
 
 export function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): void {
   for (let i = 0; i < lit.length; i++) {
@@ -172,6 +195,7 @@ export function faint(of: Sprite, ink: number, bed = K): Sprite {
  */
 export function drawPanel(s: Screen, p: PanelState): void {
   const { line, edge, lit } = chrome();
+  drawPurse(s, p);
   s.rect(0, HUD_TOP, SCREEN_W, 40, K);
   s.rect(0, HUD_TOP, SCREEN_W, 1, lit);
   s.rect(0, 191, SCREEN_W, 1, lit);
@@ -199,7 +223,7 @@ export function drawPanel(s: Screen, p: PanelState): void {
     drawText(s, String(i + 1), x + 4, 159, 2, n > 0 ? BW : line);
     const art = drawn(id, "bare");
     s.blit(n > 0 ? art : faint(art, line), x + 14, 155 + ((18 - art.h) >> 1));
-    for (let k = 0; k < MOST; k++) {
+    for (let k = 0; k < p.room; k++) {
       s.rect(x + 33 + k * 6, 161, 5, 7, k < n ? ink : line);
       if (k >= n) s.rect(x + 34 + k * 6, 162, 3, 5, K);
     }

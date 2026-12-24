@@ -15,8 +15,8 @@ export type Interaction =
       /** One window-full per entry; the player pages through them. */
       lines: readonly string[];
     }
-  /** `kept` is the lair of whatever will not let her have it. */
-  | { kind: "pickup"; item: string; onTake: string; kept?: string }
+  /** `kept` is the lair of whatever will not let her have it. If it is `gold`, it is so much of it. */
+  | { kind: "pickup"; item: string; onTake: string; kept?: string; gold?: number }
   /**
    * Says its piece, then mends the mage. Repeatable — the pool does not run
    * out.

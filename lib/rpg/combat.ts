@@ -706,10 +706,12 @@ export interface Kill {
   y: number;
   /** How high it stood, if it was not on the ground. */
   z?: number;
+  kind: Kind;
   tough: number;
+  level: number;
   pack: string;
   byFlame: boolean;
-  /** It kept no lair, and has a scroll on it whatever happens. */
+  /** It kept no lair, but went about on its own. */
   lone: boolean;
 }
 
@@ -1864,7 +1866,7 @@ export class Fray {
     this.enter(f, "dead");
     f.diedAt = t;
     if (f.kind === "lamplighter") this.settle(f);
-    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, z: f.stands, tough: f.tough, byFlame, pack: f.pack, lone: f === this.stray });
+    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, z: f.stands, kind: f.kind, tough: f.tough, level: f.level, byFlame, pack: f.pack, lone: f === this.stray });
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
       this.ended.push({ pack: f.pack, x: f.x, y: f.y });
       if (FOR_GOOD.has(f.pack)) this.beaten.add(f.pack);

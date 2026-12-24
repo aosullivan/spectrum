@@ -185,25 +185,33 @@ table or at the top of those two files.
   room: in a fort a quarter smaller, half of the king's hits were the wall's doing.
 - **What falls** (`lib/rpg/drops.ts`). A heart mends 0.16 of a life; it comes more
   often to someone who needs it. A wild spell goes off where it lies when run over,
-  and is weaker than its scroll. About one kill in seventeen leaves one, and one
-  barrel in seven: it was one in five and nearly half, and the user found that too
-  easy. Barrels go up when lightning or fire finds them,
-  set off their neighbours, and leave the same. Nothing a wild flame kills leaves
-  another, or one would pay for the next for ever.
-- **Bigger ones are likelier to leave something** (2026-12-23, asked for). It goes by how tough
-  they are (below), and not by level. Up to 4 they leave what they always did, so little fights do not pay for
-  themselves. Above that there is a further chance on what would have left nothing, rising to
-  nine tenths (`likelier`). It is a heart; but to somebody with nine tenths of his life or more
-  it is as often a scroll to keep, unless a flame killed it or it was a stray, which has a
-  scroll anyway. Kills that leave something, by `Drops.slain` 20,000 times each:
+  is weaker than its scroll, and is gone in 13 seconds. He need not be able to read
+  one: there is no key to it. Nothing a wild flame kills leaves another, or one would
+  pay for the next for ever. Barrels go up when lightning or fire finds them, set off
+  their neighbours, and leave a wild spell one time in seven.
+- **Each kind has something of its own** (`CARRIES`, 2026-12-24, asked for: "each enemy type
+  has a particular reward they are more likely to drop", "only bigger enemies drop scrolls or
+  gold", "blast characters who drop AOE spells which trigger when you run over them").
+  Small ones, up to 4 tough, leave it loose about a third of the time; a big one has gold, and
+  may have its own on a scroll:
 
-  | Tough | Whole, before | Whole, now | Life at 0.7, before | At 0.7, now |
-  |---|---|---|---|---|
-  | up to 4 | 14% | 14% | 36% | 36% |
-  | 10, an orc | 14% | 42% | 36% | 57% |
-  | 24, the king | 14% | 83% | 36% | 88% |
-  | 49, the giant | 14% | 91% | 36% | 94% |
+  | Kind | Its own | Small, whole | Big ones |
+  |---|---|---|---|
+  | goblin, sand devil | flame | 34% loose | |
+  | skeleton, gargoyle | shield | 34% loose | a gargoyle: 36% gold, 8% a scroll |
+  | wraith | freeze | 34% loose | |
+  | spider, raven | hearts | 14%, not 8% | |
+  | orc, troll, bull | gold | | 80%, or always for the great ones |
 
+  One that goes about alone always has gold, and a scroll one time in three. The great ones
+  always have both, if their own is a spell. Gold goes by how tough and what level it was
+  (`goldOn`). Out of a lair cleared before there is a quarter of the gold and no scroll. A
+  scroll he cannot read yet is never left.
+- **Hearts are as they were** for each kind but spiders and ravens (which had wild spells
+  instead): the fights were tuned with them. With everything lying about and gone after, ten
+  lairs came out the same as before to within 2 in 100, for five sorts of simulated player.
+  Wild spells were one kill in seventeen before this; at one in five in the first version of
+  all, with scrolls everywhere, the user found it too easy.
 - **How tough a thing is** (`toughness` in `combat.ts`, 1 to 50) is worked out from how many
   bolts it takes and how hard it hits, so a change to either is a change to what is to be had for
   it. Ravens are 1, spiders 2, goblins and sand devils 3, skeletons and wraiths 4, gargoyles 7,
@@ -236,33 +244,53 @@ slide out of the way win nearly every fight; the Burnt King, the hardest, four i
 five or better; and circling one way without looking beats none of the great ones. Whether
 it is fun is for players.
 
-## Scrolls (built 2026-12-22)
+## Scrolls (built 2026-12-22, made rare 2026-12-24)
 
 Four spells that are used up, in `lib/rpg/spells.ts`. Walk over a scroll to take
-it, three of a colour at most; the key with its number casts it.
+it; the key with its number casts it. Asked for: "scrolls are too abundant and too easily
+unlocked. fire, the most powerful, should be the last one on the list and last to unlock. start
+with armour, then health, then freeze", "higher levels can have more scroll slots", "using
+scrolls should be pretty rare at early levels".
 
-**Only BLAST is known at the start.** SHIELD comes after two different lairs are
-cleared, FREEZE after five and HEAL after nine (`LEARNT_AT`): four keys at once were
-hard to remember. Until then its scrolls do not lie about, nothing drops it, and its
-place on the panel is a blank plate. Each scroll and slot shows a picture of what it
-does (`lib/rpg/icons.ts`): a flame, a shield, a snowflake, a red cross.
+| Key | Scroll | From level | Does |
+|---|---|---|---|
+| 1 | Blue, SHIELD | 1 | Nothing hurts the mage for six seconds |
+| 2 | Red, HEAL | 6 | Life and power full |
+| 3 | Violet, FREEZE | 11 | Everything within 170 units is held for four seconds, shields down |
+| 4 | Red, FLAME | 16 | A ring of fire goes out 120 units, through shields. It does 9 to whatever is right beside the mage and about a third of that at its edge, so he has to let them come (it remembers who it has met: testing only its edge let anyone running inward step over it) |
 
-| Key | Scroll | Does |
-|---|---|---|
-| 1 | Red, BLAST | A ring of fire goes out 120 units, through shields. It does 9 to whatever is right beside the mage and about a third of that at its edge, so he has to let them come (it remembers who it has met: testing only its edge let anyone running inward step over it) |
-| 2 | Blue, SHIELD | Nothing hurts the mage for six seconds |
-| 3 | Violet, FREEZE | Everything within 170 units is held for four seconds, shields down |
-| 4 | Red, HEAL | Life and power full |
+**He comes to them by level** (`READS_AT`), between the levels his lightning grows at, and is
+given one of each new kind. Until then its scrolls do not lie about, nothing leaves one, and its
+place on the panel is a blank plate. **He has room for one of each**, two from level 8 and
+three from 15 (`ROOM`). It was four kinds by the ninth lair, and three of each from the start.
 
-A few lie at fixed places (`LYING`), the first on the road at the start, and are
-back after fifteen minutes. Only the lairs that are hard to beat leave one (`LEFT_BY`).
-**Scrolls are for getting out of trouble** (2026-12-22: the user said range spells were
-"too common" and area spells "a bit OP"). When every lair paid for the next with a
-flame, 78 kills in 100 were the scrolls', by simulated players on a ten-minute round; now it
-is 28. A cast that
-would be wasted is refused and not spent. Falling loses the ones carried and puts
-the rest back. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it
-was asked to kill quickly.
+**There are few of them.** Nine lie at fixed places (`LYING`), the first on the road at the
+start, and are back after 45 minutes; what leaves one is above, under What falls; and those
+who are magic pay in them. Following the gold mark, `haul.mjs` counted, all told:
+
+| His level | 1-4 | 5-8 | 9-12 | 13-16 | 17-20 | 21 on | All |
+|---|---|---|---|---|---|---|---|
+| Scrolls before | 13 | 19 | 20 | 12 | 22 | 19 | 106 |
+| Scrolls now | 1 | 1 | 5 | 4 | 5 | 6 | 22 |
+| Wild spells before | 1 | 0 | 1 | 2 | 1 | 2 | 8 |
+| Wild spells now | 4 | 2 | 3 | 4 | 1 | 9 | 23 |
+
+58 of the 106 were what people paid in. A cast that would be wasted is refused and not
+spent. A fall takes none of them, now that there is no making them up again, and does not put
+back what lay about. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it was
+asked to kill quickly.
+
+A save made before this has its scrolls in the old order, and is read by name
+(`Satchel.resume`): he keeps what he can read and has room for at his level.
+
+## Gold (built 2026-12-24)
+
+Asked for: "enemies should drop gold", "gold should be the default" for quests. It is counted on
+a tab at the left of the panel, saved, and not lost by a fall. Following the gold mark brings
+about 1,800 in: half from what he kills, mostly late on, and half from errands, which pay
+25 and 8 for each of their levels (`wages`). **There is nothing to spend it on yet.** What the
+user has said of that: magic items, experience, and being let in to things, the town among them.
+Selling experience would move the pace he goes up at, which they have approved.
 
 ## The lands (built 2026-12-22)
 
@@ -293,7 +321,7 @@ all in `lib/rpg/lands.ts`; add a place there first.
   phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
   random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
   It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
-  one scroll, teaches nothing and is not saved. The next comes one to two minutes of
+  gold and sometimes a scroll, and is not saved. The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
   alone it would never land a blow.
@@ -341,9 +369,12 @@ all in `lib/rpg/lands.ts`; add a place there first.
   tower it shows the plan of the place instead, lava and all, and the mark and the
   compass point to the next way to take (`toward` in `realms.ts`), not through the wall.
 - **Eighteen errands** (`lib/rpg/errands.ts`), asked by people in the world: clear a
-  lair, or find something lost and bring it back. Each is paid with one scroll of each
-  kind he can read, and full life and power. One done before it is asked for is paid
-  at once.
+  lair, or find something lost and bring it back. It was always a scroll of each
+  kind, and "too many" of them, so since 2026-12-24 each says what it `pays`: eight in gold, four
+  in life, as far past full as his level lets him, and three (two of the witch's and one of the
+  wyrm's) with the best scroll he has room for. The last three give something for good instead. The user's
+  rule is gold by default, then healing, and magic only from magical people. Only those who pay
+  in life mend him. One done before it is asked for is paid at once.
 - **Waystones** (blue fires) at the stone circle, the first stop in each land, the
   town square, the black tower and the underworld: touch one and that is where he wakes after a fall.
 - **Trodden ways** (`TRACKS`), with lit stones beside them, lead from the leyline to
@@ -594,7 +625,7 @@ on, and what is in the way, is asked of `footing.ts`.
 | Only by jumping | How | What is there |
 |---|---|---|
 | The rook's loft, in the enchanted forest | four giant toadstools behind the elder tree (four more go from the ground up to the first deck, instead of the ladder) | the rook, and a feather: he can run for longer |
-| The mason's room, in the gulch | two cut blocks by the east wall, near the mason | a scroll of each kind he can read |
+| The mason's room, in the gulch | two cut blocks by the east wall, near the mason | his pay, 120 gold (it was a scroll of each kind) |
 | The little isle, in the chasm | three stones east of the first crystal | a splinter of the star: his power comes back faster |
 
 The rook, the mason and the child in the nest each say something of where to go.

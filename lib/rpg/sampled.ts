@@ -239,6 +239,7 @@ const PATCHES: Record<Cue, Patch> = {
     ],
   },
   heart: { gain: 0.26, notes: [...run("harp", [15, 22], 0.07, 0.4, 0.9), { say: "flute", len: 0.22, hz: step(15), vol: 0.35, attack: 0.02, release: 0.15 }] },
+  coins: { gain: 0.22, notes: [...run("bell", [34, 39, 36, 41], 0.045, 0.16, 0.7)] },
   barred: {
     gain: 0.34,
     notes: [0, 0.19].flatMap((at): Note[] => [

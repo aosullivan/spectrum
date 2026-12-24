@@ -1229,6 +1229,11 @@ export interface HudState {
   fresh: number;
   /** How much is left, 0 to 1, of a spell that lasts. */
   working: readonly number[];
+  /** How many of each scroll there is room for. */
+  room: number;
+  /** What he has to spend, and whether he has just come by some of it. */
+  gold: number;
+  richer: boolean;
   /** Where she stands and which way she looks, for the corner dial. */
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */

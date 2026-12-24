@@ -1,7 +1,7 @@
 // Things people have put down: hearths, barrels, beds, the well. Modelled in
 // clay like the cast (sculpt.ts), because they stand next to it.
 
-import { ITEM_BELL, ITEM_COAL, ITEM_EGG, ITEM_HORN, ITEM_LAMP, ITEM_LANTERN, ITEM_MASK, ITEM_RING, ITEM_STAR, ITEM_THREAD } from "@/lib/rpg/items";
+import { ITEM_BELL, ITEM_COAL, ITEM_EGG, ITEM_HORN, ITEM_LAMP, ITEM_LANTERN, ITEM_MASK, ITEM_PURSE, ITEM_RING, ITEM_STAR, ITEM_THREAD } from "@/lib/rpg/items";
 import { BB, B, BC, BM, BR, BW, BY, C, G, BG, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { BELLS_BLUE, BELLS_GOLD, BELLS_ROSE, BIG_SKULL, CAULDRON, CRYSTAL_ASLEEP, CRYSTAL_BLUE, CRYSTAL_GOLD, CRYSTAL_ROSE, GLASS, LAMP_DARK, LAMP_LIT, PALM, RAG_POST, RIBS, ROPE, TENT, TOADSTOOLS, WAYSTONE } from "@/lib/rpg/props";
 import { HEARTH, HERB_RACK, WOODPILE } from "@/lib/rpg/hermitage";
@@ -217,6 +217,14 @@ const ring = still(1, (c) => {
   }
   c.ball(0, 22, 11, 9, { inks: [R, BR, BW], blend: 0.8 }, { lift: 0.3 });
 });
+/** Leather, full, and tied at the neck, with a few that would not go in. */
+const HIDE: Material = { inks: [K, R, Y, Y], blend: 0.7 };
+const purse = still(1.05, (c) => {
+  c.ball(0, 66, 34, 28, HIDE).ball(-10, 72, 26, 22, HIDE, { fused: true }).ball(12, 73, 25, 21, HIDE, { fused: true });
+  c.drape([[22, -17, 17], [34, -7, 7], [42, -14, 14]], HIDE);
+  c.limb(-9, 35, 9, 35, 3, 3, BRASS, { lift: 0.3 });
+  for (const [x, y] of [[-34, 90], [30, 91], [42, 86]] as const) c.ball(x, y, 9, 6, BRASS, { lift: 0.3 });
+});
 const coal: Figure = {
   aspect: 1, frames: 8, fps: 8,
   build(c, p) {
@@ -431,7 +439,7 @@ const THINGS = new Map<Sprite, Figure>([
   [CRYSTAL_BLUE, crystalOf([B, BB, C, BC, BW], true)],
   [ITEM_THREAD, thread], [ITEM_STAR, star],
   [ROPE, rope],
-  [WAYSTONE, waystone], [ITEM_LANTERN, lantern], [LAMP_LIT, lampPost(true)], [LAMP_DARK, lampPost(false)], [ITEM_LAMP, undying], [ITEM_BELL, bell], [ITEM_HORN, horn], [ITEM_EGG, egg], [ITEM_COAL, coal], [ITEM_RING, ring],
+  [WAYSTONE, waystone], [ITEM_LANTERN, lantern], [LAMP_LIT, lampPost(true)], [LAMP_DARK, lampPost(false)], [ITEM_LAMP, undying], [ITEM_BELL, bell], [ITEM_HORN, horn], [ITEM_EGG, egg], [ITEM_COAL, coal], [ITEM_RING, ring], [ITEM_PURSE, purse],
   [HEARTH, hearth], [WOODPILE, woodpile], [HERB_RACK, rack],
   [BARREL, barrel], [TRESTLE, trestle], [BED, bed], [VILLAGE_WELL, well], [INN_SIGN, sign],
 ]);

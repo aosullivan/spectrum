@@ -7,6 +7,7 @@ import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, UNDER, fixedFor, type Burn, ty
 import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/panel";
 import { B, BB, BC, BM, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { drawCoin } from "@/lib/rpg/panel";
 import { HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
 import type { HeroPose } from "@/lib/rpg/hero";
@@ -43,7 +44,7 @@ export interface FightView {
   /** Seconds left of the ward. */
   ward: number;
   /** What he has just learnt, where whatever taught it to him fell, and how long since. */
-  gains: readonly { x: number; y: number; z?: number; worth: number; age: number }[];
+  gains: readonly { x: number; y: number; z?: number; worth: number; gold?: boolean; age: number }[];
   /** The scroll cast a moment ago. */
   cast: { spell: number; x: number; y: number; z?: number; age: number } | null;
 }
@@ -448,10 +449,15 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
   for (const g of v.gains) {
     const at = spot(cam, g.x, g.y, 16 + g.age * 26, level(ground, g.z));
     if (!at) continue;
-    const text = `+${g.worth}`;
+    // There is no plus among the letters.
+    const text = String(g.worth);
     const [x, y] = [Math.round(at.x) - (textWidth(text, 1) >> 1), Math.round(at.y)];
     // Nearer than what it came from, or it would be behind the body.
-    if (y > 24 && y < HUD_TOP - 8) jobs.push({ z: Math.max(1, at.z - 24), paint: (s) => outlined(s, text, x, y, g.age > GAIN_LASTS - 0.25 ? Y : BY) });
+    if (y > 24 && y < HUD_TOP - 8) jobs.push({ z: Math.max(1, at.z - 24), paint: (s) => {
+      // What he learns by it is white, and what he is paid has a coin beside it.
+      outlined(s, text, x, y, g.age > GAIN_LASTS - 0.25 ? (g.gold ? Y : W) : g.gold ? BY : BW);
+      if (g.gold) drawCoin(s, x + textWidth(text, 1) + 2, y);
+    } });
   }
   const beat = Math.floor(t * 16);
   for (const f of v.falls) jobs.push(...fallJobs(cam, f, t, ground));

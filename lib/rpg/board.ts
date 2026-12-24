@@ -3,14 +3,14 @@
 // (2026-12-22). See panel.ts for the Spectrum's own.
 
 import { drawDial } from "@/lib/rpg/dial";
-import { beating, drawCarried, drawGems, drawText, faint, type PanelState } from "@/lib/rpg/panel";
+import { beating, drawCarried, drawGems, drawPurse, drawText, faint, type PanelState } from "@/lib/rpg/panel";
 import { textWidth } from "@/lib/rpg/assets";
 import { BC, BR, BW, BY, C, K, M, R, W } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, mixInk } from "@/lib/rpg/sixteen";
 import { EYES, portrait } from "@/lib/rpg/hero";
 import { drawn } from "@/lib/rpg/icons";
-import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
+import { SPELLS, spellInks } from "@/lib/rpg/spells";
 
 /** Something let into the panel: dark, with its lower lip catching light. */
 function well(s: Screen, x: number, y: number, w: number, h: number): void {
@@ -108,6 +108,7 @@ function face(s: Screen, x: number, y: number, p: PanelState): void {
 }
 
 export function drawBoard(s: Screen, p: PanelState): void {
+  drawPurse(s, p);
   s.pane(0, HUD_TOP, SCREEN_W, 40, false);
   face(s, 5, 154, p);
   drawText(s, "LIFE", 43, 156, 1, W);
@@ -150,7 +151,8 @@ export function drawBoard(s: Screen, p: PanelState): void {
     const art = drawn(SPELLS[i].id, "bare");
     s.blit(n > 0 ? art : faint(art, EDGE_MID, EDGE_DARK), x + ((25 - art.w) >> 1), 157 + ((19 - art.h) >> 1));
     keycap(s, x + 3, 178, i + 1, n > 0);
-    for (let k = 0; k < MOST; k++) {
+    // As many places as he has room for of it.
+    for (let k = 0; k < p.room; k++) {
       const px = x + 11 + k * 4;
       s.rect(px, 178, 4, 9, K);
       s.rect(px + 1, 179, 2, 7, k < n ? ink : EDGE_DARK);

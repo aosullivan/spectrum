@@ -46,6 +46,7 @@ export type Cue =
   // A barrel going up, a heart, and a gate that will not open.
   | "burst"
   | "heart"
+  | "coins"
   | "barred"
   // Scrolls: finding one, and each of the four being read.
   | "scroll"
@@ -223,6 +224,12 @@ const CUES: Record<Cue, Program> = {
     ],
   },
   heart: { frames: 14, gain: 0.24, at: (n) => [tune(n, [15, 22], 4, 13, 1.1), { hz: note(3), vol: fade(n, 8, 0.7) }] },
+  // Two or three of them, one on another.
+  coins: {
+    frames: 13,
+    gain: 0.2,
+    at: (n) => [tune(n, [31, 36, 34, 38], 3, 11, 1.6), { hz: note(43), vol: n % 3 === 0 ? fade(n, 8, 0.6) : 0 }],
+  },
   barred: {
     frames: 20,
     gain: 0.3,

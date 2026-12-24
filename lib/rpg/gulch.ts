@@ -13,7 +13,7 @@ import { NPC_SHADE } from "@/lib/rpg/bestiary";
 import { noise } from "@/lib/rpg/dither";
 import { MUSHROOM_PATCH, REEDS, SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BG, GULCH, K, M, W, G } from "@/lib/rpg/palette";
-import { ITEM_SCROLL } from "@/lib/rpg/items";
+import { ITEM_PURSE } from "@/lib/rpg/items";
 import { BRAZIER } from "@/lib/rpg/props";
 import { hash } from "@/lib/rpg/screen";
 import { ASHLAR, BLACK, CULVERT, DIRT, FALL, FLAGS, MOSS, OUT, ROCK, STEP, WATER } from "@/lib/rpg/skins";
@@ -237,8 +237,9 @@ export function gulch(): Plan {
   at.put(rx + 88, ry - 22, { sprite: TRESTLE, height: 13, solid: 7 });
   at.torch(rx + 100, ry, 34, 120).glow(rx - 4, ry, up + 26, 90, 0.7);
   at.who(rx + 70, ry - 8, {
-    sprite: ITEM_SCROLL, height: 11, elevate: 3, glow: true, id: "masons-scrolls", reach: 28, label: "TAKE THE SCROLLS",
-    interaction: { kind: "pickup", item: "SCROLLS", onTake: "HE KEPT THEM DRY FOR FOUR HUNDRED YEARS. IT WOULD BE RUDE NOT TO." },
+    // It was scrolls before 25 December 2026, and whoever took those has had it.
+    sprite: ITEM_PURSE, height: 12, elevate: 1, glow: true, id: "masons-scrolls", reach: 28, label: "TAKE THE MASON'S PAY",
+    interaction: { kind: "pickup", item: "GOLD", gold: 120, onTake: "FOUR HUNDRED YEARS OF NOBODY TO SPEND IT ON. IT WOULD BE RUDE NOT TO." },
   });
 
   c.bake(at.lamps, (x, y) => {

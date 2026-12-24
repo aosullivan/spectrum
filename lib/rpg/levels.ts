@@ -109,6 +109,9 @@ export function levelOfErrand(e: Errand): number {
   return level;
 }
 
+/** What an errand of a `level` is paid, if it is paid in gold. */
+export const wages = (level: number): number => 5 * Math.round((25 + 8 * level) / 5);
+
 // ----------------------------------------------------------- blow for blow
 
 /** Beyond this many steps between them it makes no more odds. */

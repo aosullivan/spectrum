@@ -15,9 +15,10 @@ import {
   SPELLS,
   Satchel,
   WARD_TIME,
-  type Spell,
+  readsAt,
+  roomAt,
 } from "@/lib/rpg/spells";
-import { Drops, HEART_MENDS, KEG, WILD, type Keg } from "@/lib/rpg/drops";
+import { Drops, HEART_MENDS, KEG, WILD, type Drop, type Keg } from "@/lib/rpg/drops";
 import {
   ALL_AWAKE,
   ERRANDS,
@@ -30,6 +31,7 @@ import {
   lostThings,
   stoneActors,
   waystoneActors,
+  type Errand,
   type Waystone,
 } from "@/lib/rpg/errands";
 import { fury } from "@/lib/rpg/desert";
@@ -38,7 +40,7 @@ import { LAND_NAMES, PLACES_BEYOND, desertness, landAt, type Land } from "@/lib/
 import { inTown } from "@/lib/rpg/town";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
 import { TELL_OF_TOWER, TOLD_OF_TOWER, goalOf, goalsFrom, type Goal, type Progress } from "@/lib/rpg/goals";
-import { CHARGES_AT, GATES, Gates, NEWS, STALE, gatesTo, leapsAt, learntBetween, levelOfErrand, odds, standing, upTo, withErrand, type GateId } from "@/lib/rpg/levels";
+import { CHARGES_AT, GATES, Gates, NEWS, STALE, gatesTo, leapsAt, learntBetween, levelOfErrand, odds, standing, upTo, wages, withErrand, type GateId } from "@/lib/rpg/levels";
 import { BREAKS, FALLS, fallBy, outOfFall, resolveFall } from "@/lib/rpg/rockfall";
 import {
   actorInReach,
@@ -309,14 +311,12 @@ const THRIFT = 0.8;
 /** What there is in the places that have to be jumped to, and what the second of them does for how fast her power comes back. */
 const FEATHER = "rook-feather";
 const SPLINTER = "star-splinter";
-const SCROLLS = "masons-scrolls";
 const SPARKS = 1.25;
 /** What she is told of each thing that is hers for good. */
 const KEEPSAKES: Readonly<Record<string, string>> = {
   [LAMP]: "YOUR LIGHTNING IS LAMPLIGHT NOW   A CHARGE COSTS LESS",
   [FEATHER]: "LIGHTER ON YOUR FEET   YOU CAN RUN FOR LONGER",
   [SPLINTER]: "THE STAFF HUMS   YOUR POWER COMES BACK FASTER",
-  [SCROLLS]: "A SCROLL OF EACH KIND YOU CAN READ",
 };
 /** What each of the stones gives her when it wakes, as a share of what she had. */
 const BOONS = { power: 1.4, hide: 0.72, staff: 1.4 } as const;
@@ -346,6 +346,8 @@ const LADDER_ACTOR: Actor = {
   ...LADDER_FOOT, id: "ladder-foot", sprite: ROPE, height: 0, reach: 34, label: "CLIMB THE LADDER", interaction: { kind: "ladder" },
 };
 
+/** He has run over a wild spell, and so knows what they do. */
+const WILD_ONE = "wild";
 /** What he is not told of until he is strong enough for it. */
 const CHARGE = "charge";
 const HINTS: ReadonlyArray<readonly [string, string]> = [
@@ -461,12 +463,14 @@ export class Game {
   /** The wyrm is a friend until she makes it otherwise. */
   private readonly wrath = new Wrath();
   /** The scrolls she has, and the ones she has yet to find. */
-  private readonly satchel = new Satchel();
+  private readonly satchel = new Satchel(() => this.mage.level);
+  /** What he has been paid, and has found on the dead. A fall does not take it. */
+  private gold = 0;
   /** What things let fall, and the barrels. */
   private readonly drops = new Drops();
   /** Rings of flame on their way out from where they began. */
   private waves: Wave[] = [];
-  /** The lairs she has cleared at least once. It is how she comes by spells. */
+  /** The lairs she has cleared at least once. */
   private readonly cleared = new Set<string>();
   /** What people have asked of her. */
   private readonly errands = new Errands();
@@ -475,7 +479,7 @@ export class Game {
   /** When each of the rockfalls was blown apart, for as long as it takes. */
   private readonly breaking = new Map<GateId, number>();
   /** What he has just learnt, and where; and the level he has come to by it. */
-  private gains: { x: number; y: number; z?: number; worth: number; at: number }[] = [];
+  private gains: { x: number; y: number; z?: number; worth: number; gold?: boolean; at: number }[] = [];
   /** Lines waiting for the one after next. */
   private news: string[] = [];
   /** He has been told what he lacks for whatever he is standing at. */
@@ -503,6 +507,8 @@ export class Game {
   private refused = false;
   /** The last scroll cast: which, where and when. */
   private last: { spell: number; x: number; y: number; z?: number; at: number } = { spell: -1, x: 0, y: 0, at: -9 };
+  /** When he last came by any gold. */
+  private paidAt = -9;
   /** The last picked up, for the panel to point at. */
   private found = { spell: -1, at: -9 };
   /** The screen going white for an instant, dying away. */
@@ -572,6 +578,9 @@ export class Game {
     known: 1,
     fresh: -1,
     working: [0, 0, 0, 0],
+    room: 1,
+    gold: 0,
+    richer: false,
     cam: this.cam,
     guide: null,
     after: [],
@@ -641,6 +650,8 @@ export class Game {
       power: this.mage.power,
       held: [...this.satchel.held],
       known: this.satchel.known,
+      scrolls: this.satchel.written(),
+      gold: this.gold,
       lying: this.satchel.ages(this.t),
       cleared: [...this.cleared],
       earned: this.mage.earned,
@@ -664,7 +675,6 @@ export class Game {
     this.cam = moved ? this.byWaystone() : this.standingAt(was.at);
     this.transitionLock = true;
     this.mage.power = Math.max(0, Math.min(1, was.power));
-    this.satchel.resume(was.held, was.known, was.lying, this.t);
     for (const [all, some] of [[this.cleared, was.cleared], [this.seen, was.seen], [this.taken, was.taken], [this.learned, was.learned]] as const) {
       for (const one of some) all.add(one);
     }
@@ -682,6 +692,9 @@ export class Game {
     });
     this.count();
     this.mage.earned = Math.max(0, was.earned ?? this.reckon());
+    // What he can read and has room for goes by that.
+    this.satchel.resume(was.held, was.scrolls, was.lying, this.t);
+    this.gold = Math.max(0, Math.floor(was.gold ?? 0));
     this.mage.life = Math.max(0.1, Math.min(this.mage.most(), was.life));
     this.openBehind(was);
     this.standing = this.stones();
@@ -1644,7 +1657,7 @@ export class Game {
 
   /** A barrel goes up. */
   private burst(keg: Keg): void {
-    this.drops.burst(keg, this.wild(), this.mage.life, this.t);
+    this.drops.burst(keg, this.mage.life, this.t);
     this.cue("burst");
     const near = Math.max(0, 1 - Math.hypot(keg.x - this.cam.x, keg.y - this.cam.y) / 260);
     this.flameOut(keg.x, keg.y, KEG.reach, KEG.harm, 0.3 + near * 0.3, true);
@@ -1659,30 +1672,41 @@ export class Game {
     this.flameOut(cask.x, cask.y, 0, 0, 0.5, true);
   }
 
-  /** The spells that things may let fall: what she knows, but for healing, which hearts do. */
-  private wild(): Spell[] {
-    return this.satchel.knows().filter((s) => s !== "mend");
+  /** So much gold, and where he came by it. */
+  private grow(worth: number, x: number, y: number, z?: number): void {
+    this.gold += worth;
+    this.paidAt = this.t;
+    this.gains.push({ x, y, z, worth, gold: true, at: this.t });
   }
 
   /** What she has run over does what it does, there and then. */
   private snatch(): void {
     for (const f of this.fray.slain) {
-      if (!this.drops.slain(f, this.mage.life, this.wild(), this.cam, this.t)) continue;
-      // A little to one side, or the one its lair leaves would lie on top of it.
+      const scroll = this.drops.slain(f, this.cleared.has(f.pack), this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
+      if (!scroll) continue;
+      // A little to one side, or it would lie on top of what else there was.
       const at = clearOf(f.x, f.y, this.cam);
       const by = clearOf(at.x + 14, at.y, at);
-      this.satchel.leaveOne(by.x, by.y, this.t);
+      this.satchel.lay(scroll, by.x, by.y);
     }
     this.fray.slain.length = 0;
     const most = this.mage.most();
     const room = this.mage.life < most - 0.015;
     if (!room && !this.word && this.drops.heartAt(this.cam.x, this.cam.y, this.t)) this.say(`NO MORE LIFE TO BE HAD AT LEVEL ${this.mage.level}`);
-    for (const what of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
+    for (const { what, worth } of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
+      if (what === "gold") {
+        const { fx, fy } = forward(this.cam.yaw);
+        // Off his left shoulder, where there is nothing in front of it.
+        this.grow(worth, this.cam.x + fx * 40 - fy * 26, this.cam.y + fy * 40 + fx * 26, this.stands());
+        this.cue("coins");
+        continue;
+      }
       if (what === "heart") {
         this.mage.mend(HEART_MENDS, most);
         this.cue("heart");
         continue;
       }
+      this.learned.add(WILD_ONE);
       this.last = { spell: SPELLS.findIndex((s) => s.id === what), x: this.cam.x, y: this.cam.y, z: this.stands(), at: this.t };
       this.cue(what);
       if (what === "ward") this.mage.ward = Math.max(this.mage.ward, WILD.ward);
@@ -1711,6 +1735,13 @@ export class Game {
     if (level === was) return;
     this.rose = this.t;
     this.cue("level");
+    for (let i = readsAt(was); i < readsAt(level); i++) {
+      // There is one to be going on with.
+      this.satchel.give(SPELLS[i].id);
+      this.found = { spell: i, at: this.t };
+      this.news.push(`NEW SPELL   PRESS ${i + 1} FOR ${SPELLS[i].name}`);
+    }
+    if (roomAt(level) > roomAt(was)) this.news.push(`YOU HAVE ROOM FOR ${roomAt(level)} OF EACH SCROLL NOW`);
     this.news.push(...learntBetween(was, level));
     this.tidings = was === 1 ? `LEVEL ${level}   HEARTS CAN TAKE YOU FURTHER PAST FULL` : `YOU ARE LEVEL ${level}`;
   }
@@ -1728,24 +1759,15 @@ export class Game {
     return isHunting(f) || f.id === this.lock || (f.kind !== "gargoyle" && f.kind !== "devil");
   }
 
-  /** Pick up any scroll she is walking over, and whatever a band has left. */
+  /** Pick up any scroll she is walking over, and see what bands there is an end of. */
   private gather(): void {
     for (const e of this.fray.ended) {
-      const at = clearOf(e.x, e.y, this.cam);
       if (e.pack === STRAY) {
-        // It had no lair to clear, so nothing is learnt from it; but it was carrying something.
-        this.satchel.leaveOne(at.x, at.y, this.t);
         this.say(`${this.fray.strayed()?.name ?? "IT"} IS DEAD`);
         continue;
       }
-      this.satchel.leave(e.pack, at.x, at.y);
       this.cleared.add(e.pack);
-      const learnt = this.satchel.learn(this.cleared.size);
-      if (learnt) {
-        this.cue("bless");
-        this.found = { spell: this.satchel.known - 1, at: this.t };
-        this.word = { text: `NEW SPELL   PRESS ${this.satchel.known} FOR ${SPELLS[this.satchel.known - 1].name}`, until: this.t + 6 };
-      } else this.say(e.pack === "gate" ? "THE GATE IS OPEN" : "ALL IS QUIET");
+      this.say(e.pack === "gate" ? "THE GATE IS OPEN" : "ALL IS QUIET");
       if (TITLES[e.pack]) this.next = `${TITLES[e.pack]} IS DEAD${WITH_THEM_GONE[e.pack] ?? ""}`;
       // Up is the way to go now, unless it is the egg she came for.
       if (e.pack === "crown" && this.goal !== "egg" && !this.errands.heard("coal")) this.goal = "coal";
@@ -1846,7 +1868,6 @@ export class Game {
     // What she had cleared from about where she wakes does not wake with her.
     if (this.camp) this.fray.resume([], this.fray.near(this.cam.x, this.cam.y, CAMP_CLEAR, this.camp.dead), this.t);
     else this.fray.restore();
-    this.satchel.restore();
     this.drops.restore();
     this.waves = [];
     this.word = null;
@@ -2246,12 +2267,10 @@ export class Game {
       this.mage.still();
       if (what.kind === "bless") this.mage.heal();
       if (told?.settles) {
-        this.satchel.add();
-        this.mage.heal();
+        this.next = this.settleUp(told.settles, actor);
         const { item } = told.settles;
         if (item) this.carried.splice(this.carried.indexOf(item), 1);
         this.count();
-        this.next = told.settles.gives ? told.settles.gives : this.satchel.known > 1 ? "A SCROLL OF EACH KIND" : "A FLAME SCROLL";
       } else if (told?.first && !early) this.next = "FOLLOW THE GOLD MARK";
       else if (news && !this.gates.isOpen("tower") && !this.gates.may("tower")) {
         this.next = "THE BLACK TOWER IS SEALED";
@@ -2268,12 +2287,14 @@ export class Game {
       const keeps = KEEPSAKES[actor.id];
       if (keeps) {
         // It is for keeping, and not for carrying to anybody.
-        if (actor.id === SCROLLS) this.satchel.add();
         this.count();
         this.mage.heal();
         this.flare = 0.8;
         this.cue("bless");
         this.next = keeps;
+      } else if (what.gold) {
+        this.grow(what.gold, actor.x, actor.y, actor.stands);
+        this.next = `${what.gold} GOLD`;
       } else this.take(what.item);
     } else if (what.kind === "climb") {
       const rope = this.realm()?.ropes[what.rope];
@@ -2313,6 +2334,32 @@ export class Game {
     } else {
       this.leaveInterior();
     }
+  }
+
+  /**
+   * What he is paid for an errand, done for `by`. It gives back what he is told
+   * of it. Only those who pay in life mend him.
+   */
+  private settleUp(e: Errand, by: Actor): string | null {
+    const spell = e.pays === "scroll" ? this.satchel.giveBest() : null;
+    let told: string | null = null;
+    if (spell) {
+      const i = SPELLS.findIndex((s) => s.id === spell);
+      this.found = { spell: i, at: this.t };
+      told = `A ${SPELLS[i].name} SCROLL   PRESS ${i + 1} TO USE IT`;
+    } else if (e.pays === "life") {
+      this.mage.heal();
+      this.mage.mend(Infinity, this.mage.most());
+      told = "WHOLE AGAIN, AND MORE";
+    } else if (e.pays) {
+      // Or he has no room for another scroll of any kind.
+      const gold = wages(levelOfErrand(e));
+      this.grow(gold, by.x, by.y, by.stands);
+      told = `${gold} GOLD`;
+    }
+    if (!e.gives) return told;
+    if (told) this.news.unshift(told);
+    return e.gives;
   }
 
   /** She has only to come to one of the blue fires to be able to come back to it. */
@@ -2409,6 +2456,11 @@ export class Game {
     return { prompt: actor ? `E   ${actor.label}` : null, hint: this.hint(), dialogue: null };
   }
 
+  /** Whether it is a spell lying loose, and near. */
+  private isWild(d: Drop): boolean {
+    return d.what !== "heart" && d.what !== "gold" && Math.hypot(d.x - this.cam.x, d.y - this.cam.y) < 200;
+  }
+
   /** The fighting keys, one at a time, until she has used each in earnest. */
   private hint(): string | null {
     if (this.word && this.t < this.word.until) return this.word.text;
@@ -2420,6 +2472,7 @@ export class Game {
     if (this.word) return this.word.text;
     if (this.interior) return null;
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
+    if (!this.learned.has(WILD_ONE) && this.drops.lying().some((d) => this.isWild(d))) return "RUN OVER A LOOSE SPELL TO SET IT OFF";
     if (this.fray.hunted()) {
       if (this.t - this.baffled < 3) return this.mage.level < CHARGES_AT ? "SHIELDED   SHOOT AS IT SWINGS" : "SHIELDED   CHARGE UP TO BREAK THROUGH";
       if (this.fray.stirred() === "lamplighter") {
@@ -2607,7 +2660,10 @@ export class Game {
     this.hud.scrolls = this.satchel.held;
     this.hud.known = this.satchel.known;
     this.hud.fresh = this.t - this.found.at < 1.4 ? this.found.spell : -1;
-    this.hud.working = [0, this.mage.ward / WARD_TIME, this.fray.hush / HUSH_TIME, 0];
+    this.hud.working = SPELLS.map(({ id }) => (id === "ward" ? this.mage.ward / WARD_TIME : id === "hush" ? this.fray.hush / HUSH_TIME : 0));
+    this.hud.room = this.satchel.room;
+    this.hud.gold = this.gold;
+    this.hud.richer = this.t - this.paidAt < 1.2;
     this.hud.lifeforce = this.mage.life;
     const { level, along } = standing(this.mage.earned);
     this.hud.level = level;

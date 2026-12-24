@@ -1,14 +1,17 @@
-// What a fight throws up: the hearts and wild spells that things let fall, and
-// the barrels that go up when lightning finds them.
+// What a fight throws up: the hearts, wild spells and gold that things let fall,
+// and the barrels that go up when lightning finds them.
 //
 // A heart gives back a little. A wild spell goes off where it lies, the moment
-// she runs over it: there is no key for it and no keeping it. Neither lies
-// there for long, which is the reason to go and get it.
+// he runs over it: there is no key for it and no keeping it, and nothing to be
+// learnt first. Neither lies there for long, which is the reason to go and get
+// it. Every kind of thing has something of its own that it is likeliest to
+// leave (CARRIES). Gold, and scrolls to keep, are only to be had from big ones.
 
 import { bearingOf, forgives, type Bearing, type Billboard, type CameraState } from "@/lib/rpg/projection";
 import { drawn, type Power } from "@/lib/rpg/icons";
 import { BARREL } from "@/lib/rpg/village";
-import type { Kill } from "@/lib/rpg/combat";
+import type { Kill, Kind } from "@/lib/rpg/combat";
+import type { Spell } from "@/lib/rpg/spells";
 import { clearOf } from "@/lib/rpg/footing";
 import { KEGS } from "@/lib/rpg/world";
 
@@ -19,22 +22,47 @@ export const WILD = { reach: 80, harm: 6, ward: 3.5, hush: 2.4 } as const;
 /** And so is a barrel. */
 export const KEG = { reach: 58, harm: 6 } as const;
 
-/** The chance that a thing killed leaves a wild spell, and that a barrel held one. */
-const KILL_LEAVES = 0.06;
+/**
+ * What each of them is likeliest to have on it, which can be told by looking at
+ * it: goblins and sand devils play with fire, the dead carry shields and so do
+ * statues, wraiths are cold, spiders and ravens have been eating, and whatever
+ * is big and greedy has gold. A small one leaves it loose, to go off when it is run
+ * over; what is worst of its kind has it on a scroll.
+ */
+const CARRIES: Readonly<Record<Kind, Spell | "gold">> = {
+  goblin: "nova", devil: "nova", ghoul: "ward", gargoyle: "ward", wraith: "hush",
+  spider: "mend", raven: "mend", lamplighter: "mend", orc: "gold", troll: "gold", bull: "gold",
+};
+/** The chance of a wild spell from whatever carries one; and of one heart more from what would have a healing one, for which hearts do. */
+const WILDS = 0.35;
+const HEARTIER = 0.06;
 const KEG_HOLDS = 0.15;
 
 /**
- * What is tougher than this is likelier to have something on it, of
- * what would have left nothing: a third of the time for an orc, and nearly
- * always for the great ones. What is no tougher leaves what it always did, or
- * the little fights would pay for themselves.
+ * What is tougher than this is big: likelier to have a heart on it, of what
+ * would have left nothing (a third of the time for an orc, and nearly always for
+ * the great ones), and it may have gold. What is no tougher never has, or the
+ * little fights would pay for themselves.
  */
 const COMMON = 4;
 const LIKELIEST = 0.9;
 const likelier = (tough: number) => Math.min(LIKELIEST, (Math.sqrt(tough) - Math.sqrt(COMMON)) / 3.6);
-/** To somebody with less than this it is a heart. Whole, it is as often a scroll. */
+/** To somebody with more than this left it is only a heart as often as not. */
 const HURT = 0.9;
-const SCROLLS = 0.5;
+const SPARED = 0.5;
+
+/** As tough as this and it is one of the great ones, which there is only ever one of. */
+const GREAT = 17;
+/** The chance of gold from what is greedy, and from any other big one. Those and the ones that go about alone always have it. */
+const GREEDY = 0.8;
+const GILDED = 0.35;
+/** The chance of a scroll from one that goes about alone, and from any other big one. */
+const LONE_READS = 0.35;
+const BIG_READS = 0.08;
+/** A lair he has cleared before has this much of what gold it had, and no scrolls. */
+const STALE_GOLD = 0.25;
+/** What there is on one of so `tough` and such a `level`, with luck anywhere from 0 to 1. */
+const goldOn = (tough: number, level: number, luck: number) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 16);
 
 /** Half of one, and a little over: what a bolt cannot get past. */
 const KEG_WIDE = 9;
@@ -42,8 +70,9 @@ const KEG_WIDE = 9;
 const REACH = 17;
 /** Out of the body and on to the ground, before it can be taken. */
 const FALLS = 0.45;
-const LASTS = 16;
-const HEART_LASTS = 26;
+const LASTS: Readonly<Record<Power, number>> = { nova: 13, ward: 13, hush: 13, mend: 13, heart: 26, gold: 45 };
+/** Gold need only be come near. */
+const GOLD_REACH = 26;
 /** It gutters for this long at the end. */
 const GOING = 4;
 /** A barrel is there again after this, if she is elsewhere. */
@@ -54,6 +83,8 @@ const FUSE = 0.13;
 
 export interface Drop {
   what: Power;
+  /** How much of it, if it is gold. */
+  worth: number;
   x: number;
   y: number;
   /** Where it came from, to be seen coming. */
@@ -91,36 +122,43 @@ export class Drops {
   }
 
   /**
-   * Something has died. What it leaves goes by how badly she needs it, and by
-   * how much there was of it; `wild` are the spells she knows, and what a flame
-   * killed leaves none, or one would pay for the next for ever. True if what it
-   * had was a scroll, which is the satchel's to lay down.
+   * Something has died. What it leaves goes by what it was, how much of it there
+   * was, and for hearts how badly he needs one. What a flame killed leaves no
+   * other, or one would pay for the next for ever. `stale` is out of a lair he
+   * has cleared before. It gives back what scroll there was on it, if any that
+   * he `reads`, which is the satchel's to lay down.
    */
-  slain({ x, y, tough, byFlame, lone }: Omit<Kill, "pack">, life: number, wild: readonly Power[], her: { x: number; y: number }, t: number): boolean {
+  slain({ x, y, kind, tough, level, byFlame, lone }: Omit<Kill, "pack">, stale: boolean, life: number, reads: (s: Spell) => boolean, her: { x: number; y: number }, t: number): Spell | null {
     this.dry++;
+    const own = CARRIES[kind];
+    const big = tough > COMMON;
+    const great = tough >= GREAT;
     const luck = this.roll();
-    const heart = (life > 0.9 ? 0.08 : 0.2 + (1 - life) * 0.34) + (life < 0.6 ? this.dry * 0.05 : 0);
+    const heart = (life > 0.9 ? 0.08 : 0.2 + (1 - life) * 0.34) + (life < 0.6 ? this.dry * 0.05 : 0) + (own === "mend" ? HEARTIER : 0);
     if (luck < heart) this.drop("heart", x, y, her, t);
-    else if (!byFlame && luck < heart + KILL_LEAVES && wild.length > 0) this.drop(this.pick(wild), x, y, her, t);
-    else if (tough > COMMON && this.roll() < likelier(tough)) {
-      if (life >= HURT && !byFlame && !lone && this.roll() < SCROLLS) return true;
-      this.drop("heart", x, y, her, t);
+    else if (own !== "gold" && own !== "mend" && !byFlame && luck < heart + WILDS) this.drop(own, x, y, her, t);
+    else if (big && this.roll() < likelier(tough) && (life < HURT || this.roll() < SPARED)) this.drop("heart", x, y, her, t);
+    if (!big) return null;
+    if (lone || great || this.roll() < (own === "gold" ? GREEDY : GILDED)) {
+      this.drop("gold", x, y, her, t, Math.max(1, Math.round(goldOn(tough, level, this.roll()) * (stale ? STALE_GOLD : 1))));
     }
-    return false;
+    if (stale || own === "gold" || !reads(own)) return null;
+    return this.roll() < (lone ? LONE_READS : great ? 1 : BIG_READS) ? own : null;
   }
 
-  private pick(wild: readonly Power[]): Power {
-    // The flame is what they mostly carry.
-    return this.roll() < 0.5 ? wild[0] : wild[Math.floor(this.roll() * wild.length)];
+  /** What a barrel holds is mostly fire. */
+  private pick(): Spell {
+    const luck = this.roll();
+    return luck < 0.6 ? "nova" : luck < 0.8 ? "ward" : "hush";
   }
 
-  private drop(what: Power, x: number, y: number, her: { x: number; y: number }, t: number): void {
-    this.dry = 0;
+  private drop(what: Power, x: number, y: number, her: { x: number; y: number }, t: number, worth = 0): void {
+    if (what !== "gold") this.dry = 0;
     // A thing that dies on a wall must not leave it up there.
     const at = clearOf(x, y, her);
     const a = this.roll() * Math.PI * 2;
     const to = clearOf(at.x + Math.cos(a) * 9, at.y + Math.sin(a) * 9, at);
-    this.list.push({ what, x: to.x, y: to.y, fromX: x, fromY: y, at: t });
+    this.list.push({ what, worth, x: to.x, y: to.y, fromX: x, fromY: y, at: t });
   }
 
   /**
@@ -157,11 +195,11 @@ export class Drops {
   }
 
   /** It goes up, and leaves what was in it. */
-  burst(k: Keg, wild: readonly Power[], life: number, t: number): void {
+  burst(k: Keg, life: number, t: number): void {
     k.gone = t;
     k.lit = null;
     const luck = this.roll();
-    if (luck < KEG_HOLDS) this.drop(this.pick(wild), k.x, k.y, k, t);
+    if (luck < KEG_HOLDS) this.drop(this.pick(), k.x, k.y, k, t);
     else if (luck < KEG_HOLDS + (life < 0.9 ? 0.3 : 0.1)) this.drop("heart", k.x, k.y, k, t);
   }
 
@@ -174,13 +212,13 @@ export class Drops {
   }
 
   /** Whatever she has run over. Hearts are left lying if she has no `room` for one. */
-  taken(x: number, y: number, room: boolean, t: number): Power[] {
-    const got: Power[] = [];
+  taken(x: number, y: number, room: boolean, t: number): Drop[] {
+    const got: Drop[] = [];
     this.list = this.list.filter((d) => {
       const age = t - d.at;
-      if (age > (d.what === "heart" ? HEART_LASTS : LASTS)) return false;
-      if (age < FALLS || Math.hypot(d.x - x, d.y - y) > REACH || (d.what === "heart" && !room)) return true;
-      got.push(d.what);
+      if (age > LASTS[d.what]) return false;
+      if (age < FALLS || Math.hypot(d.x - x, d.y - y) > (d.what === "gold" ? GOLD_REACH : REACH) || (d.what === "heart" && !room)) return true;
+      got.push(d);
       return false;
     });
     return got;
@@ -203,15 +241,16 @@ export class Drops {
     }
     for (const d of this.list) {
       const age = t - d.at;
-      const left = (d.what === "heart" ? HEART_LASTS : LASTS) - age;
+      const left = LASTS[d.what] - age;
       if (left < GOING && Math.floor(t * 9) & 1) continue;
       const p = Math.min(1, age / FALLS);
       out.push({
         x: d.fromX + (d.x - d.fromX) * p,
         y: d.fromY + (d.y - d.fromY) * p,
         sprite: drawn(d.what, "bare"),
-        height: d.what === "heart" ? 10 : 13,
-        elevate: 3 + Math.sin(p * Math.PI) * 17 + Math.sin(t * 5 + d.x) * 1.2,
+        height: d.what === "heart" ? 10 : d.what === "gold" ? 11 : 13,
+        // Gold lies where it fell. The rest hang in the air.
+        elevate: Math.sin(p * Math.PI) * 17 + (d.what === "gold" ? 0 : 3 + Math.sin(t * 5 + d.x) * 1.2),
         glow: true,
       });
     }
