@@ -575,7 +575,9 @@ export class SoundPlayer {
       this.under = this.ctx.createGain();
       this.under.connect(this.out);
     }
-    if (this.ctx.state === "suspended" && !document.hidden) void this.ctx.resume();
+    // Not only "suspended": some browsers call it "interrupted" when the sound is taken off
+    // them, as by headphones going to another machine, and that is not woken by itself.
+    if (this.ctx.state !== "running" && !document.hidden) void this.ctx.resume();
   }
 
   /** Nothing should go on playing in a tab nobody is looking at. */
