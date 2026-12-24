@@ -1,7 +1,7 @@
 // Items you can carry off, and the marker that says "leave here".
 // String bitmaps, one char per pixel, '.' transparent.
 
-import { B, BB, BC, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BR, BW, BY, C, K, R, W, Y } from "@/lib/rpg/palette";
 import { sprite, type Sprite } from "@/lib/rpg/screen";
 
 /**
@@ -115,28 +115,6 @@ export const ITEM_KEY = sprite(
 // indistinguishable. The ley-pool underneath does the marking instead.
 
 /**
- * A rolled vellum scroll tied with a faded ribbon.
- * (14x12)
- */
-export const ITEM_SCROLL = sprite(
-  [
-    "..WWWWWWWWWWW.",
-    ".WWWWWWWmmWWWW",
-    "WkkkWWkWmmWcWW",
-    "WkWkWkWWmmWWcW",
-    "WkkkWWkWmmWWWW",
-    "WWWWWkWWmmWcWW",
-    "WkWWWkWWmmWWWk",
-    "kkkWkkkWmmkWkk",
-    ".kkkkkkkmmkkk.",
-    "........mm....",
-    ".......mm.....",
-    "......mm......",
-  ],
-  { W: W, k: K, m: M, c: C },
-);
-
-/**
  * The way out: a round-arched doorway of solid stone flooded with
  * ley-light, a white-hot seam down its centre, the glow spilling out
  * across the flags. Meant to be unmistakable from across a dark chamber.
@@ -203,6 +181,24 @@ export const ITEM_LANTERN = sprite(
     ".kddddddddk.",
     "..kmmmmmmk..",
     "...kkkkkk...",
+  ],
+  METAL,
+);
+/** A bag of money, tied at the neck, with a coin out of it. */
+export const ITEM_PURSE = sprite(
+  [
+    "....kkkkk.....",
+    "...kmlmlmk....",
+    "....kwffk.....",
+    "...kddddddk...",
+    "..kmllwllmdk..",
+    ".kmllwllllmdk.",
+    ".kmlwlllllmdk.",
+    "kmllwllllllmdk",
+    "kmlllllllllmdk",
+    "kmmlllllllmmdk",
+    ".kdmmmmmmmddk.",
+    "..kkkkkkkkkk..",
   ],
   METAL,
 );

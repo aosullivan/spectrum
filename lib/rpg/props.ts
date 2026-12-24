@@ -155,6 +155,8 @@ export const BIG_SKULL: typeof LEY_FONT = { ...LEY_FONT };
 export const RAG_POST: typeof LEY_FONT = { ...LEY_FONT };
 export const PALM: typeof LEY_FONT = { ...LEY_FONT };
 export const TENT: typeof LEY_FONT = { ...LEY_FONT };
+/** The tinker's, with all she has to sell on it. */
+export const HANDCART: typeof LEY_FONT = { ...LEY_FONT };
 /** What comes up in the enchanted forest instead of grass. */
 export const BELLS_BLUE: typeof LEY_FONT = { ...LEY_FONT };
 export const BELLS_ROSE: typeof LEY_FONT = { ...LEY_FONT };

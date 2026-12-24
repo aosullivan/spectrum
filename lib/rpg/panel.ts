@@ -5,14 +5,17 @@
 // It is drawn after the attribute pass, so the full Spectrum palette remains
 // available for crisp runes and status lights.
 
-import { glyph } from "@/lib/rpg/assets";
 import { lowMoon, lowSun, sixteenBit } from "@/lib/rpg/look";
-import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { EDGE_DARK, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
 import { drawn } from "@/lib/rpg/icons";
-import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
-import { B, BC, BG, BW, BY, C, G, K, M, R, T, W, Y } from "@/lib/rpg/palette";
+import { SPELLS, spellInks } from "@/lib/rpg/spells";
+import { B, BC, BR, BW, BY, C, K, M, R, T, W, Y } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen, type Sprite } from "@/lib/rpg/screen";
 import { drawDial, type DialState } from "@/lib/rpg/dial";
+import { textWidth } from "@/lib/rpg/assets";
+import { drawText } from "@/lib/rpg/text";
+
+export { drawText };
 
 /**
  * The panel's own colours: the frames round things, not the things. Under the
@@ -41,33 +44,21 @@ export interface PanelState extends DialState {
   t: number;
   /** What her life was a moment ago, catching up with what it is. */
   trail: number;
-  /** 0..1. */
+  /** 1 is full. Hearts can take it past that. */
   lifeforce: number;
+  /** His own, from 1 to 50, how far he is on to the next, 0 to 1, and whether it has just gone up. */
+  level: number;
+  along: number;
+  risen: boolean;
   /** 0..1. */
   power: number;
   gems: readonly boolean[];
   carried: readonly string[];
-}
-
-export function drawText(
-  s: Screen,
-  str: string,
-  x: number,
-  y: number,
-  scale: number,
-  colour: number,
-): void {
-  if (sixteenBit() && colour !== DROP) drawText(s, str, x + 1, y + 1, scale, DROP);
-  let cx = x;
-  for (const ch of str) {
-    const g = glyph(ch, colour);
-    if (g) {
-      s.blit(g, cx, y, scale);
-      cx += (g.w + 1) * scale;
-    } else {
-      cx += 4 * scale;
-    }
-  }
+  /** How many of each scroll there is room for. */
+  room: number;
+  /** What he has to spend, and whether he has just come by some of it. */
+  gold: number;
+  richer: boolean;
 }
 
 /** Black panel with a thin coloured border and bright corner pins. */
@@ -94,6 +85,9 @@ export function drawWindow(
   s.px(x + w - 1, y + h - 1, BW);
 }
 
+/** On and off, for what wants looking at. */
+export const beating = (t: number): boolean => (Math.floor(t * 6) & 1) === 0;
+
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
 /** Compass point for a yaw. Yaw 0 faces north; the area map draws it. */
@@ -104,6 +98,23 @@ export function headingOf(yaw: number): string {
 }
 
 // --------------------------------------------------------------- trinkets
+
+const COIN = [".yyy.", "yYwYo", "yYYYo", "yYYYo", ".ooo."];
+/** A coin, small enough to go beside a number. */
+export function drawCoin(s: Screen, x: number, y: number): void {
+  COIN.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) if (row[i] !== ".") s.px(x + i, y + j, row[i] === "w" ? BW : row[i] === "Y" ? BY : row[i] === "y" ? Y : R);
+  });
+}
+
+/** What he has to spend, on a tab standing up off the panel at the left. */
+export function drawPurse(s: Screen, p: PanelState): void {
+  const text = String(p.gold);
+  const w = textWidth(text, 1) + 15;
+  drawWindow(s, 2, HUD_TOP - 11, w, 12);
+  drawCoin(s, 6, HUD_TOP - 8);
+  drawText(s, text, 13, HUD_TOP - 8, 1, p.richer && beating(p.t) ? BW : BY);
+}
 
 export function drawGems(s: Screen, x: number, y: number, lit: readonly boolean[]): void {
   for (let i = 0; i < lit.length; i++) {
@@ -184,6 +195,7 @@ export function faint(of: Sprite, ink: number, bed = K): Sprite {
  */
 export function drawPanel(s: Screen, p: PanelState): void {
   const { line, edge, lit } = chrome();
+  drawPurse(s, p);
   s.rect(0, HUD_TOP, SCREEN_W, 40, K);
   s.rect(0, HUD_TOP, SCREEN_W, 1, lit);
   s.rect(0, 191, SCREEN_W, 1, lit);
@@ -211,14 +223,17 @@ export function drawPanel(s: Screen, p: PanelState): void {
     drawText(s, String(i + 1), x + 4, 159, 2, n > 0 ? BW : line);
     const art = drawn(id, "bare");
     s.blit(n > 0 ? art : faint(art, line), x + 14, 155 + ((18 - art.h) >> 1));
-    for (let k = 0; k < MOST; k++) {
-      s.rect(x + 33 + k * 6, 161, 5, 7, k < n ? ink : line);
-      if (k >= n) s.rect(x + 34 + k * 6, 162, 3, 5, K);
+    for (let k = 0; k < p.room; k++) {
+      const [px, wide] = p.room > 3 ? [x + 32 + k * 5, 4] : [x + 33 + k * 6, 5];
+      s.rect(px, 161, wide, 7, k < n ? ink : line);
+      if (k >= n) s.rect(px + 1, 162, wide - 2, 5, K);
     }
     if (p.working[i] > 0) s.rect(x + 1, 172, Math.max(1, Math.round(50 * p.working[i])), 1, BW);
   });
 
-  drawText(s, "LIFEFORCE", 4, 179, 1, W);
+  drawText(s, `LIFE LV${p.level}`, 4, 178, 1, p.risen && beating(p.t) ? BY : W);
+  s.rect(4, 186, 44, 1, line);
+  s.rect(4, 186, Math.round(44 * p.along), 1, BY);
   s.rect(52, 177, 134, 12, K);
   s.rect(52, 177, 134, 1, W);
   s.rect(52, 188, 134, 1, W);
@@ -231,15 +246,17 @@ export function drawPanel(s: Screen, p: PanelState): void {
 
   const segments = 13;
   const filled = Math.max(0, Math.min(segments, p.lifeforce * segments));
+  const over = Math.round((p.lifeforce - 1) * segments);
   for (let i = 0; i < segments; i++) {
     const sx = 54 + i * 10;
     if (i + 1 <= filled) {
-      s.rect(sx, 181, 8, 5, G);
-      s.rect(sx, 181, 8, 1, BG);
+      // What is over a full rail of it puts a light along the top of the first of them.
+      s.rect(sx, 181, 8, 5, BR);
+      if (i < over) s.rect(sx, 181, 8, 2, BW);
     } else if (i < filled) {
       for (let py = 0; py < 5; py++) {
         for (let px = 0; px < 8; px++) {
-          if (((px + py) & 1) === 0) s.px(sx + px, 181 + py, G);
+          if (((px + py) & 1) === 0) s.px(sx + px, 181 + py, BR);
         }
       }
     } else {

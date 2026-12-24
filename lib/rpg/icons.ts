@@ -3,13 +3,13 @@
 // that nobody has to remember what a colour stood for.
 
 import { sixteenBit } from "@/lib/rpg/look";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, R, T, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, BW, BY, C, K, R, T, W, Y } from "@/lib/rpg/palette";
 import { sprite, type Sprite } from "@/lib/rpg/screen";
 import { mixInk } from "@/lib/rpg/sixteen";
 import type { Spell } from "@/lib/rpg/spells";
 
-/** The spells, and the one thing that is not a spell. */
-export type Power = Spell | "heart";
+/** The spells, and what is not a spell. */
+export type Power = Spell | "heart" | "gold";
 
 /** A ball of fire with its tongues going up. */
 const FLAME = [
@@ -90,7 +90,7 @@ const HEART = [
   ".......k.......",
 ];
 
-/** A cross in a leaf's green: what mends. */
+/** A cross, in the red that life is everywhere: what mends. */
 const CROSS = [
   "....kkkkkkk....",
   "....kwIIIDk....",
@@ -109,7 +109,24 @@ const CROSS = [
   "....kkkkkkk....",
 ];
 
-const SHAPES: Record<Power, readonly string[]> = { nova: FLAME, ward: SHIELD, hush: FLAKE, mend: CROSS, heart: HEART };
+/** Three coins: one up on its edge, and two lying flat at the foot of it. */
+const COINS = [
+  "......kkkkk......",
+  "....kkwYYYYkk....",
+  "...kwwYYYYYYyk...",
+  "...kwYYyyyYYyk...",
+  "..kwYYyYYYyYYyk..",
+  "..kYYYyYYYyYYyk..",
+  "..kYYYyYYYyYYyk..",
+  "...kYYYyyyYYyk...",
+  ".kkkkYYYYYYykkkk.",
+  "kYwwYkkyyykkYwwYk",
+  "kYYYYYykkkyYYYYYk",
+  "kyyyyyyk.kyyyyyyk",
+  ".kkkkkk...kkkkkk.",
+];
+
+const SHAPES: Record<Power, readonly string[]> = { nova: FLAME, ward: SHIELD, hush: FLAKE, mend: CROSS, heart: HEART, gold: COINS };
 
 function inksOf(p: Power): Record<string, number> {
   const all = { ".": T, k: K, w: BW };
@@ -122,9 +139,11 @@ function inksOf(p: Power): Record<string, number> {
     case "hush":
       return { ...all, i: deep ? mixInk(BM, BB) : BB };
     case "mend":
-      return { ...all, I: BG, D: G };
+      return { ...all, I: BR, D: R };
     case "heart":
       return { ...all, I: BR, D: R };
+    case "gold":
+      return { ...all, y: deep ? mixInk(Y, R) : Y, Y: BY };
   }
 }
 
@@ -151,7 +170,7 @@ function scroll(icon: readonly string[]): string[] {
 }
 
 /** What stands for an outline on white. */
-const DARK: Record<Power, number> = { nova: R, ward: B, hush: B, mend: G, heart: R };
+const DARK: Record<Power, number> = { nova: R, ward: B, hush: B, mend: R, heart: R, gold: R };
 
 const made = new Map<string, Sprite>();
 

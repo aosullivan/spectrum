@@ -127,6 +127,8 @@ export const STALLS: readonly Stall[] = [
 ];
 export const STALL = { w: 40, d: 14, top: 12, eave: 30, ridge: 38 } as const;
 export const FOUNTAIN = { x: 1172, y: 118, r: 21, lip: 9 } as const;
+/** Outside the west gate, where the road comes in: the tinker is not let past it, and neither is her cart. */
+export const TINKER_POS = { x: 846, y: 172 } as const;
 /** Lamps on posts, where the ways meet. */
 export const LAMPS: ReadonlyArray<readonly [number, number]> = [
   [1072, 172], [1072, 72], [1292, 172], [940, 154], [1010, 102], [1066, 316],

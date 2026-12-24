@@ -21,6 +21,8 @@ export type Cue =
   | "page"
   | "take"
   | "bless"
+  // A level come to.
+  | "level"
   | "map"
   | "stairs"
   // Off the ground, and on it again.
@@ -44,6 +46,7 @@ export type Cue =
   // A barrel going up, a heart, and a gate that will not open.
   | "burst"
   | "heart"
+  | "coins"
   | "barred"
   // Scrolls: finding one, and each of the four being read.
   | "scroll"
@@ -160,6 +163,16 @@ const CUES: Record<Cue, Program> = {
       { hz: note(-12), vol: Math.min(10, n * 0.5) * Math.min(1, (90 - n) / 40) },
     ],
   },
+  // Up, and up again, and then all of it at once.
+  level: {
+    frames: 74,
+    gain: 0.32,
+    at: (n) => [
+      tune(n, [0, 4, 7, 12, 7, 12, 16, 24], 4, 14, n < 32 ? 1 : 0.32),
+      n < 32 ? { hz: note(n < 16 ? 0 : 5), vol: 7 } : { hz: note(16) + Math.sin(n) * 3, vol: fade(n - 32, 11, 0.27) },
+      n < 32 ? { vol: 0 } : { hz: note(0), vol: fade(n - 32, 11, 0.26) },
+    ],
+  },
   map: {
     frames: 8,
     gain: 0.16,
@@ -211,6 +224,12 @@ const CUES: Record<Cue, Program> = {
     ],
   },
   heart: { frames: 14, gain: 0.24, at: (n) => [tune(n, [15, 22], 4, 13, 1.1), { hz: note(3), vol: fade(n, 8, 0.7) }] },
+  // Two or three of them, one on another.
+  coins: {
+    frames: 13,
+    gain: 0.2,
+    at: (n) => [tune(n, [31, 36, 34, 38], 3, 11, 1.6), { hz: note(43), vol: n % 3 === 0 ? fade(n, 8, 0.6) : 0 }],
+  },
   barred: {
     frames: 20,
     gain: 0.3,
@@ -556,7 +575,9 @@ export class SoundPlayer {
       this.under = this.ctx.createGain();
       this.under.connect(this.out);
     }
-    if (this.ctx.state === "suspended" && !document.hidden) void this.ctx.resume();
+    // Not only "suspended": some browsers call it "interrupted" when the sound is taken off
+    // them, as by headphones going to another machine, and that is not woken by itself.
+    if (this.ctx.state !== "running" && !document.hidden) void this.ctx.resume();
   }
 
   /** Nothing should go on playing in a tab nobody is looking at. */

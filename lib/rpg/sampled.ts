@@ -89,6 +89,18 @@ const PATCHES: Record<Cue, Patch> = {
       { say: "bell", at: 0.95, len: 0.9, hz: step(36), vol: 0.22, release: 0.6 },
     ],
   },
+  level: {
+    gain: 0.36,
+    notes: [
+      ...run("harp", [0, 4, 7, 12, 16, 19, 24], 0.07, 0.6),
+      ...[-12, 0, 7, 12, 16].map(
+        (n): Note => ({ say: "string", at: 0.46, len: 1.1, hz: step(n), vol: 0.4, attack: 0.05, release: 0.7, vibrato: 0.006 }),
+      ),
+      { say: "bell", at: 0.46, len: 1.1, hz: step(28), vol: 0.4, release: 0.7 },
+      { say: "bell", at: 0.62, len: 1, hz: step(36), vol: 0.24, release: 0.7 },
+      { say: "drum", at: 0.45, len: 0.3, hz: 120, to: 60, vol: 0.7 },
+    ],
+  },
   map: {
     gain: 0.16,
     notes: [
@@ -227,6 +239,7 @@ const PATCHES: Record<Cue, Patch> = {
     ],
   },
   heart: { gain: 0.26, notes: [...run("harp", [15, 22], 0.07, 0.4, 0.9), { say: "flute", len: 0.22, hz: step(15), vol: 0.35, attack: 0.02, release: 0.15 }] },
+  coins: { gain: 0.22, notes: [...run("bell", [34, 39, 36, 41], 0.045, 0.16, 0.7)] },
   barred: {
     gain: 0.34,
     notes: [0, 0.19].flatMap((at): Note[] => [

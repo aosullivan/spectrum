@@ -1,16 +1,18 @@
-// The scrolls: spells she can only cast as often as she has found them.
+// The scrolls: spells he can only cast as often as he has found them.
 //
-// She begins knowing one, the ring of flame, and comes to the others by
-// clearing lairs; until then nobody is asked to remember a key for them, and
-// none of them is to be found. They lie about the moor and the last of a band
-// to fall leaves one behind.
+// There are four, the strongest last, and he comes to each by getting stronger
+// himself: until then nobody is asked to remember a key for it, and no scroll
+// of it is to be found. How many of a kind he has room for goes by his level
+// as well. They are for getting out of trouble, and there are few of them: some
+// lie about, the worst of what he can kill has one on it, and those who know
+// anything about magic pay in them.
 // Walking over one is enough to take it, and casting it uses it up. What each
 // spell does to the world is the game's business and the fray's; this is what
 // there is of them, and where.
 
 import { sixteenBit } from "@/lib/rpg/look";
 import { drawn } from "@/lib/rpg/icons";
-import { B, BB, BC, BG, BM, BR, C, G, M, R } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, C, M, R } from "@/lib/rpg/palette";
 import type { Billboard } from "@/lib/rpg/projection";
 import { mixInk } from "@/lib/rpg/sixteen";
 
@@ -22,34 +24,39 @@ export const SPELLS: ReadonlyArray<{
   /** What the panel calls it, and what its scroll is called. */
   name: string;
 }> = [
-  { id: "nova", name: "FLAME" },
   { id: "ward", name: "SHIELD" },
-  { id: "hush", name: "FREEZE" },
   { id: "mend", name: "HEAL" },
+  { id: "hush", name: "FREEZE" },
+  { id: "nova", name: "FLAME" },
 ];
 
-/** How many different lairs she must have cleared to know each of them. */
-export const LEARNT_AT = [0, 2, 5, 9] as const;
+/** The level from which he can read each of them. */
+export const READS_AT = [1, 6, 11, 16] as const;
+/** No more than this many of a colour, however strong he is. */
+export const MOST = 3;
+/** And how many of each he has room for, from which level. */
+const ROOM: ReadonlyArray<readonly [level: number, of: number]> = [[1, 1], [8, 2], [15, MOST]];
+
+/** How many of them somebody of `level` can read, from the first. */
+export const readsAt = (level: number): number => READS_AT.filter((at) => level >= at).length;
+/** How many of each he can carry. */
+export const roomAt = (level: number): number => ROOM.reduce((most, [from, of]) => (level >= from ? of : most), 1);
 
 /**
  * The light and the deep of each one's colour, which must look like the name it
  * is called by: this palette's bright blue is a violet and its magenta is pink.
  */
 export function spellInks(i: number): { ink: number; deep: number } {
-  if (sixteenBit()) {
-    if (i === 1) return { ink: mixInk(BC, BB), deep: mixInk(BB, C) };
-    if (i === 2) return { ink: mixInk(BM, BB), deep: mixInk(M, B) };
+  const deep = sixteenBit();
+  switch (SPELLS[i].id) {
+    case "ward":
+      return deep ? { ink: mixInk(BC, BB), deep: mixInk(BB, C) } : { ink: BC, deep: C };
+    case "hush":
+      return deep ? { ink: mixInk(BM, BB), deep: mixInk(M, B) } : { ink: BB, deep: B };
+    default:
+      return { ink: BR, deep: R };
   }
-  return [
-    { ink: BR, deep: R },
-    { ink: BC, deep: C },
-    { ink: BB, deep: B },
-    { ink: BG, deep: G },
-  ][i];
 }
-
-/** No more than this many of a colour. */
-export const MOST = 3;
 
 /** How far the blast goes, how fast, and what it takes off whatever is right beside her. */
 export const BLAST_REACH = 120;
@@ -65,52 +72,25 @@ export const HUSH_TIME = 4;
 export const HUSH_REACH = 170;
 
 const FOUND = 17;
-/** One that was taken lies there again this long after, if she is elsewhere. */
-const AGAIN_AFTER = 900;
+/** One that was taken lies there again this long after, if he is elsewhere: long enough that nobody waits for it. */
+const AGAIN_AFTER = 2700;
 const AGAIN_BEYOND = 460;
 
-/** Where they lie. The first is on the road, where she cannot but find it. */
-const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
-  ["nova", 8, 159],
-  ["mend", -59, 823],
-  ["ward", 163, 908],
-  ["hush", 540, 1274],
-  ["mend", -77, 1586],
-  ["ward", 247, 1805],
-  ["hush", -799, 1175],
-  ["mend", 556, 2029],
-  // Along the ways out, and by the places that are worth getting to.
-  ["nova", -1645, 1253],
-  ["mend", -2195, 1218],
-  ["ward", -2957, 1400],
-  ["hush", -2850, 1850],
-  ["nova", 2146, 1291],
-  ["mend", 2730, 1411],
-  ["ward", 3146, 1650],
-  ["hush", 3761, 1785],
-  ["mend", 42, 3710],
-  ["ward", 116, 4253],
-  ["hush", 533, 4485],
-];
-
 /**
- * What the last of a lair leaves behind, for the ones that are hard to beat; the
- * rest leave nothing. A spell is for getting out of trouble. When every lair
- * paid for the next with a flame, there was no trouble.
+ * Where they lie. The first is on the road, where he cannot but find it, and
+ * the rest by the places that are worth getting to.
  */
-const LEFT_BY: Readonly<Record<string, Spell>> = {
-  camp: "nova",
-  graves: "hush",
-  gate: "ward",
-  sunken: "hush",
-  brood: "mend",
-  barrows: "ward",
-  giant: "mend",
-  raiders: "nova",
-  king: "mend",
-  watchers: "hush",
-  frost: "ward",
-};
+const LYING: ReadonlyArray<readonly [Spell, number, number]> = [
+  ["ward", 8, 159],
+  ["mend", -77, 1586],
+  ["hush", 540, 1274],
+  ["ward", -2957, 1400],
+  ["hush", -2195, 1218],
+  ["mend", 2730, 1411],
+  ["nova", 3761, 1785],
+  ["ward", 42, 3710],
+  ["nova", 533, 4485],
+];
 
 interface Scroll {
   spell: Spell;
@@ -118,60 +98,58 @@ interface Scroll {
   y: number;
   /** When it was taken, if it was. */
   taken: number | null;
-  /** Left by something she killed: once taken it is gone for good. */
+  /** Left by something he killed: once taken it is gone for good. */
   dropped: boolean;
 }
 
 const slot = (spell: Spell) => SPELLS.findIndex((s) => s.id === spell);
+/** The order they were in before 25 December 2026, for what was written down then. */
+const ONCE: readonly Spell[] = ["nova", "ward", "hush", "mend"];
 
 export class Satchel {
-  /** How many of each she has, in the order of SPELLS. */
+  /** How many of each he has, in the order of SPELLS. */
   readonly held = [0, 0, 0, 0];
-  /** How many of SPELLS she knows, from the first. Nothing takes that away. */
-  known = 1;
-  private scrolls: Scroll[] = [];
+  private scrolls: Scroll[] = LYING.map(([spell, x, y]) => ({ spell, x, y, taken: null, dropped: false }));
+  private readonly level: () => number;
+  /** How many more of each there is room for than his level says (wares.ts). */
+  more = 0;
 
-  constructor() {
-    this.restore();
+  constructor(level: () => number) {
+    this.level = level;
   }
 
-  /** What the lairs she has cleared have taught her: a spell, or nothing new. */
-  learn(cleared: number): Spell | null {
-    if (this.known >= SPELLS.length || cleared < LEARNT_AT[this.known]) return null;
-    const { id } = SPELLS[this.known];
-    this.held[this.known++] = 1;
-    return id;
+  /** How many of SPELLS he can read, from the first. */
+  get known(): number {
+    return readsAt(this.level());
+  }
+  /** And how many of each he has room for. */
+  get room(): number {
+    return roomAt(this.level()) + this.more;
   }
 
-  /** The ones she knows, in order. */
-  knows(): Spell[] {
-    return SPELLS.slice(0, this.known).map((s) => s.id);
+  reads(spell: Spell): boolean {
+    return slot(spell) < this.known;
   }
 
-  /** She has none, and they all lie where they did. */
-  restore(): void {
-    this.held.fill(0);
-    this.scrolls = LYING.map(([spell, x, y]) => ({ spell, x, y, taken: null, dropped: false }));
+  /** One left at (x, y) by something that is dead. */
+  lay(spell: Spell, x: number, y: number): void {
+    this.scrolls.push({ spell, x, y, taken: null, dropped: true });
   }
 
-  /** The last of a band has fallen here. What she could not read is not there. */
-  leave(pack: string, x: number, y: number): void {
-    const spell = LEFT_BY[pack];
-    if (spell && slot(spell) < this.known) this.scrolls.push({ spell, x, y, taken: null, dropped: true });
+  /** One more of it, if he can read it and there is room. False if not. */
+  give(spell: Spell): boolean {
+    const i = slot(spell);
+    if (!this.reads(spell) || this.held[i] >= this.room) return false;
+    this.held[i]++;
+    return true;
   }
 
-  /** One of those she can read, left at (x, y) by something that kept no lair. */
-  leaveOne(x: number, y: number, t: number): void {
-    const { id } = SPELLS[Math.floor(t * 10) % this.known];
-    this.scrolls.push({ spell: id, x, y, taken: null, dropped: true });
+  /** The strongest that he can read and has room for, given to him; or null if there is none. */
+  giveBest(): Spell | null {
+    return SPELLS.map((s) => s.id).findLast((id) => this.give(id)) ?? null;
   }
 
-  /** One more of each that she can read. It is what people pay in. */
-  add(): void {
-    for (let i = 0; i < this.known; i++) this.held[i] = Math.min(MOST, this.held[i] + 1);
-  }
-
-  /** Which of those that lie about she has taken, and how long ago. */
+  /** Which of those that lie about he has taken, and how long ago. */
   ages(t: number): (number | null)[] {
     return LYING.map(([, x, y]) => {
       const s = this.scrolls.find((q) => !q.dropped && q.x === x && q.y === y);
@@ -179,11 +157,23 @@ export class Satchel {
     });
   }
 
-  /** As it was when it was written down. */
-  resume(held: readonly number[], known: number, ages: readonly (number | null)[], t: number): void {
-    this.restore();
-    this.known = Math.max(1, Math.min(SPELLS.length, Math.floor(known)));
-    for (let i = 0; i < this.known; i++) this.held[i] = Math.max(0, Math.min(MOST, Math.floor(held[i] ?? 0)));
+  /** What he has, to be written down: by name, so that they can be put in another order again. */
+  written(): Record<Spell, number> {
+    return Object.fromEntries(SPELLS.map(({ id }, i) => [id, this.held[i]])) as Record<Spell, number>;
+  }
+
+  /**
+   * As it was when it was written down. `by` is not in what was written when
+   * they came in the old order and lay in other places. What he can no longer
+   * read or has no room for is gone.
+   */
+  resume(held: readonly number[], by: Partial<Record<Spell, number>> | undefined, ages: readonly (number | null)[], t: number): void {
+    const { known, room } = this;
+    SPELLS.forEach(({ id }, i) => {
+      const had = (by ? by[id] : held[ONCE.indexOf(id)]) ?? 0;
+      this.held[i] = i < known ? Math.max(0, Math.min(room, Math.floor(had))) : 0;
+    });
+    if (!by) return;
     this.scrolls.forEach((s, i) => {
       const age = ages[i] ?? null;
       s.taken = age === null ? null : t - age;
@@ -208,11 +198,9 @@ export class Satchel {
         if (!s.dropped && t - s.taken > AGAIN_AFTER && d > AGAIN_BEYOND) s.taken = null;
         continue;
       }
-      if (found?.took || d > FOUND || slot(s.spell) >= this.known) continue;
-      found = { spell: s.spell, took: this.count(s.spell) < MOST };
-      if (!found.took) continue;
-      s.taken = t;
-      this.held[slot(s.spell)]++;
+      if (found?.took || d > FOUND || !this.reads(s.spell)) continue;
+      found = { spell: s.spell, took: this.give(s.spell) };
+      if (found.took) s.taken = t;
     }
     if (found?.took) this.scrolls = this.scrolls.filter((s) => !s.dropped || s.taken === null);
     return found;
@@ -220,7 +208,7 @@ export class Satchel {
 
   /** The ones still lying there. */
   lying(): readonly { spell: Spell; x: number; y: number }[] {
-    return this.scrolls.filter((s) => s.taken === null && slot(s.spell) < this.known);
+    return this.scrolls.filter((s) => s.taken === null && this.reads(s.spell));
   }
 
   /** The same, to be drawn: a little off the ground, turning over in the light. */

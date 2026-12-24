@@ -4,11 +4,13 @@
 
 import { textWidth } from "@/lib/rpg/assets";
 import { sixteenBit } from "@/lib/rpg/look";
+import { odds, overHim } from "@/lib/rpg/levels";
 import { BR, BW, BY, K, W, Y } from "@/lib/rpg/palette";
-import { chrome, drawText } from "@/lib/rpg/panel";
+import { chrome, drawCoin, drawText } from "@/lib/rpg/panel";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
 import { HORIZON, HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DROP, EDGE_LIGHT, EDGE_MID } from "@/lib/rpg/sixteen";
+import { ODDS_INK } from "@/lib/rpg/text";
 
 export interface Guide {
   text: string;
@@ -19,6 +21,9 @@ export interface Guide {
   /** What to make for first, when there is no going straight there, and how far it is by that way. */
   via?: { x: number; y: number };
   far?: number;
+  /** How strong what is there is, and he is, if it is more than he is. */
+  level?: number;
+  his?: number;
 }
 
 /** Everything the strip needs: where she is, where to go, and what is after her. */
@@ -37,7 +42,7 @@ const HALF = STRIP.w / 2 - 6;
 const LINE_Y = 19;
 export const BELOW_COMPASS = 18;
 /** World units to a pace. */
-const PACE = 5;
+export const PACE = 5;
 
 const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -114,7 +119,10 @@ export function drawCompass(s: Screen, c: CompassState, quiet: boolean): void {
   if (quiet) return;
   const paces = `${Math.max(1, Math.round(away / PACE))}`;
   const there = away <= 60;
-  const long = textWidth(c.guide.text, 1) + (there ? 0 : 8 + textWidth(paces, 1));
+  // Only of what is more than a match for him is there any need to be told.
+  const { level = 1, his = level } = c.guide;
+  const warned = overHim(level, his) ? `LEVEL ${level}` : "";
+  const long = textWidth(c.guide.text, 1) + (warned ? 8 + textWidth(warned, 1) : 0) + (there ? 0 : 8 + textWidth(paces, 1));
   const left = MIDDLE - (long >> 1);
   // Set on its own shadow, all round: the sky behind it may be any colour.
   const write = (text: string, tx: number, ink: number) => {
@@ -123,6 +131,7 @@ export function drawCompass(s: Screen, c: CompassState, quiet: boolean): void {
     drawText(s, text, tx, LINE_Y, 1, ink);
   };
   write(c.guide.text, left, BW);
+  if (warned) write(warned, left + textWidth(c.guide.text, 1) + 8, ODDS_INK[odds(level, his)]);
   if (!there) write(paces, left + long - textWidth(paces, 1), BY);
 }
 
@@ -155,5 +164,41 @@ export function drawGuide(
   for (let i = 0; i <= r; i++) {
     const half = r - i;
     s.rect(x - half, y - r + i, half * 2 + 1, 1, i === 0 ? BW : i < r * 0.6 ? BY : Y);
+  }
+}
+
+/** Somebody with something new to ask, or with money ready for what has been done. */
+export interface Caller {
+  x: number;
+  y: number;
+  high: number;
+  pays: boolean;
+}
+/** How far off that can be told. */
+const CALLS = 420;
+
+/** Over the heads of any of those: a small gold mark, or a coin. */
+export function drawCallers(s: Screen, cam: CameraState, all: readonly Caller[], t: number, ground: ((x: number, y: number) => number) | null): void {
+  const { fx, fy } = forward(cam.yaw);
+  const { ex, ey } = eyeOf(cam);
+  for (const c of all) {
+    const dx = c.x - ex;
+    const dy = c.y - ey;
+    const z = dx * fx + dy * fy;
+    if (z < 24 || z > CALLS) continue;
+    const x = Math.round(128 + ((dx * fy - dy * fx) * FOCAL) / z);
+    if (x < 4 || x > SCREEN_W - 5) continue;
+    const rise = ground ? ground(cam.x, cam.y) - ground(c.x, c.y) : 0;
+    const y = Math.round(HORIZON + ((eyeHeight(cam) + rise - c.high) * FOCAL) / z + Math.sin(t * 2.6 + c.x) * 0.8);
+    if (y < 30 || y > HUD_TOP - 14) continue;
+    if (c.pays) {
+      s.rect(x - 3, y - 7, 7, 7, K);
+      drawCoin(s, x - 2, y - 6);
+      continue;
+    }
+    s.rect(x - 2, y - 9, 4, 10, K);
+    s.rect(x - 1, y - 8, 2, 5, BY);
+    s.rect(x - 1, y - 8, 1, 1, BW);
+    s.rect(x - 1, y - 2, 2, 2, BY);
   }
 }

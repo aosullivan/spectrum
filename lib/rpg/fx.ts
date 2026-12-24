@@ -6,7 +6,8 @@
 import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, UNDER, fixedFor, type Burn, type Fall, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
 import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/panel";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { drawCoin } from "@/lib/rpg/panel";
 import { HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
 import type { HeroPose } from "@/lib/rpg/hero";
@@ -42,6 +43,8 @@ export interface FightView {
   pose: HeroPose;
   /** Seconds left of the ward. */
   ward: number;
+  /** What he has just learnt, where whatever taught it to him fell, and how long since. */
+  gains: readonly { x: number; y: number; z?: number; worth: number; gold?: boolean; age: number }[];
   /** The scroll cast a moment ago. */
   cast: { spell: number; x: number; y: number; z?: number; age: number } | null;
 }
@@ -81,6 +84,14 @@ function spot(cam: CameraState, x: number, y: number, h: number, ground: Ground)
   const scale = FOCAL / z;
   const eye = eyeHeight(cam) + ground.here - ground.at(x, y);
   return { x: 128 + (dx * fy - dy * fx) * scale, y: HORIZON + (eye - h) * scale, z, scale };
+}
+
+/** How long what he has learnt is up for. */
+export const GAIN_LASTS = 1.1;
+
+function outlined(s: Screen, text: string, x: number, y: number, ink: number): void {
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (ox || oy) drawText(s, text, x + ox, y + oy, 1, K);
+  drawText(s, text, x, y, 1, ink);
 }
 
 function dot(s: Screen, x: number, y: number, ink: number): void {
@@ -435,6 +446,19 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
       },
     });
   }
+  for (const g of v.gains) {
+    const at = spot(cam, g.x, g.y, 16 + g.age * 26, level(ground, g.z));
+    if (!at) continue;
+    // There is no plus among the letters.
+    const text = String(g.worth);
+    const [x, y] = [Math.round(at.x) - (textWidth(text, 1) >> 1), Math.round(at.y)];
+    // Nearer than what it came from, or it would be behind the body.
+    if (y > 24 && y < HUD_TOP - 8) jobs.push({ z: Math.max(1, at.z - 24), paint: (s) => {
+      // What he learns by it is white, and what he is paid has a coin beside it.
+      outlined(s, text, x, y, g.age > GAIN_LASTS - 0.25 ? (g.gold ? Y : W) : g.gold ? BY : BW);
+      if (g.gold) drawCoin(s, x + textWidth(text, 1) + 2, y);
+    } });
+  }
   const beat = Math.floor(t * 16);
   for (const f of v.falls) jobs.push(...fallJobs(cam, f, t, ground));
   for (const b of v.burns) jobs.push(...burnJobs(cam, b, t, ground));
@@ -691,8 +715,8 @@ export function drawSpells(s: Screen, x: number, tipX: number, tipY: number, v: 
       const px = Math.round(x + ((hash(i, 62) % 100) / 50 - 1) * 30);
       const py = Math.round(HUD_TOP - 6 - up * 84);
       const r = up < 0.7 ? 2 : 1;
-      s.rect(px - r, py, r * 2 + 1, 1, up < 0.4 ? BW : BG);
-      s.rect(px, py - r, 1, r * 2 + 1, up < 0.4 ? BW : up < 0.75 ? BG : G);
+      s.rect(px - r, py, r * 2 + 1, 1, up < 0.4 ? BW : BR);
+      s.rect(px, py - r, 1, r * 2 + 1, up < 0.4 ? BW : up < 0.75 ? BR : R);
     }
   }
   if (c.age < 0.4) {

@@ -3,14 +3,14 @@
 // (2026-12-22). See panel.ts for the Spectrum's own.
 
 import { drawDial } from "@/lib/rpg/dial";
-import { drawCarried, drawGems, drawText, faint, type PanelState } from "@/lib/rpg/panel";
+import { beating, drawCarried, drawGems, drawPurse, drawText, faint, type PanelState } from "@/lib/rpg/panel";
 import { textWidth } from "@/lib/rpg/assets";
-import { BC, BG, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { BC, BR, BW, BY, C, K, M, R, W } from "@/lib/rpg/palette";
 import { HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 import { DROP, EDGE_DARK, EDGE_LIGHT, EDGE_MID, mixInk } from "@/lib/rpg/sixteen";
 import { EYES, portrait } from "@/lib/rpg/hero";
 import { drawn } from "@/lib/rpg/icons";
-import { MOST, SPELLS, spellInks } from "@/lib/rpg/spells";
+import { SPELLS, spellInks } from "@/lib/rpg/spells";
 
 /** Something let into the panel: dark, with its lower lip catching light. */
 function well(s: Screen, x: number, y: number, w: number, h: number): void {
@@ -31,19 +31,21 @@ function frame(s: Screen, x: number, y: number, w: number, h: number, ink: numbe
 const share = (v: number) => Math.max(0, Math.min(1, v));
 /** Light to deep, for a thing that is round. */
 const roundly = (hi: number, lo: number) => [mixInk(hi, BW), hi, mixInk(hi, lo), lo];
-/** It goes from green to gold to red as it empties. */
-const lifeInks = (v: number): [number, number] => (v > 0.5 ? [BG, G] : v > 0.25 ? [BY, Y] : [BR, R]);
+/** Life is red, however much of it there is; and what there is over a full bar of it, paler. */
+const LIFE = roundly(BR, R);
+const OVER = roundly(mixInk(BR, BW), BR);
 
 /** A tube with something in it, and what was there a moment ago still draining. */
 function tube(s: Screen, x: number, y: number, w: number, h: number, v: number, trail: number, inks: readonly number[]): void {
   well(s, x, y, w, h);
-  const span = w - 4;
+  fill(s, x + 2, y + 2, w - 4, h - 4, v, trail, inks);
+}
+function fill(s: Screen, x: number, y: number, span: number, deep: number, v: number, trail: number, inks: readonly number[]): void {
   const full = Math.round(share(v) * span);
   const was = Math.round(share(trail) * span);
-  const deep = h - 4;
-  if (was > full) s.rect(x + 2 + full, y + 2, was - full, deep, BW);
+  if (was > full) s.rect(x + full, y, was - full, deep, BW);
   for (let i = 0; i < deep && full > 0; i++) {
-    s.rect(x + 2, y + 2 + i, full, 1, inks[Math.min(inks.length - 1, Math.floor((i / deep) * inks.length))]);
+    s.rect(x, y + i, full, 1, inks[Math.min(inks.length - 1, Math.floor((i / deep) * inks.length))]);
   }
 }
 
@@ -95,14 +97,34 @@ function face(s: Screen, x: number, y: number, p: PanelState): void {
       s.px(ex - side * 2, y + row + 1, low ? R : C);
     }
   }
+  const level = `LV${p.level}`;
+  s.rect(x + 1, y + 23, textWidth(level, 1) + 3, 8, K);
+  drawText(s, level, x + 3, y + 24, 1, p.risen && beating(p.t) ? BY : W);
+  // How far on he is to the next.
+  s.rect(x + 1, y + 31, 32, 4, K);
+  s.rect(x + 2, y + 32, 30, 1, EDGE_DARK);
+  s.rect(x + 2, y + 32, Math.round(30 * p.along), 1, BY);
   frame(s, x, y, 34, 36, hurt || low ? BR : BY);
 }
 
 export function drawBoard(s: Screen, p: PanelState): void {
+  drawPurse(s, p);
   s.pane(0, HUD_TOP, SCREEN_W, 40, false);
   face(s, 5, 154, p);
   drawText(s, "LIFE", 43, 156, 1, W);
-  tube(s, 42, 162, 58, 9, p.lifeforce, p.trail, roundly(...lifeInks(p.lifeforce)));
+  tube(s, 42, 162, 58, 9, p.lifeforce, p.trail, LIFE);
+  // What is over a full bar lies on top of it, from the same end.
+  const over = p.lifeforce - 1;
+  if (over > 0.005) {
+    fill(s, 44, 164, 54, 5, over, p.trail - 1, OVER);
+    s.rect(44 + Math.min(53, Math.round(over * 54)), 164, 1, 5, BW);
+    // There is no plus among the letters.
+    for (const [ink, by] of [[DROP, 1], [OVER[1], 0]]) {
+      s.rect(62 + by, 158 + by, 3, 1, ink);
+      s.rect(63 + by, 157 + by, 1, 3, ink);
+    }
+    drawText(s, String(Math.max(1, Math.round(over * 100))), 67, 156, 1, OVER[1]);
+  }
   drawText(s, "POWER", 43, 173, 1, W);
   tube(s, 42, 179, 58, 8, p.power, p.power, roundly(BC, C));
   drawGems(s, 82, 156, p.gems);
@@ -129,8 +151,9 @@ export function drawBoard(s: Screen, p: PanelState): void {
     const art = drawn(SPELLS[i].id, "bare");
     s.blit(n > 0 ? art : faint(art, EDGE_MID, EDGE_DARK), x + ((25 - art.w) >> 1), 157 + ((19 - art.h) >> 1));
     keycap(s, x + 3, 178, i + 1, n > 0);
-    for (let k = 0; k < MOST; k++) {
-      const px = x + 11 + k * 4;
+    // As many places as he has room for of it, close together if there are four.
+    for (let k = 0; k < p.room; k++) {
+      const px = x + 11 + k * (p.room > 3 ? 3 : 4);
       s.rect(px, 178, 4, 9, K);
       s.rect(px + 1, 179, 2, 7, k < n ? ink : EDGE_DARK);
       if (k < n) s.rect(px + 1, 179, 1, 5, BW);

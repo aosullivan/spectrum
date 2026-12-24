@@ -66,6 +66,8 @@ export interface Kit {
   shade: boolean;
   /** From the rook: he is lighter on his feet, and does not tire so soon. */
   feather: boolean;
+  /** Bought: deep water is no slower than dry land. */
+  ring: boolean;
 }
 
 export class Toil {
@@ -101,7 +103,7 @@ export class Toil {
     else if (!cold) this.chill = Math.max(0, this.chill - dt / (on === "fire" ? WARMED : THAWS));
     this.bitten = cold && !hunted && this.chill >= 1;
     this.parched = hot;
-    this.drag = on === "deep" && !hunted ? WADES : 1;
+    this.drag = on === "deep" && !hunted && !kit.ring ? WADES : 1;
     return runs && (free || !this.winded);
   }
 

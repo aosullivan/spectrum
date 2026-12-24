@@ -18,6 +18,11 @@ import { HORIZON, HUD_TOP, SCREEN_W, type Screen } from "@/lib/rpg/screen";
 export const CLEAR = -1;
 const NEAREST = 5;
 
+/** A face of something cut: which way it looks, and how far out from the middle it is, of 1. */
+export type Facet = readonly [nx: number, ny: number, nh: number, out: number];
+/** Something cut: which face, how near an edge of it, where it is, and how far off. */
+export type FacetSkin = (face: number, edge: number, x: number, y: number, h: number, z: number, sx: number, sy: number) => number;
+
 /** A floor: where on it, how far off, where on the screen, and whether from below. */
 export type FloorSkin = (x: number, y: number, z: number, sx: number, sy: number, under: boolean) => number;
 /** Something round: which way round it (from north by east), how high, how lit, how far, where, and how thick it is there. */
@@ -299,6 +304,75 @@ export class Solids {
             const light = 0.5 + (nx * SUN.x + ny * SUN.y + nh * SUN.h) * 0.5;
             this.put(at, z, skin(light, (nx * wx + ny * wy + nh * wh) * look, x + nx * r, y + ny * r, h + nh * tall, z, sx, sy));
           }
+        }
+      },
+    });
+  }
+
+  /**
+   * Something with flat sides, and corners where they meet: whatever is within
+   * all of its faces, `r` round and `tall` up from its middle. The faces have to
+   * close it in, or it goes on for ever.
+   */
+  cut(x: number, y: number, h: number, r: number, tall: number, faces: readonly Facet[], skin: FacetSkin): void {
+    // A corner can stand a good deal further out than any face.
+    const reach = r * 1.5;
+    const span = this.columns(x, y, reach);
+    if (!span) return;
+    const z0 = this.depth(x, y);
+    this.parts.push({
+      z: z0 - r,
+      draw: () => {
+        const close = Math.max(NEAREST, z0 - reach);
+        const row = (up: number) => HORIZON + ((this.eh - up) * FOCAL) / (up > this.eh ? close : z0 + reach);
+        const top = Math.max(0, Math.floor(row(h + tall * 1.5)));
+        const foot = Math.min(HUD_TOP - 1, Math.ceil(HORIZON + ((this.eh - h + tall * 1.5) * FOCAL) / (h - tall * 1.5 > this.eh ? z0 + reach : close)));
+        // In its own measure, where it is one round and one tall.
+        const [ox, oy, oh] = [(this.ex - x) / r, (this.ey - y) / r, (this.eh - h) / tall];
+        const from = faces.map(([nx, ny, nh, out]) => out - (nx * ox + ny * oy + nh * oh));
+        const up = faces.map((f) => f[2] / tall);
+        const flat = new Float64Array(faces.length);
+        let middle = -1;
+        for (let sx = span[0]; sx <= span[1]; sx++) {
+          const k = (sx + 0.5 - 128) / FOCAL;
+          const dx = this.fx + this.fy * k;
+          const dy = this.fy - this.fx * k;
+          for (let j = 0; j < faces.length; j++) flat[j] = (faces[j][0] * dx + faces[j][1] * dy) / r;
+          // It is all in one piece, so what there is of it in a column is too: it is
+          // found from where it was in the last one, and followed up and down from there.
+          let first = foot + 1;
+          let last = top - 1;
+          const seen = (sy: number): boolean => {
+            const dh = -(sy + 0.5 - HORIZON) / FOCAL;
+            let into = -Infinity;
+            let next = -Infinity;
+            let out = Infinity;
+            let face = -1;
+            for (let j = 0; j < faces.length; j++) {
+              const by = flat[j] + up[j] * dh;
+              if (by > -1e-9 && by < 1e-9) {
+                if (from[j] < 0) return false;
+                continue;
+              }
+              const z = from[j] / by;
+              if (by > 0) {
+                if (z < out) out = z;
+              } else if (z > into) [next, into, face] = [into, z, j];
+              else if (z > next) next = z;
+              if (into >= out) return false;
+            }
+            if (face < 0 || into < NEAREST) return false;
+            first = Math.min(first, sy);
+            last = Math.max(last, sy);
+            const at = sy * SCREEN_W + sx;
+            if (this.open(at, into)) this.put(at, into, skin(face, Math.min(into - next, out - into), this.ex + dx * into, this.ey + dy * into, this.eh + dh * into, into, sx, sy));
+            return true;
+          };
+          let sy = middle;
+          if (middle < 0 || !seen(middle)) for (sy = top; sy <= foot && !seen(sy); sy++);
+          for (let k = sy - 1; k >= top && seen(k); k--);
+          for (let k = sy + 1; k <= foot && seen(k); k++);
+          middle = last < first ? -1 : (first + last) >> 1;
         }
       },
     });

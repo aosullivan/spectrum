@@ -117,7 +117,8 @@ import {
 } from "@/lib/rpg/village";
 
 import { CLEFT_POS, HOVEL_POS, TOWER_POS } from "@/lib/rpg/thresholds";
-import { FOUNTAIN, TOWN, TOWN_BOXES, TOWN_DOORWAYS, inTown, pavedAt, townLamp } from "@/lib/rpg/town";
+import { HANDCART } from "@/lib/rpg/props";
+import { FOUNTAIN, TINKER_POS, TOWN, TOWN_BOXES, TOWN_DOORWAYS, inTown, pavedAt, townLamp } from "@/lib/rpg/town";
 import { CLIFF_DOORWAY, onCliff, rockOnMoor } from "@/lib/rpg/cliffrock";
 import { CLEFT_DOORWAY, CRAG_BOXES, SPURS } from "@/lib/rpg/crag";
 import { DARK_BOXES, FANGS, TOWER_DOORWAY } from "@/lib/rpg/darktower";
@@ -1323,6 +1324,7 @@ const PLACED: Feature[] = ([
   ),
   ...WAYMARKS.map((p, i) => ({ ...p, ...(landAt(p.x, p.y) === "desert" ? { sprite: POST } : { sprite: MENHIR_LEY }), height: 26 + (i % 3) * 5 })),
   ...DESERT_THINGS,
+  { x: TINKER_POS.x - 30, y: TINKER_POS.y + 22, sprite: HANDCART, height: 36, solid: 15 },
   { x: OASIS_POS.x - 8, y: OASIS_POS.y - 10, sprite: HEARTH, frames: [HEARTH, HEARTH_ALT], fps: 5, height: 12 },
   // The sunken graves, half under.
   ...rows(SUNKEN_POS, [
@@ -1623,7 +1625,7 @@ function chunkFeatures(cx: number, cy: number): Feature[] {
     // place with no clearing at all, so the wood grew through the houses,
     // stood in the doorways and closed over the lane. Trees inside the
     // village are authored below, not rolled for.
-    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34) || onCliff(f.x, f.y, 34)) return false;
+    if (inVillageClearing(f.x, f.y) || inTown(f.x, f.y, 34) || Math.hypot(f.x - TINKER_POS.x, f.y - TINKER_POS.y) < 46 || onCliff(f.x, f.y, 34)) return false;
     if (Math.hypot(f.x - GROVE_POS.x, f.y - GROVE_POS.y) < GROVE_R) return false;
     if (Math.hypot(f.x - HENGE_POS.x, f.y - HENGE_POS.y) < HENGE_R) return false;
     if (Math.hypot(f.x - CIRCLE_POS.x, f.y - CIRCLE_POS.y) < CIRCLE_R) return false;

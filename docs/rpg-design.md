@@ -120,14 +120,53 @@ table or at the top of those two files.
   "too many baddies, there's no respite". Simulated wandering went from a middling
   rest of 4 seconds between fights to about 23.
 - **The mage.** Sliding starts and turns about at once; it is the whole of the
-  defence. Bolts drain a power bar that refills. Holding `Space` charges for up to
-  3.4 seconds and letting go strikes as chain lightning: it leaps from the first thing
-  hit to the nearest not yet hit, further the fuller the charge, and at full reaches
-  nearly everyone in the fight. It keeps to those already fighting and the lair it struck.
+  defence. Bolts drain a power bar that refills. From level 4, holding `Space` charges for
+  up to 2.6 seconds and letting go strikes one thing with up to 24 bolts' worth
+  (`STRIKE_HARM`). From level 9 it is chain lightning, and leaps on to the nearest not yet
+  hit, further the fuller the charge: to 2 more, 3 at level 13, 4 at 17 and all of them at 21
+  (`LEAPS` in `levels.ts`). It keeps to those already fighting and the lair it struck. It is
+  better than tapping for as long at every point of the way, from 1.2 times to 2.15 at the
+  full. (2026-12-23: it was 14 in 3.4 seconds, the same as tapping, and "feels less powerful
+  than many small bolts but it should be stronger".) An old save goes by its level in this
+  like any other, whatever it could do before.
   A full charge takes half the bar. With the bar empty it still gathers, at half
   pace (`DRY` in `mage.ts`): when it stopped dead there, long fights ground to a halt. He moves slower
   while charging, and a blow jars half of it out. (Asked for in place of pouring
   lightning while held, which had replaced an earlier charged bolt.)
+- **More danger** (2026-12-23, asked for: "the enemies are too easy to kill", "not
+  aggressive enough and should be better at blocking you from passing, though you can run
+  away or go around them").
+  - Nobody walks through one that is on its feet, great or small (`bar` in `combat.ts`). He
+    slides round it, or shoves it along slowly, so that nothing can shut him in; what is
+    reeling, frozen or striking does not stop him, nor what has wings, and he can jump over.
+    Standing still he is not pushed at all. It is reckoned before walls and gates are, or he
+    could be put through one.
+  - The rest is for ordinary lairs and lone ones, and not the great ones'. If he is going somewhere, and not dodging, they get in front of him and stand side by side
+    (`across`). They run to close with him, but at his fastest he is always faster.
+  - `KEEN`: they notice from further, come further from home, wait about half as long between
+    blows and hit 1.4 times as hard. Under a roof (`ROOFED`) they are only a little worse than
+    they were, as there is less room to dodge. `STURDY`: they take 1.3 times as much, up to 1.8 at
+    level 14, when his lightning leaps. The great ones only take half as much again, which is
+    what the charge gained. **What a thing teaches and leaves still goes by the tables**, so
+    none of this moves the pace he goes up at; keep it so.
+  - Two at once is still the most that strike, one lair at a time, with the quiet after it.
+
+  At an even level, simulated, all ordinary lairs together (won, and life left over):
+
+  | Player | Before | Now |
+  |---|---|---|
+  | dodges well, taps | 99%, 95% | 96%, 82% |
+  | dodges well, full charges | 100%, 88% | 99%, 81% |
+  | dodges half the time, and late | 99%, 87% | 94%, 74% |
+  | never dodges | 98%, 72% | 60%, 32% |
+  | walks straight through | 95%, 78% | 96%, 66% |
+  | runs straight through | 97%, 92% | 99%, 91% |
+  | goes round | 100%, 99% | 100%, 99% |
+
+  Running still gets by nearly free, as asked for: only walking is stopped. Against what is
+  three levels over him, the one who dodges half the time went from 98% to 75%. The great ones
+  out of doors are as hard as they were for that player (66% both times), harder for tapping
+  (89% to 72%) and easier for charging (79% to 95%).
 - **With the bar empty, `Space` swings the staff.** Four fifths of a bolt's
   harm, a little over two a second, with a step into it to reach what is just too far. It is slow going: a goblin
   takes 2.5 seconds, an orc 8.
@@ -146,11 +185,47 @@ table or at the top of those two files.
   room: in a fort a quarter smaller, half of the king's hits were the wall's doing.
 - **What falls** (`lib/rpg/drops.ts`). A heart mends 0.16 of a life; it comes more
   often to someone who needs it. A wild spell goes off where it lies when run over,
-  and is weaker than its scroll. About one kill in seventeen leaves one, and one
-  barrel in seven: it was one in five and nearly half, and the user found that too
-  easy. Barrels go up when lightning or fire finds them,
-  set off their neighbours, and leave the same. Nothing a wild flame kills leaves
-  another, or one would pay for the next for ever.
+  is weaker than its scroll, and is gone in 13 seconds. He need not be able to read
+  one: there is no key to it. Nothing a wild flame kills leaves another, or one would
+  pay for the next for ever. Barrels go up when lightning or fire finds them, set off
+  their neighbours, and leave a wild spell one time in seven.
+- **Each kind has something of its own** (`CARRIES`, 2026-12-24, asked for: "each enemy type
+  has a particular reward they are more likely to drop", "only bigger enemies drop scrolls or
+  gold", "blast characters who drop AOE spells which trigger when you run over them").
+  Small ones, up to 4 tough, leave it loose about a third of the time; a big one has gold, and
+  may have its own on a scroll:
+
+  | Kind | Its own | Small, whole | Big ones |
+  |---|---|---|---|
+  | goblin, sand devil | flame | 34% loose | |
+  | skeleton, gargoyle | shield | 34% loose | a gargoyle: 36% gold, 8% a scroll |
+  | wraith | freeze | 34% loose | |
+  | spider, raven | hearts | 14%, not 8% | |
+  | orc, troll, bull | gold | | 80%, or always for the great ones |
+
+  One that goes about alone always has gold, and a scroll one time in three. The great ones
+  always have both, if their own is a spell. Gold goes by how tough and what level it was
+  (`goldOn`). Out of a lair cleared before there is a quarter of the gold and no scroll. A
+  scroll he cannot read yet is never left.
+- **Hearts are as they were** for each kind but spiders and ravens (which had wild spells
+  instead): the fights were tuned with them. With everything lying about and gone after, ten
+  lairs came out the same as before to within 2 in 100, for five sorts of simulated player.
+  Wild spells were one kill in seventeen before this; at one in five in the first version of
+  all, with scrolls everywhere, the user found it too easy.
+- **How tough a thing is** (`toughness` in `combat.ts`, 1 to 50) is worked out from how many
+  bolts it takes and how hard it hits, so a change to either is a change to what is to be had for
+  it. Ravens are 1, spiders 2, goblins and sand devils 3, skeletons and wraiths 4, gargoyles 7,
+  orcs 10, the trolls 9, 12 and 18, the bull 21, the king 24, the other great ones 25 to 34, and
+  the giant 49. It is never shown. What it leaves goes by it, and what killing it teaches. It is
+  not its level, which goes by where it lives: see Levels, further down.
+- **Life past full** (2026-12-23: "picking up hearts should give you extra life even if you are
+  full, up to a level-related limit"). Hearts, and nothing else, take him past a full bar, by up
+  to 10% at level 1, 25% at 10, 54% at 28 and 90% at 50. It lies on the bar in a
+  paler red, with the figure over it. It is lost to blows and not to time; blessings, blue fires
+  and a HEAL scroll leave it alone (`Mage.heal` never lowers life), and a fall takes it. At his
+  limit a heart is left lying and he is told why. The wyrm's fire burns all of it off at the first
+  touch: with 90% more he could outrun it, and nobody is meant to. The six bosses were measured at a plain full
+  bar, so somebody who has saved hearts up for one has it easier than that table says.
 - **The view goes over the shoulder in a fight.** Straight behind, the mage
   covers the very thing being faced, and its warnings with it.
 - **Healing.** Quick on the leyline, indoors and in shelter; slow elsewhere; none
@@ -169,33 +244,87 @@ slide out of the way win nearly every fight; the Burnt King, the hardest, four i
 five or better; and circling one way without looking beats none of the great ones. Whether
 it is fun is for players.
 
-## Scrolls (built 2026-12-22)
+## Scrolls (built 2026-12-22, made rare 2026-12-24)
 
 Four spells that are used up, in `lib/rpg/spells.ts`. Walk over a scroll to take
-it, three of a colour at most; the key with its number casts it.
+it; the key with its number casts it. Asked for: "scrolls are too abundant and too easily
+unlocked. fire, the most powerful, should be the last one on the list and last to unlock. start
+with armour, then health, then freeze", "higher levels can have more scroll slots", "using
+scrolls should be pretty rare at early levels".
 
-**Only BLAST is known at the start.** SHIELD comes after two different lairs are
-cleared, FREEZE after five and HEAL after nine (`LEARNT_AT`): four keys at once were
-hard to remember. Until then its scrolls do not lie about, nothing drops it, and its
-place on the panel is a blank plate. Each scroll and slot shows a picture of what it
-does (`lib/rpg/icons.ts`): a flame, a shield, a snowflake, a green cross.
+| Key | Scroll | From level | Does |
+|---|---|---|---|
+| 1 | Blue, SHIELD | 1 | Nothing hurts the mage for six seconds |
+| 2 | Red, HEAL | 6 | Life and power full |
+| 3 | Violet, FREEZE | 11 | Everything within 170 units is held for four seconds, shields down |
+| 4 | Red, FLAME | 16 | A ring of fire goes out 120 units, through shields. It does 9 to whatever is right beside the mage and about a third of that at its edge, so he has to let them come (it remembers who it has met: testing only its edge let anyone running inward step over it) |
 
-| Key | Scroll | Does |
+**He comes to them by level** (`READS_AT`), between the levels his lightning grows at, and is
+given one of each new kind. Until then its scrolls do not lie about, nothing leaves one, and its
+place on the panel is a blank plate. **He has room for one of each**, two from level 8 and
+three from 15 (`ROOM`), and one more with the tinker's deep satchel. It was four kinds by the ninth lair, and three of each from the start.
+
+**There are few of them.** Nine lie at fixed places (`LYING`), the first on the road at the
+start, and are back after 45 minutes; what leaves one is above, under What falls; and those
+who are magic pay in them. Following the gold mark, `haul.mjs` counted, all told:
+
+| His level | 1-4 | 5-8 | 9-12 | 13-16 | 17-20 | 21 on | All |
+|---|---|---|---|---|---|---|---|
+| Scrolls before | 13 | 19 | 20 | 12 | 22 | 19 | 106 |
+| Scrolls now | 1 | 1 | 5 | 4 | 5 | 6 | 22 |
+| Wild spells before | 1 | 0 | 1 | 2 | 1 | 2 | 8 |
+| Wild spells now | 4 | 2 | 3 | 4 | 1 | 9 | 23 |
+
+58 of the 106 were what people paid in. A cast that would be wasted is refused and not
+spent. A fall takes none of them, now that there is no making them up again, and does not put
+back what lay about. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it was
+asked to kill quickly.
+
+A save made before this has its scrolls in the old order, and is read by name
+(`Satchel.resume`): he keeps what he can read and has room for at his level.
+
+## Gold (built 2026-12-24)
+
+Asked for: "enemies should drop gold", "gold should be the default" for quests. It is counted on
+a tab at the left of the panel, saved, and not lost by a fall. Following the gold mark brings
+about 1,800 in: half from what he kills, mostly late on, and half from errands, which pay
+25 and 8 for each of their levels (`wages`). The user's ideas for spending it were
+magic items, experience, and being let in to things, the town among them, and asked which should
+come first they said magic items. Selling experience would move the pace he goes up at, which
+they have approved.
+
+## The tinker (built 2026-12-24)
+
+She has a cart outside the west gate of the town, because the watchman will not let tinkers in;
+she says she is a hedge witch, which is how she comes to have magic to sell (the user's rule is that
+only magical people do). Being outside the wall she will still be there when the town is
+made harder to get into. The first time he has enough for anything he is told of her, once, and the
+watchman speaks of her. She is on safe ground (`shelter.ts`).
+
+Six things (`lib/rpg/wares.ts`), each bought once and kept. The first `E` is her piece, and from then on
+it opens the list: arrows, `E` to buy, `M` to leave. It says what each does before he pays.
+
+| Thing | Gold | Does |
 |---|---|---|
-| 1 | Red, BLAST | A ring of fire goes out 120 units, through shields. It does 9 to whatever is right beside the mage and about a third of that at its edge, so he has to let them come (it remembers who it has met: testing only its edge let anyone running inward step over it) |
-| 2 | Blue, SHIELD | Nothing hurts the mage for six seconds |
-| 3 | Violet, FREEZE | Everything within 170 units is held for four seconds, shields down |
-| 4 | Green, HEAL | Life and power full |
+| Otter ring | 60 | deep water does not slow him |
+| Lodestone | 100 | gold within 95 comes to him, and hearts when nothing is after him |
+| Spell jar | 160 | loose spells last 26 seconds, not 13 |
+| Dowsing rod | 220 | scrolls within 900 blink at the edge of the dial |
+| Hourglass | 320 | shield and freeze, off a scroll or loose, last half as long again |
+| Deep satchel | 500 | room for one more of every scroll |
 
-A few lie at fixed places (`LYING`), the first on the road at the start, and are
-back after fifteen minutes. Only the lairs that are hard to beat leave one (`LEFT_BY`).
-**Scrolls are for getting out of trouble** (2026-12-22: the user said range spells were
-"too common" and area spells "a bit OP"). When every lair paid for the next with a
-flame, 78 kills in 100 were the scrolls', by simulated players on a ten-minute round; now it
-is 28. A cast that
-would be wasted is refused and not spent. Falling loses the ones carried and puts
-the rest back. The wyrm's fire goes through SHIELD, and FREEZE does not hold it: it
-was asked to kill quickly.
+1,360 for the lot, out of the 1,800 or so that the gold mark brings: the first by level 4, and the last
+about level 20. **None of them makes his lightning stronger or a blow lighter**, because the user has
+approved the fights as they are, and nothing is sold that is used up, because an extra life for gold would
+undo them too. With all six against none, five sorts of simulated player who use only what is loose
+won as many of the ordinary fights, with as much life left, and as many of the great ones (each within
+1 in 100). Those who go to a great one with every scroll they have room for won as many too: 82, 96 and
+90 in 100, where it was 82, 97 and 89. The exception is somebody who has kept only shields: with the
+hourglass and the satchel a middling player won 84 where it was 72, and the better two 77 and 98 where it
+was 75 and 95. Hearts come to the lodestone only when nothing is after him: drawn in a fight, they were
+the whole of what the six did for him in ordinary ones.
+
+What he has bought is kept with what he has taken (`ware-ring` and so on), so a save needs nothing new.
 
 ## The lands (built 2026-12-22)
 
@@ -226,7 +355,12 @@ all in `lib/rpg/lands.ts`; add a place there first.
   phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
   random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
   It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
-  one scroll, teaches nothing and is not saved. The next comes one to two minutes of
+  gold and sometimes a scroll, teaches him a quarter of what anything as tough would, and is not saved. It was the whole of it, which
+  was a level each early on, for ever, and the user had it cut (2026-12-24). It is as strong as the country it is in,
+  whatever he is, and says its level when it sees him if that is a good deal more than his: the user would have
+  them "keep you away" from where he is not ready to be. But about the start (country under level 5) there is none
+  until he is level 3, and from then on nine in ten of those met there are no more than he is. Before, three in four of those met in the first three minutes were above him ("now
+  difficulty is too hard - met a level 4 spider immediately"). The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
   alone it would never land a blow.
@@ -268,15 +402,29 @@ all in `lib/rpg/lands.ts`; add a place there first.
   the leyline.
 - **Always one thing to do** (`lib/rpg/goals.ts`): the compass along the top shows his
   bearing, a gold mark for the goal with its name and distance, and red marks for foes.
-  A goal stays until it is done or `G` changes it. The dial at the bottom right
+  A goal stays until it is done or `G` changes it, and then it is whatever is nearest, be it to do, to be
+  paid for or to be asked about, as the user wanted. `G` goes round what is on the list and no more. The dial at the bottom right
   (`lib/rpg/dial.ts`) is a small picture of the ground: woods, water, paths and
   buildings, foes in red, the goal in gold on the rim when it is further off. Below ground and up the
   tower it shows the plan of the place instead, lava and all, and the mark and the
   compass point to the next way to take (`toward` in `realms.ts`), not through the wall.
 - **Eighteen errands** (`lib/rpg/errands.ts`), asked by people in the world: clear a
-  lair, or find something lost and bring it back. Each is paid with one scroll of each
-  kind he can read, and full life and power. One done before it is asked for is paid
-  at once.
+  lair, or find something lost and bring it back. It was always a scroll of each
+  kind, and "too many" of them, so since 2026-12-24 each says what it `pays`: eight in gold, four
+  in life, as far past full as his level lets him, and three (two of the witch's and one of the
+  wyrm's) with the best scroll he has room for. The last three give something for good instead. The user's
+  rule is gold by default, then healing, and magic only from magical people. Only those who pay
+  in life mend him. One done before it is asked for is paid at once.
+  **Nobody asks for what is too much for him** (2026-12-24: "you get WAY too [many] missions at the start"):
+  there are three to be had at level 1, where twelve people each had one for him, as much as level 21. Up to
+  level 7 it is what he is up to and from 8 a step more (`mayBeAsked`), or somebody who leaves half the lairs alone
+  runs out of things to do. Whoever is holding one back has his ordinary talk, and it says at what level to come back.
+  Whoever has something to ask has a gold mark over his head and is gold on the dial; if he owes money it is a coin.
+- **The list of missions** (`J`, 2026-12-24: "need a mission list screen"): his own, nearest first and never left out;
+  the nearest four people with a new one; the great ones he is up to; and the nearest three lairs for practice
+  (`listed` in `goals.ts`). It began at thirty-two things and now begins at three. The arrows go down it, `E` puts the
+  gold mark on one, `J` or `M` shuts it. It says how far each is, how strong if that is more than he is, who it is
+  for, what it pays and which way to go.
 - **Waystones** (blue fires) at the stone circle, the first stop in each land, the
   town square, the black tower and the underworld: touch one and that is where he wakes after a fall.
 - **Trodden ways** (`TRACKS`), with lit stones beside them, lead from the leyline to
@@ -336,6 +484,16 @@ timber houses still use `interior.ts`.
 - **The sky lord** wants the first coal back, which the dead queen has. For it he will
   catch the mage when he falls: once, and again after he next wakes or touches a
   waystone.
+- **Finding the way up to him** (2026-12-23: "you should be given some indication of how to get
+  the related quest"). Four people spoke of the tower and nothing came of it: with no errand
+  there, the gold mark led back out of the door from every floor, the heavens included. Now:
+  - whoever hears of it (hermit, watchman, child, landlady, seer: `TELL_OF_TOWER`), or comes
+    near it, has "FIND WHAT IS UP THE BLACK TOWER" among his goals, and `G` turns to it at once
+    when he has just been told. Going in at the door makes it the goal. It is dropped once the
+    wyrm has asked for the egg, which is the same climb;
+  - with the warden dead the goal is the sky lord, unless he came for the egg;
+  - the first time he sets foot in the heavens the goal is the sky lord whatever it was before,
+    and he is told that somebody is waiting up the long stair.
 - **How hard the six bosses are** (settled 2026-12-23), as the share of fights won with no
   scrolls, counting those fought to an end. "Any" is four kinds of simulated player, 160
   tries each from the same starts; "slow" is the one that reacts slowly, which is nearest
@@ -517,7 +675,7 @@ on, and what is in the way, is asked of `footing.ts`.
 | Only by jumping | How | What is there |
 |---|---|---|
 | The rook's loft, in the enchanted forest | four giant toadstools behind the elder tree (four more go from the ground up to the first deck, instead of the ladder) | the rook, and a feather: he can run for longer |
-| The mason's room, in the gulch | two cut blocks by the east wall, near the mason | a scroll of each kind he can read |
+| The mason's room, in the gulch | two cut blocks by the east wall, near the mason | his pay, 120 gold (it was a scroll of each kind) |
 | The little isle, in the chasm | three stones east of the first crystal | a splinter of the star: his power comes back faster |
 
 The rook, the mason and the child in the nest each say something of where to go.
@@ -540,6 +698,63 @@ The rook, the mason and the child in the nest each say something of where to go.
   be reached that was not before, and there must be a way back from everywhere he can land. The first time, that found
   the far end of the culvert, a nook behind the Pale Queen's seat and the corners of the crypt.
 
+## Levels (built 2026-12-23)
+
+Two sessions each built levels on the same evening, one of ten for the land and one of fifty
+for him, and they were joined into one count, 1 to 50. The rules are in `lib/rpg/levels.ts`,
+and nothing in there draws. Asked for: "the way through the mountains should be blocked until
+you power up enough", quests and monsters levelled the same way, further off means higher, and
+the highest shut until certain quests are done; and then that there should be a
+lot more levels: "i have too many quests for a specific level, so that i level up too quickly".
+
+- **What a level is.** Between two of the same level it does nothing: when levels came in,
+  504 simulated fights in every lair came out the same as without, blow for blow. A level only
+  weighs the difference. Falls, lava, cold and burns have no level.
+- **Steps.** The land goes up by ten steps, and the odds are reckoned in those: each step above
+  him makes a thing's blows 26% heavier and his 20% weaker, each beneath 15% lighter and 14%
+  stronger, and nothing takes more than four fifths of a life at a blow. `STEPS` says what level
+  each step is. It is **measured and not chosen**: the level he is at when the gold mark first
+  sends him there. Anything that changes what is earned wants it measured again, or a gate can
+  come out higher than what there is on his own side of it will take him.
+- **How strong things are** goes by how far there is to walk from the start (`levelAt`), so it
+  follows the bridges and passes and not the crow. The moor is 1 to 10, the desert 5 to 10,
+  the mire 10 to 18, the burnt land 12 to 20 and the fells 17 to 21. What is under a roof has a step of its own (`INDOORS`), and so have a
+  few of the great ones (`OWN`). The dead queen, the highest thing there is, is 24.
+- **How he climbs**:
+  - a kill is worth how tough the thing was, and a quarter of that out of a lair he has cleared
+    before (`STALE`), or going back and forth over the moor would be most of it;
+  - an errand is worth a third of whatever level he is, early or late, so no heap of them can
+    carry him far: five and nothing else take him from 1 to 2;
+  - a level takes 12 to begin with, and 1.85 more each time.
+- **Where that takes him.** Following the gold mark and nothing else, he comes to the passes at
+  14, the tower at 21, the queen at 23, and ends at 25 with every errand done. Every lair there is
+  cleared once comes to about 28. **Nothing in the land is above 24**: from there to 50 is for
+  somebody who goes on playing, and is room for whatever is built next.
+- **What a level gives him**: the odds, how far past full hearts can take him, what is open
+  to him, what his lightning can do (charging at 4, leaping from 9: see The mage, above), and which
+  scrolls he can read and how many he has room for (see Scrolls). Coming to one does not heal him. With fifty of them it would be a heal every few fights.
+- **What is shut** (`GATES`), and it always says why at the door and on the map:
+
+| Way | Opens at | And |
+|---|---|---|
+| The two passes to the fells | level 14 | he breaks the rocks himself, `E` or a charge |
+| The black tower, and the heavens over it | level 17 | the gaoler killed for the wyrm |
+| The underworld | level 20 | the wyrm's egg taken to it |
+
+  There is no way round any of them, on foot or by jumping: tried by flooding the whole
+  land, and off the edge of everything high. A step is stopped by which side of the heap it
+  would end on (`resolveFall` in `rockfall.ts`), so nothing is fast enough to be through it.
+  Saving against a shut gate and opening the save again does not get through it either: what
+  mends a save made in stone used to put him inside the rocks (`outOfFall` puts him back).
+- **Where it shows**, and it is kept small, as the user wanted it "more subtle": `LV` and a number
+  at the foot of his picture with a gold line for how far he is to the next, and the same over
+  the one foe he is facing. That is green, white or gold by the odds, and on a red plate for what
+  is far too much for him. A statue or a sand devil shows none until it is roused, nor the
+  Lamplighter in the dark. The compass and the map's list say a level only when it is a good deal
+  above him. The map says the levels of each land, and crosses out a pass that is shut.
+- **Old saves** had no levels. What they had done is reckoned up into one (`reckon`), and any
+  gate they had been past is open (`openBehind`): nobody is shut in or out by the change.
+
 ## Music and panel (built 2026-12-22, music by place 2026-12-23)
 
 Fourteen tunes. How one is written down is `lib/rpg/notation.ts`, the tunes are
@@ -549,7 +764,7 @@ tune in practice. So each kind of place has one or two of its own (the moor thre
 goes round them, a fight has another within a second of being noticed, and the great
 foes have theirs. It comes back to where it left off four seconds after a fight is over.
 
-The music is off to begin with (2026-12-23: "turn off the music for now"). `T` goes from none,
+`X` turns all sound off and on, and says so. The music is off to begin with (2026-12-23: "turn off the music for now"). `T` goes from none,
 to the music that suits the place, to each tune by itself.
 The tunes have been measured (clashes, loudness) and not listened to by whoever
 wrote them. The Spectrum version has no music.
@@ -558,7 +773,8 @@ The control panel is the portrait (`lib/rpg/board.ts`), chosen from four rendere
 side by side; a rack of slots, two orbs and a row of hearts were declined. It shows
 the mage's face, life and power, the three gems, what he carries, the scrolls he knows
 lit in their own colours with key and count, and the dial. The face's frame goes red when he is hit, and his eyes when
-he is nearly dead. The Spectrum version has a panel of its own (`panel.ts`).
+he is nearly dead. His life and HEAL are red always (2026-12-23, asked for): the bar used to go from
+green to gold to red. The Spectrum version has a panel of its own (`panel.ts`).
 
 ## V1 slice (agreed scope)
 

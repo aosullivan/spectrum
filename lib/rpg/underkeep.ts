@@ -118,6 +118,26 @@ export function underkeep(out: { x: number; y: number }): Plan {
   // And at the end of that, the stair with the red light coming up it.
   c.arch({ x: 368, y: 840, to: "north", half: 24, deep: 16, base: DEEPER, spring: 46, rise: 28, stuff: { skin: STEP } });
   c.stair(344, 856, 392, 936, "south", DEEPER - 44, DEEPER, { skin: STEP }, 76);
+  // Shut, until he has any business down there. Raised, it is all up inside the arch.
+  const slab: number[] = [];
+  c.each(344, 848, 392, 856, (i) => slab.push(i));
+  const over = slab.map((i) => ({ ceil: c.ceil[i], face: c.face[i], lid: c.lid[i], bend: c.bend[i] }));
+  at.changes.push({
+    id: "under-door",
+    takes: 2.4,
+    set: (o, q) => slab.forEach((i, n) => {
+      const was = over[n];
+      // What is wall either side of the arch stays wall.
+      if (was.ceil <= DEEPER || c.floor[i] >= SOLID) return;
+      const up = DEEPER + 78 * q;
+      const gone = up >= was.ceil;
+      o.ceil[i] = gone ? was.ceil : up;
+      // The head of the arch is round, and the foot of the door is not.
+      o.bend[i] = gone ? was.bend : 0;
+      o.face[i] = gone ? was.face : PLANKS;
+      o.lid[i] = gone ? was.lid : PLANKS;
+    }),
+  });
   c.room(344, 936, 392, 952, { floor: DEEPER - 44, ceil: DEEPER + 32, skin: BLACK, face: BLACK, lid: BLACK });
   at.way(344, 916, 392, 952, { kind: "realm", id: "under", x: 360, y: 60, yaw: 0 });
 

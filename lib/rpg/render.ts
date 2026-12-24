@@ -15,7 +15,7 @@ import { LIGHT_AZIMUTH, LOOK, daylight, lowMoon, lowSun, sixteenBit } from "@/li
 import { AT_REST, HERO_TALL, drawMage, heroShade, staffLight, staffTip, type HeroPose } from "@/lib/rpg/hero";
 import { DROP, SKY, mixInk } from "@/lib/rpg/sixteen";
 import { FAR_RANGE, SUN } from "@/lib/rpg/lowsun";
-import { B, BC, BG, BW, BY, C, G, K, R, RAMP_G0, RAMP_G_N, RAMP_S0, RAMP_S_N, W, Y, dimmed, isLeyLight } from "@/lib/rpg/palette";
+import { B, BC, BG, BR, BW, BY, C, G, K, R, RAMP_G0, RAMP_G_N, RAMP_S0, RAMP_S_N, W, Y, dimmed, isLeyLight } from "@/lib/rpg/palette";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import {
 } from "@/lib/rpg/reference-art.generated";
@@ -33,9 +33,13 @@ import {
   type CameraState,
 } from "@/lib/rpg/projection";
 import { drawBoard } from "@/lib/rpg/board";
-import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/compass";
+import { BELOW_COMPASS, drawCallers, drawCompass, drawGuide, type Caller, type Guide } from "@/lib/rpg/compass";
 import type { Blip, DialPlan } from "@/lib/rpg/dial";
-import { chrome, drawPanel } from "@/lib/rpg/panel";
+import { chrome, drawCoin, drawPanel } from "@/lib/rpg/panel";
+import { pictureOf, type Ware } from "@/lib/rpg/wares";
+import type { GoalKind } from "@/lib/rpg/goals";
+import type { Odds } from "@/lib/rpg/levels";
+import { ODDS_INK } from "@/lib/rpg/text";
 import {
   SHADOW_RANGE,
   setShadowCasters,
@@ -67,6 +71,7 @@ import {
 import { CAIRN_POS, FORT_POS, RING_POS, TEMPLE_POS, WATCHTOWER_POS, desertness } from "@/lib/rpg/lands";
 import { collectBones } from "@/lib/rpg/bones";
 import { FOREST_POS } from "@/lib/rpg/boughs";
+import { drawRockfalls } from "@/lib/rpg/rockfall";
 import { BOUGHS_CULL, drawBoughs } from "@/lib/rpg/treehouses";
 import { drawDarkRain } from "@/lib/rpg/darkfire";
 import { CRAG_BOXES, CRAG_CULL, CRAG_HEIGHT, collectCrag } from "@/lib/rpg/crag";
@@ -1205,8 +1210,12 @@ function drawText(
 
 
 export interface HudState {
-  /** 0..1. */
+  /** 1 is full. Hearts can take it past that. */
   lifeforce: number;
+  /** His own, from 1 to 50, how far he is on to the next, 0 to 1, and whether it has just gone up. */
+  level: number;
+  along: number;
+  risen: boolean;
   /** What it was a moment ago, catching up. */
   trail: number;
   /** 0..1, what she has to cast with. */
@@ -1224,6 +1233,11 @@ export interface HudState {
   fresh: number;
   /** How much is left, 0 to 1, of a spell that lasts. */
   working: readonly number[];
+  /** How many of each scroll there is room for. */
+  room: number;
+  /** What he has to spend, and whether he has just come by some of it. */
+  gold: number;
+  richer: boolean;
   /** Where she stands and which way she looks, for the corner dial. */
   cam: { x: number; y: number; yaw: number };
   /** What the dial marks. Refreshed each frame, in place. */
@@ -1235,6 +1249,8 @@ export interface HudState {
   spent: boolean;
   /** How cold she has got, to 1. */
   chill: number;
+  /** Whoever about has something to ask, or to pay her for. */
+  callers: readonly Caller[];
   /** Whatever is after her. */
   after: readonly { x: number; y: number }[];
   /** Set indoors; the dial draws the room instead of the moor. */
@@ -1266,6 +1282,27 @@ function drawWindow(s: Screen, x: number, y: number, w: number, h: number): void
   s.rect(x + w - 3, y + 2, 1, h - 4, line);
 }
 
+/** Everything there is to do, and what there is to say of the one under the mark. */
+export interface MissionList {
+  of: ReadonlyArray<{
+    kind: GoalKind;
+    text: string;
+    paces: number;
+    /** Done, and to be paid for; and what the gold mark is on now. */
+    ready: boolean;
+    on: boolean;
+    /** How strong what is there is, if that is more than he is. */
+    level: number | null;
+    odds: Odds;
+  }>;
+  at: number;
+  /** How many he has done, of all there are. */
+  done: number;
+  all: number;
+  about: string;
+  says: readonly string[];
+}
+
 export interface OverlayState {
   /** One-line "walk up to it" hint, e.g. "E  SPEAK TO THE HERMIT". */
   prompt: string | null;
@@ -1278,6 +1315,9 @@ export interface OverlayState {
   dialogue: { name: string; lines: readonly string[]; more: boolean } | null;
   /** A list to pick one from, and which of them the mark is against. */
   choice?: { title: string; of: readonly string[]; at: number };
+  /** What somebody has to sell, which of it the mark is against, and what is said of that. */
+  missions?: MissionList;
+  shop?: { name: string; gold: number; of: ReadonlyArray<Ware & { his: boolean }>; at: number; says: readonly string[] };
 }
 
 function drawPrompt(s: Screen, text: string, y = 132): void {
@@ -1328,6 +1368,84 @@ function drawChoice(s: Screen, c: NonNullable<OverlayState["choice"]>): void {
   drawText(s, foot, x + 12, y + h - 11, 1, BG);
 }
 
+/** Her list: what each thing costs, and the one under the mark with a picture of it and what it does. */
+function drawShop(s: Screen, c: NonNullable<OverlayState["shop"]>): void {
+  const [x, y, w] = [6, 27, 244];
+  const right = x + w - 12;
+  drawWindow(s, x, y, w, 113);
+  const coins = (n: number, ty: number, ink: number) => {
+    const text = String(n);
+    const tx = right - textWidth(text, 1);
+    drawText(s, text, tx, ty, 1, ink);
+    drawCoin(s, tx - 8, ty);
+  };
+  drawText(s, c.name, x + 12, y + 7, 1, BC);
+  coins(c.gold, y + 7, BY);
+  s.rect(x + 12, y + 14, w - 24, 1, chrome().line);
+  c.of.forEach(({ name, price, his }, i) => {
+    const on = i === c.at;
+    const ty = y + 19 + i * 10;
+    if (on) s.blit(SPELL_DOT, x + 12, ty + 1);
+    drawText(s, name, x + 24, ty, 1, on ? BY : his ? BG : W);
+    if (his) drawText(s, "YOURS", right - textWidth("YOURS", 1), ty, 1, BG);
+    else coins(price, ty, price > c.gold ? BR : on ? BY : W);
+  });
+  s.rect(x + 12, y + 79, w - 24, 1, chrome().line);
+  const art = pictureOf(c.of[c.at].id);
+  s.blit(art, x + 12 + ((17 - art.w) >> 1), y + 82 + ((17 - art.h) >> 1));
+  c.says.forEach((line, i) => drawText(s, line, x + 36, y + (c.says.length > 1 ? 84 : 88) + i * 9, 1, W));
+  drawText(s, "ARROWS CHOOSE   E BUY   M LEAVE", x + 12, y + 103, 1, BG);
+}
+
+const HEADS: Readonly<Record<GoalKind, string>> = {
+  mission: "YOUR MISSIONS", new: "NEW MISSIONS", great: "THE GREAT ONES", hunt: "PRACTICE",
+};
+/** How many lines of the list there is room for at once. */
+const LIST_ROWS = 8;
+
+/** The list of what there is to do, under a heading for each sort, as much of it at a time as there is room for. */
+function drawMissions(s: Screen, c: MissionList): void {
+  const [x, y, w, h] = [6, 4, 244, 137];
+  const [left, right] = [x + 12, x + w - 12];
+  drawWindow(s, x, y, w, h);
+  drawText(s, "MISSIONS", left, y + 6, 1, BC);
+  const tally = `${c.done} OF ${c.all} DONE`;
+  drawText(s, tally, right - textWidth(tally, 1), y + 6, 1, W);
+  s.rect(left, y + 14, w - 24, 1, chrome().line);
+  const lines = c.of.flatMap((o, i) => (i > 0 && c.of[i - 1].kind === o.kind ? [i] : [HEADS[o.kind], i]));
+  // The mark is kept to the middle of it, as far as there is any more to be shown.
+  const top = Math.max(0, Math.min(lines.length - LIST_ROWS, lines.indexOf(c.at) - (LIST_ROWS >> 1)));
+  lines.slice(top, top + LIST_ROWS).forEach((line, n) => {
+    const ty = y + 19 + n * 9;
+    if (typeof line === "string") {
+      drawText(s, line, left, ty, 1, BC);
+      return;
+    }
+    const o = c.of[line];
+    const at = line === c.at;
+    if (at) s.blit(SPELL_DOT, left, ty + 1);
+    if (o.on) for (let j = -2; j <= 2; j++) s.rect(left + 11 - (2 - Math.abs(j)), ty + 2 + j, 5 - Math.abs(j) * 2, 1, j < 0 ? BW : BY);
+    drawText(s, o.text, left + 18, ty, 1, at ? BY : o.ready ? BG : W);
+    const off = String(o.paces);
+    const end = right - 8;
+    // In full, if there is room for it after what it is of.
+    const full = `LEVEL ${o.level}`;
+    const strong = left + 18 + textWidth(o.text, 1) + 6 + textWidth(full, 1) <= end - 26 ? full : `L${o.level}`;
+    drawText(s, off, end - textWidth(off, 1), ty, 1, at ? BY : W);
+    if (o.level !== null) drawText(s, strong, end - 26 - textWidth(strong, 1), ty, 1, ODDS_INK[o.odds]);
+    else if (o.ready) drawText(s, "DONE", end - 26 - textWidth("DONE", 1), ty, 1, BG);
+  });
+  // And which way there is more of it.
+  for (let i = 0; i < 3; i++) {
+    if (top > 0) s.rect(right - 3 - i, y + 20 + i, 1 + i * 2, 1, BY);
+    if (top + LIST_ROWS < lines.length) s.rect(right - 3 - i, y + 88 - i, 1 + i * 2, 1, BY);
+  }
+  s.rect(left, y + 93, w - 24, 1, chrome().line);
+  drawText(s, c.about, left, y + 98, 1, BC);
+  c.says.forEach((line, i) => drawText(s, line, left, y + 107 + i * 8, 1, W));
+  drawText(s, "ARROWS CHOOSE   E FOLLOW   J CLOSE", left, y + 126, 1, BG);
+}
+
 // -------------------------------------------------------------------- frame
 
 /**
@@ -1346,14 +1464,16 @@ export function drawOverlay(
   drawBreath(s, hud.breath, hud.spent);
   if (!hud.plan) drawGale(s, hud.cam, t);
   drawFrost(s, hud.chill);
-  if (overlay?.choice) drawChoice(s, overlay.choice);
+  if (overlay?.missions) drawMissions(s, overlay.missions);
+  else if (overlay?.choice) drawChoice(s, overlay.choice);
+  else if (overlay?.shop) drawShop(s, overlay.shop);
   else if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
   // In a house there is one room to look at and no north to it.
   const open = !hud.plan || !!hud.guide;
   // Mid-fight is no time to be told where else to go.
   const quiet = hud.after.length > 0 || !!overlay?.dialogue || !hud.guide;
-  if (open) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
+  if (open && !overlay?.missions) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
   if (overlay?.hint) drawPrompt(s, overlay.hint, !open ? 5 : quiet ? BELOW_COMPASS : BELOW_COMPASS + 10);
   drawHud(s, hud, t);
 }
@@ -1368,7 +1488,10 @@ export interface MoorView {
   fight?: FightView;
   /** She is up on something, and not on it. */
   aloft?: boolean;
+  /** How far each of the rockfalls has come apart, to 1. Absent means whole. */
+  broken?: ReadonlyMap<string, number>;
 }
+const NONE_BROKEN: ReadonlyMap<string, number> = new Map();
 
 /** The moor and everything on it, but for the mage. */
 export function drawMoor(
@@ -1376,7 +1499,7 @@ export function drawMoor(
   cam: CameraState,
   entities: readonly Billboard[],
   t: number,
-  { omit, doors, fight, aloft }: MoorView,
+  { omit, doors, fight, aloft, broken }: MoorView,
 ): void {
   s.clear();
   if (LOOK.shadows) {
@@ -1424,6 +1547,7 @@ export function drawMoor(
   if (Math.hypot(cam.x - FOREST_POS.x, cam.y - FOREST_POS.y) < BOUGHS_CULL) {
     drawBoughs(s, LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, t);
   }
+  if (cam.y > 2100) drawRockfalls(s, LOOK.hills ? { ...cam, elev: (cam.elev ?? 0) + terrainHeight(cam.x, cam.y) } : cam, broken ?? NONE_BROKEN);
   // The cliff is the same rock from here as it is to climb, and goes down before
   // whatever is in front of it or behind it: how far off it is, is written down.
   if (!omit?.has("cliff") && Math.hypot(cam.x - CLIFF_POS.x, cam.y - CLIFF_POS.y) < CLIFF_CULL) {
@@ -1531,6 +1655,7 @@ export function renderFrame(
 ): void {
   drawMoor(s, cam, entities, t, view);
   const terrain = LOOK.hills ? terrainHeight : null;
+  if (!overlay?.dialogue && hud.after.length === 0) drawCallers(s, cam, hud.callers, t, terrain);
   if (hud.guide && !overlay?.dialogue) drawGuide(s, cam, hud.guide, t, terrain);
   drawFront(s, cam, hud, t, overlay, lightning, view.fight, terrain);
 }

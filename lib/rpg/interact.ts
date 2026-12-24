@@ -3,6 +3,7 @@
 // prompt appears, and one key does the deed.
 
 import { textWidth } from "@/lib/rpg/assets";
+import type { GateId } from "@/lib/rpg/levels";
 import type { Billboard } from "@/lib/rpg/projection";
 import type { Sprite } from "@/lib/rpg/screen";
 
@@ -14,13 +15,15 @@ export type Interaction =
       /** One window-full per entry; the player pages through them. */
       lines: readonly string[];
     }
-  /** `kept` is the lair of whatever will not let her have it. */
-  | { kind: "pickup"; item: string; onTake: string; kept?: string }
+  /** `kept` is the lair of whatever will not let her have it. If it is `gold`, it is so much of it. */
+  | { kind: "pickup"; item: string; onTake: string; kept?: string; gold?: number }
   /**
    * Says its piece, then mends the mage. Repeatable — the pool does not run
    * out.
    */
   | { kind: "bless"; name: string; lines: readonly string[] }
+  /** Says her piece the first time, and then it is what she has to sell (wares.ts). */
+  | { kind: "shop"; name: string; lines: readonly string[] }
   /** Where she will wake, from now on. */
   | { kind: "waystone" }
   /** From the fire she wakes at to any other she has been to. */
@@ -31,6 +34,8 @@ export type Interaction =
   | { kind: "climb"; rope: number }
   /** The one out of doors, which is up from the moor or down to it (boughs.ts). */
   | { kind: "ladder" }
+  /** What has come down in a way through the mountains, to be blown out of it (rockfall.ts). */
+  | { kind: "rocks"; which: GateId }
   /** One of the lamps on the cliff, to be lit (lamplight.ts). */
   | { kind: "lamp"; which: number }
   /** Something that wakes when it is touched, and changes the place (site.ts). */

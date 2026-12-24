@@ -3,7 +3,8 @@
 // One thing runs through all of it: three stones that the ley went through have
 // gone dark, one in each of the lands beyond the moor, and something large has
 // moved in on top of each. The rest are favours. People ask, the map keeps the
-// list, and whoever asked fills her satchel.
+// list, and whoever asked pays for it: in gold as a rule, some by mending him,
+// and only those who know anything about magic in magic.
 
 import type { Actor } from "@/lib/rpg/interact";
 import type { Sprite } from "@/lib/rpg/screen";
@@ -73,7 +74,7 @@ export const TITLES: Readonly<Record<string, string>> = {
 /** And what there is to be said with one of them out of the way. */
 export const WITH_THEM_GONE: Readonly<Record<string, string>> = {
   ...Object.fromEntries(LEY_STONES.map((s) => [s.keeper, "   TOUCH THE STONE"])),
-  crown: "   LOOK UP",
+  crown: "   CLIMB THE LIGHT",
   queen: "   TAKE THE COAL",
   bull: "   TAKE THE THREAD",
   lamplighter: "   TAKE THE LAMP",
@@ -148,7 +149,9 @@ export interface Errand {
   /** Where on the moor to go to get to them, if they are not out on it, and where they really are. */
   home?: Spot;
   hearth?: Spot;
-  /** What comes of it besides scrolls. */
+  /** What it is paid in: gold, by its level; life, as much as he has room for; or a scroll. */
+  pays?: "gold" | "life" | "scroll";
+  /** What comes of it besides, or instead. */
   gives?: string;
   /** Somebody who has to be beaten before there is any getting to whoever asks. */
   after?: string;
@@ -158,50 +161,55 @@ export const ERRANDS: readonly Errand[] = [
   {
     id: "road", giver: "village-innkeeper", who: "INNKEEPER", short: "CLEAR THE ROAD", goal: "DRIVE THE GOBLINS OFF THE ROAD", lair: "road",
     at: { x: 150, y: 821 },
-    ask: ["THREE GOBLINS HAVE A CART OF MINE ON THE ROAD, SOUTH AND WEST OF HERE. SEE THEM OFF AND I WILL FILL YOUR SATCHEL."],
+    ask: ["THREE GOBLINS HAVE A CART OF MINE ON THE ROAD, SOUTH AND WEST OF HERE. SEE THEM OFF AND I WILL PAY YOU FOR IT."],
     waiting: "ARE THE GOBLINS STILL ON THE ROAD? THEN SO IS MY CART.",
-    thanks: "I SAW THE LIGHTNING FROM HERE. TAKE SOME SCROLLS, AND THIS CLOAK. IT IS THE WARMEST I HAVE, AND THERE IS SNOW NORTH OF THE KEEP.",
-    gives: "A WARM CLOAK   SNOW CANNOT CHILL YOU",
+    thanks: "I SAW THE LIGHTNING FROM HERE. HERE IS YOUR MONEY, AND TAKE THIS CLOAK. IT IS THE WARMEST I HAVE, AND THERE IS SNOW NORTH OF THE KEEP.",
+    pays: "gold", gives: "A WARM CLOAK   SNOW CANNOT CHILL YOU",
   },
   {
     id: "camp", giver: "elf-warden", who: "WARDEN", short: "GOBLIN CAMP", goal: "CLEAR OUT THE GOBLIN CAMP", lair: "camp", at: CAMP_POS,
     ask: ["THEY HAVE A CAMP NORTH OF HERE, WHERE THE MOOR MEETS THE TREES. THERE ARE BARRELS THERE THAT DO NOT LIKE LIGHTNING. PUT AN END TO IT."],
     waiting: "WE STILL SEE THEIR FIRE AT NIGHT.",
-    thanks: "THEIR FIRE IS OUT. THE GREENWOOD PAYS WHAT IT OWES.",
+    thanks: "THEIR FIRE IS OUT. HOLD STILL. THE GREENWOOD LOOKS AFTER ITS FRIENDS.",
+    pays: "life",
   },
   {
     id: "graves", giver: "hermit", who: "HERMIT", short: "QUIET THE GRAVES", goal: "LAY THE GRAVES TO REST", lair: "graves", at: GRAVES_POS,
     ask: ["THE DEAD EAST OF ME HAVE STOPPED LYING DOWN. THEY CARRY SHIELDS, SO CHARGE UP BEFORE YOU STRIKE. LET THEM REST."],
     waiting: "I CAN STILL HEAR THEM WALKING ABOUT OVER THERE.",
-    thanks: "QUIET AT LAST. HERE. I ONLY EVER USED THESE TO LIGHT THE FIRE.",
+    thanks: "QUIET AT LAST. SIT DOWN. THERE IS NOT MUCH WRONG WITH ANYBODY THAT MY BROTH WILL NOT MEND.",
+    pays: "life",
   },
   {
     id: "lantern", giver: "village-wanderer", who: "VILLAGER", short: "FIND THE LANTERN", goal: "FIND THE LANTERN AT THE BURNT FORT", item: "LANTERN",
     at: { x: FORT_POS.x + 116, y: FORT_POS.y - 46 },
     ask: ["MY SISTER WENT EAST TO THE BURNT FORT AND CAME HOME WITHOUT HER LANTERN. IT WAS OUR MOTHER'S. WOULD YOU LOOK?"],
     waiting: "THE FORT IS FAR TO THE EAST, PAST THE HENGE. FOLLOW THE STONES WITH THE LIGHT IN THEM.",
-    thanks: "YOU FOUND IT! SHE WILL NEVER HEAR THE END OF THIS. TAKE THESE, PLEASE.",
+    thanks: "YOU FOUND IT! SHE WILL NEVER HEAR THE END OF THIS. TAKE THIS, PLEASE. IT IS WHAT WE HAVE PUT BY.",
+    pays: "gold",
   },
   {
     id: "bell", giver: "reedcutter", who: "REEDCUTTER", short: "FIND THE BELL", goal: "FIND THE BELL IN THE HOLLOW", item: "BELL",
     at: { x: HOLLOW_POS.x + 6, y: HOLLOW_POS.y - 8 },
     ask: ["I RANG A BELL TO KEEP THE SPIDERS OFF. NOW THE SPIDERS HAVE THE BELL. IT IS IN THE HOLLOW, SOUTH AND WEST OF MY FIRE."],
     waiting: "LISTEN FOR IT. SOUTH AND WEST, WHERE THE TREES CLOSE UP.",
-    thanks: "THAT IS THE ONE. I SHALL RING IT ALL NIGHT. THESE ARE YOURS.",
+    thanks: "THAT IS THE ONE. I SHALL RING IT ALL NIGHT. NOW EAT. THAT IS EEL. IT WILL PUT THE LIFE BACK INTO YOU.",
+    pays: "life",
   },
   {
     id: "horn", giver: "lookout", who: "LOOKOUT", short: "FIND THE HORN", goal: "FIND THE HORN BY THE WATCHTOWER", item: "HORN",
     at: { x: WATCHTOWER_POS.x - 8, y: WATCHTOWER_POS.y - 52 },
     ask: ["I KEPT THE WATCHTOWER, NORTH AND EAST OF HERE, UNTIL THE STATUES ON TOP OF IT MOVED. MY HORN IS AT THE FOOT OF IT."],
     waiting: "WATCH THE TOP OF THE TOWER, NOT THE DOOR.",
-    thanks: "IT STILL SOUNDS! IF THE GIANT COMES DOWN NOW, THE WHOLE MOOR WILL HEAR. TAKE THESE.",
+    thanks: "IT STILL SOUNDS! IF THE GIANT COMES DOWN NOW, THE WHOLE MOOR WILL HEAR. TAKE MY WAGES. THERE IS NOWHERE UP HERE TO SPEND THEM.",
+    pays: "gold",
   },
   {
     id: "raiders", giver: "soldier", who: "SOLDIER", short: "DRIVE OUT RAIDERS", goal: "DRIVE OUT THE RAIDERS", lair: "raiders", at: RAIDERS_POS,
     ask: ["I DIED HOLDING THIS ROAD AND I AM HOLDING IT STILL. THERE ARE RAIDERS TO THE NORTH AND EAST. I CANNOT LEAVE MY POST. YOU CAN."],
     waiting: "I HAVE STOOD HERE SIXTY YEARS. I CAN WAIT.",
     thanks: "THEN THE ROAD IS HELD. TAKE WHAT IS IN MY PACK, AND MY BOOTS. FIRE NEVER GOT THROUGH THEM, AND I AM DONE WALKING.",
-    gives: "FIREPROOF BOOTS   WALK ON BURNING GROUND",
+    pays: "gold", gives: "FIREPROOF BOOTS   WALK ON BURNING GROUND",
   },
   {
     id: "rookery", giver: "reeve", who: "REEVE", short: "CLEAR THE ROOKERY", goal: "CLEAR THE DEAD PINES BY THE TOWN", lair: "rookery", at: ROOKERY_POS,
@@ -211,6 +219,7 @@ export const ERRANDS: readonly Errand[] = [
     ],
     waiting: "THE DEAD PINES, OUTSIDE THE WALL, NORTH AND WEST. YOU WILL HEAR THEM FIRST.",
     thanks: "NOT A FEATHER ON THE ROOFS THIS MORNING. THE TOWN PAYS WHAT IT OWES. HERE.",
+    pays: "gold",
   },
   {
     id: "ring", giver: "baker", who: "BAKER", short: "THE BAKER'S RING", goal: "FIND THE RING UNDER THE KEEP", item: "RING", at: KEEP_DOORSTEP, within: placeIn("keep", 92, 224),
@@ -219,7 +228,8 @@ export const ERRANDS: readonly Errand[] = [
       "I KNOW WHAT YOU WILL FIND. BUT HE HAD A RING, AND I SHOULD LIKE IT BACK.",
     ],
     waiting: "THE CELLS UNDER THE KEEP. THROUGH THE IRON DOOR, DOWN, AND THEN WEST.",
-    thanks: "YES. THAT IS HIS. TAKE THESE. HE WON THEM OFF SOMEBODY AND NEVER KNEW WHAT THEY DID.",
+    thanks: "YES. THAT IS HIS. TAKE THIS. IT IS WHAT HE WOULD HAVE WON, IF HE HAD COME UP.",
+    pays: "gold",
   },
   // The witch asks three times, and each is further in than the last.
   {
@@ -230,7 +240,8 @@ export const ERRANDS: readonly Errand[] = [
       "NORTH AND EAST OF HERE THE HILL IS SPLIT DOWN THE MIDDLE. GO IN AT THE CLEFT, OVER THE BRIDGE, AND UP THE ROPE AT THE FAR END.",
     ],
     waiting: "THE CLEFT IS NORTH AND EAST OF HERE. THEY THROW THINGS. KEEP MOVING AND THEY MISS.",
-    thanks: "ALL THREE? GOOD. THE CAT WOULD HAVE LIKED YOU. IT LIKED NOBODY.",
+    thanks: "ALL THREE? GOOD. THE CAT WOULD HAVE LIKED YOU. IT LIKED NOBODY. TAKE THIS SCROLL. I WROTE IT MYSELF, SO DO NOT READ IT INDOORS.",
+    pays: "scroll",
   },
   {
     id: "thread", giver: "witch", who: "WITCH", short: "THE SILVER THREAD", goal: "TAKE THE THREAD FROM THE BULL", item: "THREAD",
@@ -240,7 +251,8 @@ export const ERRANDS: readonly Errand[] = [
       "GO DOWN BESIDE THE BRIDGE IN THE GULCH AND FOLLOW THE WATER WEST. YOU WILL HAVE TO MAKE YOUR OWN MAP. EVERYBODY DOES.",
     ],
     waiting: "UNDER THE BRIDGE IN THE GULCH, AND WEST. WHEN HE PUTS HIS HEAD DOWN, STEP ASIDE AND LET HIM HAVE THE WALL.",
-    thanks: "THIS IS IT. NOT ONE KNOT IN IT. NOW THERE IS ONLY THE OTHER THING.",
+    thanks: "THIS IS IT. NOT ONE KNOT IN IT. HERE IS A SCROLL FOR IT. NOW THERE IS ONLY THE OTHER THING.",
+    pays: "scroll",
   },
   {
     id: "star", giver: "witch", who: "WITCH", short: "THE FALLEN STAR", goal: "FIND THE STAR ACROSS THE CHASM", item: "FALLEN STAR",
@@ -261,7 +273,8 @@ export const ERRANDS: readonly Errand[] = [
       "WE USED TO CAMP IN THE GREAT BONES, WEST OF HERE. NOW THEY DO. IF ONE GETS HOLD OF YOU, PULL. PULL AGAIN AND AGAIN, OR YOU GO UNDER.",
     ],
     waiting: "WEST, INSIDE THE BONES. WATCH THE SAND FOR HORNS. AND WATCH THE SKY. WHERE THERE IS A RING ON THE GROUND, DO NOT BE IN IT.",
-    thanks: "I HEARD THEM GO. THEY MAKE A NOISE LIKE A KETTLE. HERE, A FRIEND OF THIS FIRE DOES NOT LEAVE IT EMPTY HANDED.",
+    thanks: "I HEARD THEM GO. THEY MAKE A NOISE LIKE A KETTLE. DRINK. A FRIEND OF THIS FIRE DOES NOT LEAVE IT THIRSTY.",
+    pays: "life",
   },
   {
     id: "mask", giver: "nomad", who: "NOMAD", short: "THE SUN MASK", goal: "FIND THE SUN MASK AT THE BURIED TEMPLE", item: "SUN MASK",
@@ -271,10 +284,11 @@ export const ERRANDS: readonly Errand[] = [
       "SOMEBODY KNOCKED IT DOWN. IT WILL BE LYING AT THE FOOT OF THE STEPS. BRING IT TO ME.",
     ],
     waiting: "BETWEEN THE PILLARS, AT THE FOOT OF THE STEPS. SOUTH AND EAST. MIND THE SAND BETWEEN THEM.",
-    thanks: "LOOK AT IT. IT LOOKS BACK. NOW THEN. THERE IS ONE THING LEFT, AND IT IS THE THING THAT KNOCKED IT DOWN.",
+    thanks: "LOOK AT IT. IT LOOKS BACK. NOW THEN. THERE IS ONE THING LEFT, AND IT IS THE THING THAT KNOCKED IT DOWN. THIS GOLD IS FOR THE FINDING.",
+    pays: "gold",
   },
   {
-    id: "mouth", giver: "nomad", who: "NOMAD", short: "THE DEVIL'S MOUTH", goal: "KILL THE ONE UNDER THE SAND", lair: "mouth", at: MOUTH_POS, gives: "A CLOAK OF SHADE   FROM FIRE AND HEAT",
+    id: "mouth", giver: "nomad", who: "NOMAD", short: "THE DEVIL'S MOUTH", goal: "KILL THE ONE UNDER THE SAND", lair: "mouth", at: MOUTH_POS, pays: "gold", gives: "A CLOAK OF SHADE   FROM FIRE AND HEAT",
     ask: [
       "DUE SOUTH THE SAND HAS TEETH. THE FIRE NEVER STOPS THERE, AND THE BIGGEST OF THEM SITS IN THE MIDDLE OF IT WITH ITS MOUTH OPEN.",
       "IT IS SLOW COMING UP. WHEN THE SAND BOILS, BE SOMEWHERE ELSE.",
@@ -290,7 +304,8 @@ export const ERRANDS: readonly Errand[] = [
       "GET PAST THE TWO AT THE GATE. THE IRON KEY IS IN THE HALL, AND THE DOOR IT FITS IS ON THE WEST SIDE. THEN GO DOWN, AND KEEP GOING DOWN.",
     ],
     waiting: "THE KEEP, THEN DOWN. PAST THE CELLS AND PAST THE WELL. YOU WILL KNOW HIM. HE IS THE WIDE ONE.",
-    thanks: "I FELT THAT FROM HERE. GOOD.",
+    thanks: "I FELT THAT FROM HERE. GOOD. THERE IS A SCROLL UNDER MY LEFT FOOT. IT CAME WITH SOMEBODY. HAVE IT.",
+    pays: "scroll",
   },
   {
     id: "egg", giver: "wyrm", who: "WYRM", short: "THE WYRM'S EGG", goal: "FIND THE EGG UP THE BLACK TOWER", item: "EGG", at: TOWER_DOORSTEP, within: placeIn("summit", 200, 300), gives: "A WYRM'S SCALE   BLOWS HURT LESS",
@@ -320,6 +335,35 @@ export type Standing = "asked" | "ready" | "paid";
 export class Errands {
   private readonly at = new Map<string, Standing>();
 
+  /** Whether one is worth his being asked yet. */
+  private readonly fits: (e: Errand) => boolean;
+
+  constructor(fits: (e: Errand) => boolean = () => true) {
+    this.fits = fits;
+  }
+
+  /** What `giver` would ask of him next, whether or not he is up to it. */
+  private after(giver: string): Errand | undefined {
+    return ERRANDS.find((q) => q.giver === giver && !this.done(q.id));
+  }
+
+  /** What `giver` has to ask of him that he has not heard, if he is up to it. */
+  asks(giver: string): Errand | null {
+    const e = this.after(giver);
+    return e && !this.heard(e.id) && this.fits(e) ? e : null;
+  }
+
+  /** Whether `giver` has something to pay him for, that he was asked to do. */
+  owes(giver: string): boolean {
+    return ERRANDS.some((e) => e.giver === giver && this.at.get(e.id) === "ready");
+  }
+
+  /** And what there will be, once he is. */
+  keeps(giver: string): Errand | null {
+    const e = this.after(giver);
+    return e && !this.heard(e.id) && !this.fits(e) ? e : null;
+  }
+
   /** Those not yet paid for, for the map to list. */
   open(): readonly (Errand & { ready: boolean })[] {
     return ERRANDS.filter((e) => this.at.has(e.id) && this.at.get(e.id) !== "paid").map((e) => ({
@@ -345,13 +389,14 @@ export class Errands {
     cleared: ReadonlySet<string>,
     carried: readonly string[],
   ): { id: string; lines: readonly string[]; first: boolean; settles: Errand | null } | null {
-    // One at a time, in the order they are asked.
-    const e = ERRANDS.find((q) => q.giver === giver && !this.done(q.id));
-    if (!e) return null;
+    // One at a time, in the order they are asked, and none that is too much for him.
+    const e = this.after(giver);
+    if (!e || (!this.heard(e.id) && !this.fits(e))) return null;
     if (met(e, cleared, carried)) {
       const known = this.at.has(e.id);
       this.at.set(e.id, "paid");
-      const more = ERRANDS.find((q) => q.giver === giver && !this.done(q.id));
+      const next = this.after(giver);
+      const more = next && (this.heard(next.id) || this.fits(next)) ? next : undefined;
       if (more && !this.at.has(more.id)) this.at.set(more.id, met(more, cleared, carried) ? "ready" : "asked");
       return { id: more?.id ?? e.id, lines: [e.thanks, ...(more?.ask ?? [])], first: !known, settles: e };
     }
@@ -384,7 +429,7 @@ export class Errands {
   }
 }
 
-function met(e: Errand, cleared: ReadonlySet<string>, carried: readonly string[]): boolean {
+export function met(e: Errand, cleared: ReadonlySet<string>, carried: readonly string[]): boolean {
   return e.lair !== undefined ? cleared.has(e.lair) : carried.includes(e.item!);
 }
 

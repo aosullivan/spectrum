@@ -7,6 +7,7 @@ import {
   NPC_HERMIT,
   NPC_NOMAD,
   NPC_SHADE,
+  NPC_TINKER,
   RAVEN,
   WATER_SPIRIT,
   WATER_SPIRIT_FRAMES,
@@ -19,7 +20,7 @@ import {
 } from "@/lib/rpg/reference-art.generated";
 import { LASTPOST_POS, LOOKOUT_POS, OASIS_POS, REEDCUTTER_POS } from "@/lib/rpg/lands";
 import { GROVE_POS, HENGE_POS, HERMITAGE_POS } from "@/lib/rpg/world";
-import { TOWN } from "@/lib/rpg/town";
+import { TINKER_POS, TOWN } from "@/lib/rpg/town";
 import { TOWER_POS } from "@/lib/rpg/thresholds";
 import { WYRM } from "@/lib/rpg/wyrm";
 import {
@@ -172,6 +173,7 @@ const DENIZENS: readonly Denizen[] = [
         "EH? OH. YOU ARE ONE OF THE LEY-WALKERS. WE USED TO GET A LOT OF YOU.",
         "THE STONES EAST OF HERE WERE RAISED TO HOLD SOMETHING DOWN, NOT TO MARK A GRAVE. MIND THAT.",
         "IF YOU MEET THE WYRM, BE POLITE. IT IS OLDER THAN THE STONES AND IT HAS MANNERS.",
+        "THE BLACK TOWER IS NORTH OF ME. ON A STILL NIGHT THERE IS A VOICE OVER THE TOP OF IT, ASKING FOR SOMETHING BACK.",
       ],
     },
   }),
@@ -228,7 +230,20 @@ const DENIZENS: readonly Denizen[] = [
       lines: [
         "HALT. OH. YOU ARE ONLY A LIGHT. GO IN, GO IN.",
         "THIS GATE IS SHUT TO GOBLINS, TINKERS AND THE DRAGON. THE DRAGON ASKED VERY NICELY.",
+        "THE TINKER ONLY WENT AND SET UP NEXT TO IT. SHE TAKES GOLD. DO NOT LET HER SEE THAT YOU HAVE ANY.",
         "SEE THAT, OUT WEST OVER THE TREES? THE BLACK TOWER. IF YOU MUST GO, GO BY DAY. IT DOES NOT HELP, BUT YOU WILL SEE IT COMING.",
+      ],
+    },
+  }),
+  // And whoever he will not let in.
+  denizen({
+    id: "tinker", originX: TINKER_POS.x, originY: TINKER_POS.y, roamX: 5, roamY: 0, rate: 0.2, phase: 0.6,
+    sprite: NPC_TINKER, height: 27, reach: 46, label: "SEE WHAT THE TINKER HAS",
+    interaction: {
+      kind: "shop", name: "THE TINKER",
+      lines: [
+        "TINKER, HE CALLS ME. TINKERS MEND POTS. I AM A HEDGE WITCH, AND THESE ARE NOT POTS. DO NOT TOUCH THAT ONE.",
+        "IT IS ALL REAL AND NONE OF IT IS CHEAP. THE BIG ONES OUT THERE CARRY GOLD, AND FOLK PAY YOU FOR FAVOURS. BRING IT TO ME.",
       ],
     },
   }),

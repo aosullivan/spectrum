@@ -111,7 +111,8 @@ export function RpgGame() {
       // A browser stays silent until the player does something.
       if (down) sound.wake();
       if (down && !e.repeat && e.code === "KeyX") {
-        sound.toggle();
+        // Said, or there is no telling a quiet place from no sound at all.
+        game.say(sound.toggle() ? "SOUND OFF   X FOR SOUND" : "SOUND ON");
         return;
       }
       // Round the tunes and off, for choosing between them.
@@ -179,6 +180,11 @@ export function RpgGame() {
       // Set about something else: the compass points to that instead.
       if (e.code === "KeyG") {
         if (down && !e.repeat) input.other = true;
+        return;
+      }
+      // What there is to do.
+      if (e.code === "KeyJ" && !e.metaKey && !e.ctrlKey) {
+        if (down && !e.repeat) input.missions = true;
         return;
       }
       // The area map. Escape closes it too, but only closes.
