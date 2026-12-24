@@ -335,6 +335,35 @@ export type Standing = "asked" | "ready" | "paid";
 export class Errands {
   private readonly at = new Map<string, Standing>();
 
+  /** Whether one is worth his being asked yet. */
+  private readonly fits: (e: Errand) => boolean;
+
+  constructor(fits: (e: Errand) => boolean = () => true) {
+    this.fits = fits;
+  }
+
+  /** What `giver` would ask of him next, whether or not he is up to it. */
+  private after(giver: string): Errand | undefined {
+    return ERRANDS.find((q) => q.giver === giver && !this.done(q.id));
+  }
+
+  /** What `giver` has to ask of him that he has not heard, if he is up to it. */
+  asks(giver: string): Errand | null {
+    const e = this.after(giver);
+    return e && !this.heard(e.id) && this.fits(e) ? e : null;
+  }
+
+  /** Whether `giver` has something to pay him for, that he was asked to do. */
+  owes(giver: string): boolean {
+    return ERRANDS.some((e) => e.giver === giver && this.at.get(e.id) === "ready");
+  }
+
+  /** And what there will be, once he is. */
+  keeps(giver: string): Errand | null {
+    const e = this.after(giver);
+    return e && !this.heard(e.id) && !this.fits(e) ? e : null;
+  }
+
   /** Those not yet paid for, for the map to list. */
   open(): readonly (Errand & { ready: boolean })[] {
     return ERRANDS.filter((e) => this.at.has(e.id) && this.at.get(e.id) !== "paid").map((e) => ({
@@ -360,13 +389,14 @@ export class Errands {
     cleared: ReadonlySet<string>,
     carried: readonly string[],
   ): { id: string; lines: readonly string[]; first: boolean; settles: Errand | null } | null {
-    // One at a time, in the order they are asked.
-    const e = ERRANDS.find((q) => q.giver === giver && !this.done(q.id));
-    if (!e) return null;
+    // One at a time, in the order they are asked, and none that is too much for him.
+    const e = this.after(giver);
+    if (!e || (!this.heard(e.id) && !this.fits(e))) return null;
     if (met(e, cleared, carried)) {
       const known = this.at.has(e.id);
       this.at.set(e.id, "paid");
-      const more = ERRANDS.find((q) => q.giver === giver && !this.done(q.id));
+      const next = this.after(giver);
+      const more = next && (this.heard(next.id) || this.fits(next)) ? next : undefined;
       if (more && !this.at.has(more.id)) this.at.set(more.id, met(more, cleared, carried) ? "ready" : "asked");
       return { id: more?.id ?? e.id, lines: [e.thanks, ...(more?.ask ?? [])], first: !known, settles: e };
     }
@@ -399,7 +429,7 @@ export class Errands {
   }
 }
 
-function met(e: Errand, cleared: ReadonlySet<string>, carried: readonly string[]): boolean {
+export function met(e: Errand, cleared: ReadonlySet<string>, carried: readonly string[]): boolean {
   return e.lair !== undefined ? cleared.has(e.lair) : carried.includes(e.item!);
 }
 

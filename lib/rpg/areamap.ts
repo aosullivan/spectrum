@@ -637,7 +637,8 @@ type Job = MapState["todo"][number];
 interface Listed { job: Job; lines: readonly string[]; warns: string }
 const fitsAfter = (line: string, more: string) => textWidth(line, 1) + 6 + textWidth(more, 1) <= SIDE.w - 9;
 
-const WORDS: Readonly<Record<string, string>> = {
+/** The points of the compass, said in full. */
+export const WORDS: Readonly<Record<string, string>> = {
   N: "NORTH", NE: "NORTH EAST", E: "EAST", SE: "SOUTH EAST", S: "SOUTH", SW: "SOUTH WEST", W: "WEST", NW: "NORTH WEST",
 };
 /** What she is about, and in words which way that is. */
@@ -922,7 +923,7 @@ function drawTodo(s: Screen, state: MapState): void {
       y += 7;
     }
     y += 1;
-    drawText(s, "G   CHANGE", x + 9, y, 1, BY);
+    drawText(s, "J   LIST", x + 9, y, 1, BY);
     y += 12;
   }
   drawText(s, "WAKE STONES", x, y, 1, state.awake.every(Boolean) ? BG : W);

@@ -33,10 +33,13 @@ import {
   type CameraState,
 } from "@/lib/rpg/projection";
 import { drawBoard } from "@/lib/rpg/board";
-import { BELOW_COMPASS, drawCompass, drawGuide, type Guide } from "@/lib/rpg/compass";
+import { BELOW_COMPASS, drawCallers, drawCompass, drawGuide, type Caller, type Guide } from "@/lib/rpg/compass";
 import type { Blip, DialPlan } from "@/lib/rpg/dial";
 import { chrome, drawCoin, drawPanel } from "@/lib/rpg/panel";
 import { pictureOf, type Ware } from "@/lib/rpg/wares";
+import type { GoalKind } from "@/lib/rpg/goals";
+import type { Odds } from "@/lib/rpg/levels";
+import { ODDS_INK } from "@/lib/rpg/text";
 import {
   SHADOW_RANGE,
   setShadowCasters,
@@ -1246,6 +1249,8 @@ export interface HudState {
   spent: boolean;
   /** How cold she has got, to 1. */
   chill: number;
+  /** Whoever about has something to ask, or to pay her for. */
+  callers: readonly Caller[];
   /** Whatever is after her. */
   after: readonly { x: number; y: number }[];
   /** Set indoors; the dial draws the room instead of the moor. */
@@ -1277,6 +1282,27 @@ function drawWindow(s: Screen, x: number, y: number, w: number, h: number): void
   s.rect(x + w - 3, y + 2, 1, h - 4, line);
 }
 
+/** Everything there is to do, and what there is to say of the one under the mark. */
+export interface MissionList {
+  of: ReadonlyArray<{
+    kind: GoalKind;
+    text: string;
+    paces: number;
+    /** Done, and to be paid for; and what the gold mark is on now. */
+    ready: boolean;
+    on: boolean;
+    /** How strong what is there is, if that is more than he is. */
+    level: number | null;
+    odds: Odds;
+  }>;
+  at: number;
+  /** How many he has done, of all there are. */
+  done: number;
+  all: number;
+  about: string;
+  says: readonly string[];
+}
+
 export interface OverlayState {
   /** One-line "walk up to it" hint, e.g. "E  SPEAK TO THE HERMIT". */
   prompt: string | null;
@@ -1290,6 +1316,7 @@ export interface OverlayState {
   /** A list to pick one from, and which of them the mark is against. */
   choice?: { title: string; of: readonly string[]; at: number };
   /** What somebody has to sell, which of it the mark is against, and what is said of that. */
+  missions?: MissionList;
   shop?: { name: string; gold: number; of: ReadonlyArray<Ware & { his: boolean }>; at: number; says: readonly string[] };
 }
 
@@ -1370,6 +1397,55 @@ function drawShop(s: Screen, c: NonNullable<OverlayState["shop"]>): void {
   drawText(s, "ARROWS CHOOSE   E BUY   M LEAVE", x + 12, y + 103, 1, BG);
 }
 
+const HEADS: Readonly<Record<GoalKind, string>> = {
+  mission: "YOUR MISSIONS", new: "NEW MISSIONS", great: "THE GREAT ONES", hunt: "PRACTICE",
+};
+/** How many lines of the list there is room for at once. */
+const LIST_ROWS = 8;
+
+/** The list of what there is to do, under a heading for each sort, as much of it at a time as there is room for. */
+function drawMissions(s: Screen, c: MissionList): void {
+  const [x, y, w, h] = [6, 4, 244, 137];
+  const [left, right] = [x + 12, x + w - 12];
+  drawWindow(s, x, y, w, h);
+  drawText(s, "MISSIONS", left, y + 6, 1, BC);
+  const tally = `${c.done} OF ${c.all} DONE`;
+  drawText(s, tally, right - textWidth(tally, 1), y + 6, 1, W);
+  s.rect(left, y + 14, w - 24, 1, chrome().line);
+  const lines = c.of.flatMap((o, i) => (i > 0 && c.of[i - 1].kind === o.kind ? [i] : [HEADS[o.kind], i]));
+  // The mark is kept to the middle of it, as far as there is any more to be shown.
+  const top = Math.max(0, Math.min(lines.length - LIST_ROWS, lines.indexOf(c.at) - (LIST_ROWS >> 1)));
+  lines.slice(top, top + LIST_ROWS).forEach((line, n) => {
+    const ty = y + 19 + n * 9;
+    if (typeof line === "string") {
+      drawText(s, line, left, ty, 1, BC);
+      return;
+    }
+    const o = c.of[line];
+    const at = line === c.at;
+    if (at) s.blit(SPELL_DOT, left, ty + 1);
+    if (o.on) for (let j = -2; j <= 2; j++) s.rect(left + 11 - (2 - Math.abs(j)), ty + 2 + j, 5 - Math.abs(j) * 2, 1, j < 0 ? BW : BY);
+    drawText(s, o.text, left + 18, ty, 1, at ? BY : o.ready ? BG : W);
+    const off = String(o.paces);
+    const end = right - 8;
+    // In full, if there is room for it after what it is of.
+    const full = `LEVEL ${o.level}`;
+    const strong = left + 18 + textWidth(o.text, 1) + 6 + textWidth(full, 1) <= end - 26 ? full : `L${o.level}`;
+    drawText(s, off, end - textWidth(off, 1), ty, 1, at ? BY : W);
+    if (o.level !== null) drawText(s, strong, end - 26 - textWidth(strong, 1), ty, 1, ODDS_INK[o.odds]);
+    else if (o.ready) drawText(s, "DONE", end - 26 - textWidth("DONE", 1), ty, 1, BG);
+  });
+  // And which way there is more of it.
+  for (let i = 0; i < 3; i++) {
+    if (top > 0) s.rect(right - 3 - i, y + 20 + i, 1 + i * 2, 1, BY);
+    if (top + LIST_ROWS < lines.length) s.rect(right - 3 - i, y + 88 - i, 1 + i * 2, 1, BY);
+  }
+  s.rect(left, y + 93, w - 24, 1, chrome().line);
+  drawText(s, c.about, left, y + 98, 1, BC);
+  c.says.forEach((line, i) => drawText(s, line, left, y + 107 + i * 8, 1, W));
+  drawText(s, "ARROWS CHOOSE   E FOLLOW   J CLOSE", left, y + 126, 1, BG);
+}
+
 // -------------------------------------------------------------------- frame
 
 /**
@@ -1388,7 +1464,8 @@ export function drawOverlay(
   drawBreath(s, hud.breath, hud.spent);
   if (!hud.plan) drawGale(s, hud.cam, t);
   drawFrost(s, hud.chill);
-  if (overlay?.choice) drawChoice(s, overlay.choice);
+  if (overlay?.missions) drawMissions(s, overlay.missions);
+  else if (overlay?.choice) drawChoice(s, overlay.choice);
   else if (overlay?.shop) drawShop(s, overlay.shop);
   else if (overlay?.dialogue) drawDialogue(s, overlay.dialogue, t);
   else if (overlay?.prompt) drawPrompt(s, overlay.prompt);
@@ -1396,7 +1473,7 @@ export function drawOverlay(
   const open = !hud.plan || !!hud.guide;
   // Mid-fight is no time to be told where else to go.
   const quiet = hud.after.length > 0 || !!overlay?.dialogue || !hud.guide;
-  if (open) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
+  if (open && !overlay?.missions) drawCompass(s, { cam: hud.cam, guide: hud.guide, foes: hud.after }, quiet);
   if (overlay?.hint) drawPrompt(s, overlay.hint, !open ? 5 : quiet ? BELOW_COMPASS : BELOW_COMPASS + 10);
   drawHud(s, hud, t);
 }
@@ -1578,6 +1655,7 @@ export function renderFrame(
 ): void {
   drawMoor(s, cam, entities, t, view);
   const terrain = LOOK.hills ? terrainHeight : null;
+  if (!overlay?.dialogue && hud.after.length === 0) drawCallers(s, cam, hud.callers, t, terrain);
   if (hud.guide && !overlay?.dialogue) drawGuide(s, cam, hud.guide, t, terrain);
   drawFront(s, cam, hud, t, overlay, lightning, view.fight, terrain);
 }

@@ -479,6 +479,13 @@ export const STRAY = "stray";
 const FIRST_STRAY = 25;
 const NEXT_STRAY = 55;
 const LOST_STRAY = 12;
+/**
+ * There is none about the start until he is this strong: the lairs are enough to
+ * be learning on. In country of this level and over they are there whatever he
+ * is, and as strong as it is, to keep away whoever has come too soon.
+ */
+const STRAYS_FROM = 3;
+const STRAYS_IN = 5;
 /** How far off it is as good as left behind. */
 const FORGOTTEN = 1350;
 /** It goes further after her than those with a lair to keep, but minds its own business until she is this near. */
@@ -966,6 +973,10 @@ export class Fray {
     return this.strayIs;
   }
 
+  strayLevel(): number {
+    return this.stray.level;
+  }
+
   /** There is none abroad, and none dead either. */
   private putAway(): void {
     this.enter(this.stray, "dead");
@@ -987,6 +998,10 @@ export class Fray {
     if (this.lull > 0 || this.roused || her.safe) return;
     this.strayIn -= dt;
     if (this.strayIn > 0) return;
+    if (this.against < STRAYS_FROM && levelAt(her.x, her.y) < STRAYS_IN) {
+      this.strayIn = 1;
+      return;
+    }
     // How she came to be just here is as good as dice, and no two games agree on it.
     this.dice = 1 + ((this.dice + Math.abs(Math.round(her.x * 7919 + her.y * 104729))) % 2147483646);
     const lairs = this.foes.filter((o) => o !== f && o.stands === undefined).map((o) => ({ x: o.homeX, y: o.homeY }));

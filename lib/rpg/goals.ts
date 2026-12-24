@@ -15,13 +15,22 @@ import {
   SUNKEN_POS, TEMPLE_POS, THICKET_POS, WATCHERS_POS, WATCHTOWER_POS,
 } from "@/lib/rpg/lands";
 import { FOR_GOOD, HOMES } from "@/lib/rpg/combat";
-import { levelAt, levelOf, levelOfErrand, readyFor, upTo } from "@/lib/rpg/levels";
+import { TOP, levelAt, levelOf, levelOfErrand, readyFor, upTo } from "@/lib/rpg/levels";
 import { placeIn } from "@/lib/rpg/realms";
 import { CLIFF_DOORSTEP, CLIFF_STONE_POS, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
 import { HENGE_POS, KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
 
+/** Something she was asked to do or is to be paid for, somebody with something to ask, one of the great ones, or a lair for the practice. */
+export type GoalKind = "mission" | "new" | "great" | "hunt";
+
 export interface Goal {
   id: string;
+  kind: GoalKind;
+  /** How far there is to walk to it, and the errand it is, if it is one. */
+  away: number;
+  errand?: Errand;
+  /** Done, and to be paid for. */
+  ready?: boolean;
   /** What to do, said as somebody would say it. */
   text: string;
   x: number;
@@ -62,20 +71,18 @@ export const TOLD_OF_TOWER = "TOLD OF THE BLACK TOWER";
 export const TELL_OF_TOWER: ReadonlySet<string> = new Set(["hermit", "watch", "child", "landlady", "keep-seer"]);
 
 /**
- * Soonest first: what is only waiting to be collected, then what was asked, then
- * the rest; and with none of that left that he is a match for, something to get
+ * Whatever is nearest first, whether it is to be done, or paid for, or asked
+ * about; and with none of that left that he is a match for, something to get
  * stronger by. What is a good deal more than a match for him comes after it all.
  */
-const COLLECT = 0;
-const ASKED = 1;
-const OPEN = 2;
-const HUNT = 3;
-const BEYOND_HIM = 4;
+const TO_DO = 0;
+const HUNT = 1;
+const BEYOND_HIM = 2;
 /** One of the great ones, that is a little above him: not until there is nothing better to do. */
 const GREAT = HUNT + 0.5;
 const great = (pack: string | undefined, item?: string) => FOR_GOOD.has(pack ?? "") || item === "EGG" || item === "FIRST COAL";
 
-interface Ranked extends Goal {
+interface Ranked extends Omit<Goal, "away"> {
   rank: number;
   /** One of those that is only to be beaten the once. */
   great?: boolean;
@@ -128,7 +135,7 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
     if (p.awake[i]) return;
     const dead = p.beaten(s.keeper);
     all.push({
-      id: `stone-${s.land}`, x: s.x, y: s.y, high: 66, close: dead, rank: dead ? COLLECT : OPEN, level: dead ? 1 : levelBy(s.keeper, s), great: !dead,
+      id: `stone-${s.land}`, kind: dead ? "mission" : "great", ready: dead, x: s.x, y: s.y, high: 66, close: dead, rank: TO_DO, level: dead ? 1 : levelBy(s.keeper, s), great: !dead,
       text: dead ? `TOUCH THE STONE IN ${LAND_NAMES[s.land]}` : `KILL ${s.title}`,
     });
   });
@@ -137,27 +144,26 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
     const giver = asker(e);
     if (e.ready && giver) {
       const text = e.item ? `TAKE THE ${e.item} TO THE ${e.who}` : `TELL THE ${e.who} IT IS DONE`;
-      all.push({ id: e.id, text, ...giver, close: true, rank: COLLECT, level: 1 });
-    } else all.push({ id: e.id, text: e.goal, x: e.at.x, y: e.at.y, high: 44, close: e.item !== undefined || e.within !== undefined, within: e.within, rank: ASKED, level: levelOfErrand(e), great: great(e.lair, e.item) });
+      all.push({ id: e.id, kind: "mission", errand: e, ready: true, text, ...giver, close: true, rank: TO_DO, level: 1 });
+    } else all.push({ id: e.id, kind: "mission", errand: e, text: e.goal, x: e.at.x, y: e.at.y, high: 44, close: e.item !== undefined || e.within !== undefined, within: e.within, rank: TO_DO, level: levelOfErrand(e), great: great(e.lair, e.item) });
   }
-  ERRANDS.forEach((e, i) => {
+  ERRANDS.forEach((e) => {
     const giver = asker(e);
-    if (!giver || p.errands.heard(e.id)) return;
-    // Nobody asks for a second thing before the first is done.
-    if (ERRANDS.slice(0, i).some((o) => o.giver === e.giver && !p.errands.done(o.id))) return;
+    // Nobody asks for a second thing before the first is done, or for what he is not up to.
+    if (!giver || p.errands.asks(e.giver)?.id !== e.id) return;
     // There is no way up to the sky until the black tower has been won.
     if (e.after && !p.beaten(e.after)) return;
-    all.push({ id: e.id, text: `SPEAK TO THE ${e.who}`, ...giver, close: true, rank: OPEN, level: levelBy(e.giver, giver.within ?? giver) });
+    all.push({ id: e.id, kind: "new", errand: e, text: `SPEAK TO THE ${e.who}`, ...giver, close: true, rank: TO_DO, level: levelBy(e.giver, giver.within ?? giver) });
   });
   if (!p.beaten("gate")) {
-    all.push({ id: "gate", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: OPEN, level: levelBy("gate", KEEP_POS), great: true });
+    all.push({ id: "gate", kind: "great", text: "BEAT THE GUARDS AT THE KEEP", x: KEEP_POS.x, y: KEEP_GATE_Y - 40, high: 60, close: false, rank: TO_DO, level: levelBy("gate", KEEP_POS), great: true });
   }
   // Nobody tells her about the cliff. She has to have come across it.
   if (p.seen("THE CLIFF") && !p.taken("undying-lamp")) {
     const been = p.seen("INSIDE THE CLIFF");
     const dead = p.beaten("lamplighter");
     all.push({
-      id: "cliff", ...(been ? CLIFF_DOORSTEP : CLIFF_STONE_POS), high: 44, close: !been || dead, rank: dead ? COLLECT : OPEN, great: !dead, level: dead ? 1 : levelOf("lamplighter", placeIn("cliff", 272, 340).x, 340),
+      id: "cliff", kind: dead ? "mission" : "great", ready: dead, ...(been ? CLIFF_DOORSTEP : CLIFF_STONE_POS), high: 44, close: !been || dead, rank: TO_DO, great: !dead, level: dead ? 1 : levelOf("lamplighter", placeIn("cliff", 272, 340).x, 340),
       text: dead ? "TAKE THE LAMP FROM THE SHRINE" : been ? "BEAT THE LAMPLIGHTER ON THE CLIFF" : "FIND A WAY UP THE CLIFF",
       within: been ? placeIn("cliff", 272, dead ? 216 : 340) : undefined,
     });
@@ -165,19 +171,39 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
   // Nor is there anything to be done up the black tower that anybody asks for, until the wyrm does.
   if ((p.seen("THE BLACK TOWER") || p.seen(TOLD_OF_TOWER)) && !p.beaten("crown") && !p.errands.heard("egg")) {
     const within = placeIn("summit", 200, 300);
-    all.push({ id: "tower", text: "FIND WHAT IS UP THE BLACK TOWER", ...TOWER_DOORSTEP, high: 44, close: true, rank: OPEN, within, great: true, level: levelBy("crown", within) });
+    all.push({ id: "tower", kind: "great", text: "FIND WHAT IS UP THE BLACK TOWER", ...TOWER_DOORSTEP, high: 44, close: true, rank: TO_DO, within, great: true, level: levelBy("crown", within) });
   }
   for (const [pack, text, at] of HUNTS) {
-    if (!p.cleared(pack)) all.push({ id: `hunt-${pack}`, text, x: at.x, y: at.y, high: 44, close: false, rank: HUNT, level: levelBy(pack, at) });
+    if (!p.cleared(pack)) all.push({ id: `hunt-${pack}`, kind: "hunt", text, x: at.x, y: at.y, high: 44, close: false, rank: HUNT, level: levelBy(pack, at) });
   }
-  // What there is no getting to yet is not something to be set about.
-  const can = all.filter((g) => !p.shut((g.within ?? g).x, (g.within ?? g).y));
+  // What there is no getting to yet is not something to be set about, though he may have been asked for it.
+  const shut = (g: Ranked) => p.shut((g.within ?? g).x, (g.within ?? g).y);
+  const can = all.filter((g) => g.kind === "mission" || !shut(g));
   for (const g of can) {
-    if (!upTo(g.level, p.level)) g.rank = BEYOND_HIM + g.level;
+    if (g.kind === "mission" && shut(g)) g.rank = BEYOND_HIM + TOP + g.level;
+    else if (!upTo(g.level, p.level)) g.rank = BEYOND_HIM + g.level;
     else if (g.great && !readyFor(g.level, p.level)) g.rank = GREAT;
   }
-  const far = new Map(can.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));
-  return can.sort((a, b) => a.rank - b.rank || far.get(a)! - far.get(b)!);
+  return can.map((g) => ({ ...g, away: lengthOf({ x, y }, routeTo({ x, y }, g)) })).sort((a, b) => a.rank - b.rank || a.away - b.away);
+}
+
+/** No more than this many of what nobody has asked him to do, or they bury what somebody has. */
+const NEW_LISTED = 4;
+const HUNTS_LISTED = 3;
+
+/**
+ * As much of that as is worth putting in front of somebody of `level`, in the
+ * order it is listed in: all he was asked, and the nearest of the rest that he is
+ * up to. `on` is what he is about, which is there whatever it is.
+ */
+export function listed(all: readonly Goal[], level: number, on: string | null): Goal[] {
+  const near = (kind: GoalKind, most: number) => {
+    const of = all.filter((g) => g.kind === kind).sort((a, b) => a.away - b.away);
+    const few = new Set(kind === "mission" ? of : of.filter((g) => upTo(g.level, level)).slice(0, most));
+    return of.filter((g) => few.has(g) || g.id === on);
+  };
+  const out = [...near("mission", Infinity), ...near("new", NEW_LISTED), ...near("great", Infinity), ...near("hunt", HUNTS_LISTED)];
+  return out.length > 0 ? out : all.slice(0, 1);
 }
 
 /** The one she is on: whichever it was, while there is still something to it. */

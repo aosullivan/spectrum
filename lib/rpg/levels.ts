@@ -114,6 +114,21 @@ export const wages = (level: number): number => 5 * Math.round((25 + 8 * level) 
 
 // ----------------------------------------------------------- blow for blow
 
+/**
+ * Whether somebody would ask him to do a thing of level `its` yet. To begin with
+ * it is only what he is up to, or he is asked for everything in the land before he has
+ * done any of it. Once he knows his way about he is told of what is a bit further off too,
+ * or somebody who does not trouble with every lair would run out of things to do.
+ */
+const KNOWS_HIS_WAY = 8;
+export const mayBeAsked = (its: number, his: number): boolean => apart(its, his) <= (his < KNOWS_HIS_WAY ? 1 : 2);
+/** And the first level at which they would. */
+export function askedFrom(its: number): number {
+  let level = 1;
+  while (!mayBeAsked(its, level)) level++;
+  return level;
+}
+
 /** Beyond this many steps between them it makes no more odds. */
 const MOST_APART = 6;
 const apart = (a: number, b: number) => (a === b ? 0 : Math.max(-MOST_APART, Math.min(MOST_APART, stepsTo(a) - stepsTo(b))));

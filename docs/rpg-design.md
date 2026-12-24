@@ -355,8 +355,12 @@ all in `lib/rpg/lands.ts`; add a place there first.
   phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
   random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
   It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
-  gold and sometimes a scroll, teaches him what anything as tough would, and is not saved. That is about a
-  level each until he is 5 and half of one by 14, and the pace of levels (see Levels) leaves it out. The next comes one to two minutes of
+  gold and sometimes a scroll, teaches him a quarter of what anything as tough would, and is not saved. It was the whole of it, which
+  was a level each early on, for ever, and the user had it cut (2026-12-24). It is as strong as the country it is in,
+  whatever he is, and says its level when it sees him if that is a good deal more than his: the user would have
+  them "keep you away" from where he is not ready to be. But about the start (country under level 5) there is none
+  until he is level 3. Before that three in four of those met in the first three minutes were above him ("now
+  difficulty is too hard - met a level 4 spider immediately"). The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
   alone it would never land a blow.
@@ -398,7 +402,8 @@ all in `lib/rpg/lands.ts`; add a place there first.
   the leyline.
 - **Always one thing to do** (`lib/rpg/goals.ts`): the compass along the top shows his
   bearing, a gold mark for the goal with its name and distance, and red marks for foes.
-  A goal stays until it is done or `G` changes it. The dial at the bottom right
+  A goal stays until it is done or `G` changes it, and then it is whatever is nearest, be it to do, to be
+  paid for or to be asked about, as the user wanted. `G` goes round what is on the list and no more. The dial at the bottom right
   (`lib/rpg/dial.ts`) is a small picture of the ground: woods, water, paths and
   buildings, foes in red, the goal in gold on the rim when it is further off. Below ground and up the
   tower it shows the plan of the place instead, lava and all, and the mark and the
@@ -410,6 +415,16 @@ all in `lib/rpg/lands.ts`; add a place there first.
   wyrm's) with the best scroll he has room for. The last three give something for good instead. The user's
   rule is gold by default, then healing, and magic only from magical people. Only those who pay
   in life mend him. One done before it is asked for is paid at once.
+  **Nobody asks for what is too much for him** (2026-12-24: "you get WAY too [many] missions at the start"):
+  there are three to be had at level 1, where there were all but a few of the eighteen, one of them of level 17. Up to
+  level 7 it is what he is up to and from 8 a step more (`mayBeAsked`), or somebody who leaves half the lairs alone
+  runs out of things to do. Whoever is holding one back has his ordinary talk, and it says at what level to come back.
+  Whoever has something to ask has a gold mark over his head and is gold on the dial; if he owes money it is a coin.
+- **The list of missions** (`J`, 2026-12-24: "need a mission list screen"): his own, nearest first and never left out;
+  the nearest four people with a new one; the great ones he is up to; and the nearest three lairs for practice
+  (`listed` in `goals.ts`). It began at thirty-two things and now begins at three. The arrows go down it, `E` puts the
+  gold mark on one, `J` or `M` shuts it. It says how far each is, how strong if that is more than he is, who it is
+  for, what it pays and which way to go.
 - **Waystones** (blue fires) at the stone circle, the first stop in each land, the
   town square, the black tower and the underworld: touch one and that is where he wakes after a fall.
 - **Trodden ways** (`TRACKS`), with lit stones beside them, lead from the leyline to
@@ -749,7 +764,7 @@ tune in practice. So each kind of place has one or two of its own (the moor thre
 goes round them, a fight has another within a second of being noticed, and the great
 foes have theirs. It comes back to where it left off four seconds after a fight is over.
 
-The music is off to begin with (2026-12-23: "turn off the music for now"). `T` goes from none,
+`X` turns all sound off and on, and says so. The music is off to begin with (2026-12-23: "turn off the music for now"). `T` goes from none,
 to the music that suits the place, to each tune by itself.
 The tunes have been measured (clashes, loudness) and not listened to by whoever
 wrote them. The Spectrum version has no music.

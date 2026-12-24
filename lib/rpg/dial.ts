@@ -50,6 +50,8 @@ export interface Blip {
   kind: MarkKind;
   /** Further off than the dial goes, and to be shown at the edge of it. */
   far?: boolean;
+  /** Somebody with something new to ask. */
+  asks?: boolean;
 }
 
 /** The plan of the room she is in, when there is one. Rows run south to north. */
@@ -229,7 +231,7 @@ export function drawDial(s: Screen, p: DialState, at: DialAt): void {
         if (Math.floor(p.t * 2.5) & 1) mark(dx, dy, 2, BW);
         continue;
       }
-      mark(dx, dy, kind === "item" ? 1 : kind === "foe" ? 3 : 2, kind === "item" && rich ? BW : MARK_INK[kind]);
+      mark(dx, dy, kind === "item" ? 1 : kind === "foe" ? 3 : 2, b.asks ? BY : kind === "item" && rich ? BW : MARK_INK[kind]);
     }
   }
 
