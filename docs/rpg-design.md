@@ -359,7 +359,7 @@ all in `lib/rpg/lands.ts`; add a place there first.
   was a level each early on, for ever, and the user had it cut (2026-12-24). It is as strong as the country it is in,
   whatever he is, and says its level when it sees him if that is a good deal more than his: the user would have
   them "keep you away" from where he is not ready to be. But about the start (country under level 5) there is none
-  until he is level 3. Before that three in four of those met in the first three minutes were above him ("now
+  until he is level 3, and from then on nine in ten of those met there are no more than he is. Before, three in four of those met in the first three minutes were above him ("now
   difficulty is too hard - met a level 4 spider immediately"). The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or

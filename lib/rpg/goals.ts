@@ -184,6 +184,8 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
     else if (!upTo(g.level, p.level)) g.rank = BEYOND_HIM + g.level;
     else if (g.great && !readyFor(g.level, p.level)) g.rank = GREAT;
   }
+  // Somebody to talk to is nothing to be warned of, unless he would have to go through what is too much for him.
+  for (const g of can) if (g.kind === "new" && upTo(g.level, p.level)) g.level = Math.min(g.level, p.level);
   return can.map((g) => ({ ...g, away: lengthOf({ x, y }, routeTo({ x, y }, g)) })).sort((a, b) => a.rank - b.rank || a.away - b.away);
 }
 
