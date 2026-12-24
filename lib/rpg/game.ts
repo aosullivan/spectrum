@@ -1166,9 +1166,10 @@ export class Game {
     if (casting > 0) this.cast(casting - 1);
     if (open && !this.leap) this.wade(dt);
     if (open) {
+      // The last of a lair is paid for before the lair is known to be cleared.
       this.study();
-      this.gather();
       this.snatch();
+      this.gather();
     }
     this.spread(dt);
     if (pressed) this.tryInteract();
@@ -2472,7 +2473,7 @@ export class Game {
     if (this.word) return this.word.text;
     if (this.interior) return null;
     if (this.wrath.angry) return "YOU HAVE ANGERED THE WYRM";
-    if (!this.learned.has(WILD_ONE) && this.drops.lying().some((d) => this.isWild(d))) return "RUN OVER A LOOSE SPELL TO SET IT OFF";
+    const loose = !this.learned.has(WILD_ONE) && this.drops.lying().some((d) => this.isWild(d)) ? "RUN OVER A LOOSE SPELL TO SET IT OFF" : null;
     if (this.fray.hunted()) {
       if (this.t - this.baffled < 3) return this.mage.level < CHARGES_AT ? "SHIELDED   SHOOT AS IT SWINGS" : "SHIELDED   CHARGE UP TO BREAK THROUGH";
       if (this.fray.stirred() === "lamplighter") {
@@ -2480,8 +2481,10 @@ export class Game {
         if (this.fray.lamps.all.every((l) => !l.burning)) return "SHOOT A LAMP TO LIGHT IT";
       }
       const next = HINTS.find(([key]) => !this.learned.has(key) && (key !== CHARGE || this.mage.level >= CHARGES_AT));
-      return next ? next[1] : null;
+      // How to stay alive comes first.
+      return next ? next[1] : loose;
     }
+    if (loose) return loose;
     if (this.mage.life < 0.6 && this.calm > 0.5 && !this.onLey()) return desertness(this.cam.y) > 0.5 ? "THE OASIS WILL MEND YOU" : "THE LEYLINE WILL MEND YOU";
     if (!this.learned.has("turn")) return "ARROWS TURN   A AND D SLIDE";
     if (!this.learned.has("race")) return "HOLD SHIFT TO GO FASTER";

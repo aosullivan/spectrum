@@ -681,7 +681,8 @@ lot more levels: "i have too many quests for a specific level, so that i level u
   cleared once comes to about 28. **Nothing in the land is above 24**: from there to 50 is for
   somebody who goes on playing, and is room for whatever is built next.
 - **What a level gives him**: the odds, how far past full hearts can take him, what is open
-  to him, and what his lightning can do (charging at 4, leaping from 9: see The mage, above). Coming to one does not heal him. With fifty of them it would be a heal every few fights.
+  to him, what his lightning can do (charging at 4, leaping from 9: see The mage, above), and which
+  scrolls he can read and how many he has room for (see Scrolls). Coming to one does not heal him. With fifty of them it would be a heal every few fights.
 - **What is shut** (`GATES`), and it always says why at the door and on the map:
 
 | Way | Opens at | And |
