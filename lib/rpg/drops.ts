@@ -220,11 +220,11 @@ export class Drops {
     return LASTS[d.what] * (d.what === "gold" || d.what === "heart" ? 1 : this.keeps);
   }
 
-  /** What a lodestone moves comes to (x, y); but not hearts he has no `room` for. */
-  comeTo(x: number, y: number, room: boolean, dt: number, t: number): void {
+  /** What a lodestone moves comes to (x, y), and hearts among it only if he `wants` them. */
+  comeTo(x: number, y: number, wants: boolean, dt: number, t: number): void {
     if (!this.draws) return;
     for (const d of this.list) {
-      if ((d.what !== "gold" && (d.what !== "heart" || !room)) || t - d.at < FALLS) continue;
+      if ((d.what !== "gold" && (d.what !== "heart" || !wants)) || t - d.at < FALLS) continue;
       const off = Math.hypot(x - d.x, y - d.y);
       if (off > DRAWS_FROM || off < 1) continue;
       const by = Math.min(1, (DRAWS_AT * dt) / off);

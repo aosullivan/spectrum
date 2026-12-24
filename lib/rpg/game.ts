@@ -1715,7 +1715,8 @@ export class Game {
     const most = this.mage.most();
     const room = this.mage.life < most - 0.015;
     if (!room && !this.word && this.drops.heartAt(this.cam.x, this.cam.y, this.t)) this.say(`NO MORE LIFE TO BE HAD AT LEVEL ${this.mage.level}`);
-    this.drops.comeTo(this.cam.x, this.cam.y, room, dt, this.t);
+    // Hearts wait for the end of it, or a fight is won with less of him spent on it.
+    this.drops.comeTo(this.cam.x, this.cam.y, room && !this.hunted(), dt, this.t);
     for (const { what, worth } of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
       if (what === "gold") {
         const { fx, fy } = forward(this.cam.yaw);

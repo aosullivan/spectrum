@@ -262,7 +262,7 @@ scrolls should be pretty rare at early levels".
 **He comes to them by level** (`READS_AT`), between the levels his lightning grows at, and is
 given one of each new kind. Until then its scrolls do not lie about, nothing leaves one, and its
 place on the panel is a blank plate. **He has room for one of each**, two from level 8 and
-three from 15 (`ROOM`). It was four kinds by the ninth lair, and three of each from the start.
+three from 15 (`ROOM`), and one more with the tinker's deep satchel. It was four kinds by the ninth lair, and three of each from the start.
 
 **There are few of them.** Nine lie at fixed places (`LYING`), the first on the road at the
 start, and are back after 45 minutes; what leaves one is above, under What falls; and those
@@ -307,7 +307,7 @@ it opens the list: arrows, `E` to buy, `M` to leave. It says what each does befo
 | Thing | Gold | Does |
 |---|---|---|
 | Otter ring | 60 | deep water does not slow him |
-| Lodestone | 100 | gold and hearts within 95 come to him |
+| Lodestone | 100 | gold within 95 comes to him, and hearts when nothing is after him |
 | Spell jar | 160 | loose spells last 26 seconds, not 13 |
 | Dowsing rod | 220 | scrolls within 900 blink at the edge of the dial |
 | Hourglass | 320 | shield and freeze, off a scroll or loose, last half as long again |
@@ -316,10 +316,13 @@ it opens the list: arrows, `E` to buy, `M` to leave. It says what each does befo
 1,360 for the lot, out of the 1,800 or so that the gold mark brings: the first by level 4, and the last
 about level 20. **None of them makes his lightning stronger or a blow lighter**, because the user has
 approved the fights as they are, and nothing is sold that is used up, because an extra life for gold would
-undo them too. With all six against none, five sorts of simulated player won as many fights: 99, 91, 100,
-94 and 42 in 100 of the ordinary ones, where it was 98, 91, 100, 94 and 38, and of the great ones 67, 77,
-94, 52 and 16, where it was 67, 78, 93, 46 and 15. Those players use what is loose, but no scrolls they
-have kept.
+undo them too. With all six against none, five sorts of simulated player who use only what is loose
+won as many of the ordinary fights, with as much life left, and as many of the great ones (each within
+1 in 100). Those who go to a great one with every scroll they have room for won as many too: 82, 96 and
+90 in 100, where it was 82, 97 and 89. The exception is somebody who has kept only shields: with the
+hourglass and the satchel a middling player won 84 where it was 72, and the better two 77 and 98 where it
+was 75 and 95. Hearts come to the lodestone only when nothing is after him: drawn in a fight, they were
+the whole of what the six did for him in ordinary ones.
 
 What he has bought is kept with what he has taken (`ware-ring` and so on), so a save needs nothing new.
 
@@ -352,7 +355,8 @@ all in `lib/rpg/lands.ts`; add a place there first.
   phantom, living statue or sand devil, by land, bigger than its kind. It is put down at
   random 640 to 1100 off, near a way, never by a lair, shelter or named place, and wanders.
   It says what it is when it sees him (at 180), stays out of lulls and other fights, leaves
-  gold and sometimes a scroll, teaches him what anything as tough would, and is not saved. The next comes one to two minutes of
+  gold and sometimes a scroll, teaches him what anything as tough would, and is not saved. That is about a
+  level each until he is 5 and half of one by 14, and the pace of levels (see Levels) leaves it out. The next comes one to two minutes of
   peaceful walking later. Someone who keeps moving nearly always wins; standing still is
   a near thing or worse. Its warning is not broken off by being shot, nor is it pushed far, or
   alone it would never land a blow.

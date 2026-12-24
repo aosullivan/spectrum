@@ -26,7 +26,7 @@ export interface Ware {
  */
 export const WARES: readonly Ware[] = [
   { id: "ring", name: "OTTER RING", price: 60, does: "DEEP WATER WILL NOT SLOW YOU. IT THINKS YOU ARE AN OTTER." },
-  { id: "lodestone", name: "LODESTONE", price: 100, does: "GOLD AND HEARTS COME TO YOU. STAND STILL AND SEE." },
+  { id: "lodestone", name: "LODESTONE", price: 100, does: "GOLD COMES TO YOU. SO DO HEARTS, ONCE IT IS QUIET." },
   { id: "jar", name: "SPELL JAR", price: 160, does: "LOOSE SPELLS LAST TWICE AS LONG BEFORE THEY GO OUT." },
   { id: "rod", name: "DOWSING ROD", price: 220, does: "SCROLLS SHOW AT THE EDGE OF YOUR DIAL FROM FAR OFF." },
   { id: "hourglass", name: "HOURGLASS", price: 320, does: "SHIELD AND FREEZE LAST HALF AS LONG AGAIN." },
