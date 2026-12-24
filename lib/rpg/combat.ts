@@ -642,7 +642,7 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
  * then his lightning leaps (levels.ts). The great ones have it only for what a
  * charge gained at the same time.
  */
-const STURDY = { least: 1.3, each: 0.04, most: 1.8, great: 1.65 } as const;
+const STURDY = { least: 1.3, each: 0.04, most: 1.8, great: 1.5 } as const;
 const sturdy = (pack: string, level: number) => (ordinary(pack) ? Math.min(STURDY.most, STURDY.least + STURDY.each * (level - 1)) : STURDY.great);
 
 /** What being taken all the way down by a devil costs. */
@@ -800,9 +800,11 @@ const STAGGERED = 0.8; // long enough to be out of one's way before the next
  * whoever stands by them were tried as they are, and are left at it. How much
  * further off they notice her, how much less they wait between one blow and
  * the next, how far apart two of them strike, how far from home they come, and
- * how much harder they hit.
+ * how much harder they hit. Under a roof there is less room to get out of the
+ * way, and as much again there was too much.
  */
 const KEEN = { notice: 1.2, rest: 0.55, apart: 0.55, leash: 380, harm: 1.4 } as const;
+const ROOFED = { ...KEEN, rest: 0.8, apart: 0.7, harm: 1.15 } as const;
 /** Closing on her from further than this beyond where it means to stand, it runs. But she can always outrun it. */
 const RUNS_FROM = 26;
 const RUNS_AT = 1.35;
@@ -818,8 +820,6 @@ const GOING = [24, 64] as const;
 const ELBOWS = 6;
 const GIRTH = 0.3;
 const SHOVED = 30;
-/** And how fast she is put out of one that has come up against her. */
-const EASED_OUT = 150;
 /** One of them having spoken, the rest only grunt for this long. */
 const SAYS_NO_MORE = 1.5;
 /** Once shaken it stands firm this long, or charge after charge would hold it. */
@@ -1218,7 +1218,7 @@ export class Fray {
 
       if (HUNTING.has(f.state) && f.state !== "held") {
         f.lost = d > Math.max(300, notices(f) * 1.5) || her.safe || !sees ? f.lost + dt : 0;
-        const leash = f.pack === STRAY ? STRAY_LEASH : k.leash ?? (keen(f) ? KEEN.leash : LEASH);
+        const leash = f.pack === STRAY ? STRAY_LEASH : k.leash ?? keen(f)?.leash ?? LEASH;
         const strayed = Math.hypot(f.x - f.homeX, f.y - f.homeY) > (f.pack === this.wronged ? Math.max(GRUDGE, k.leash ?? 0) : leash);
         // It finishes what it has started, then gives up.
         if ((f.lost > (her.safe ? 0.4 : 2.5) || strayed) && f.state !== "strike" && f.state !== "grip") {
@@ -1262,7 +1262,7 @@ export class Fray {
           if (f.rest <= 0 && sees && near && (throws || d < k.reach * f.size) && busy < AT_ONCE && this.gap <= 0) {
             const seen = ux * her.fx + uy * her.fy < -0.55;
             const warning = k.warn * f.size ** 1.5 * (seen ? 1 : UNSEEN);
-            const apart = keen(f) ? KEEN.apart : STAGGERED;
+            const apart = keen(f)?.apart ?? STAGGERED;
             if (this.crowds(warning, apart)) break;
             f.throws = throws;
             busy++;
@@ -1366,7 +1366,7 @@ export class Fray {
             }
           }
           if (f.clock >= k.strike) {
-            f.rest = k.recover + k.rest * (0.7 + this.roll() * 0.6) * (keen(f) ? KEEN.rest : 1);
+            f.rest = k.recover + k.rest * (0.7 + this.roll() * 0.6) * (keen(f)?.rest ?? 1);
             this.enter(f, "recover");
           }
           break;
@@ -1492,7 +1492,7 @@ export class Fray {
       if (f.pack !== pack || (f.state !== "idle" && f.state !== "home")) continue;
       f.lost = 0;
       // They do not all come at once.
-      f.rest = (0.5 + this.roll() * 0.9) * (keen(f) ? KEEN.rest : 1);
+      f.rest = (0.5 + this.roll() * 0.9) * (keen(f)?.rest ?? 1);
       this.enter(f, "alert");
       if (first) this.cry(f, "call");
       first = false;
@@ -1596,8 +1596,9 @@ export class Fray {
       const dy = y - f.y;
       const d = Math.hypot(dx, dy) || 0.001;
       if (d >= wide) continue;
-      // Out as far as its edge, but no faster than she came, or it would throw her.
-      const by = Math.min(wide - d, Math.max(EASED_OUT * dt, Math.hypot(to.x - at.x, to.y - at.y)));
+      // Out to its edge, but no faster than she is going: standing still, there
+      // is nothing it can push her into.
+      const by = Math.min(wide - d, Math.hypot(to.x - at.x, to.y - at.y));
       x += (dx / d) * by;
       y += (dy / d) * by;
       if (Math.hypot(to.x - f.x, to.y - f.y) < Math.hypot(at.x - f.x, at.y - f.y)) {
@@ -1833,7 +1834,7 @@ export class Fray {
 
   /** What a blow of its comes to, against somebody as strong as he is. */
   private deals(f: Foe, harm: number): number {
-    const whole = keen(f) ? harm * KEEN.harm : harm;
+    const whole = harm * (keen(f)?.harm ?? 1);
     const more = weighs(f.level, this.against);
     return more <= 1 ? whole * more : Math.max(whole, Math.min(MOST_DEALT, whole * more));
   }
@@ -2028,11 +2029,11 @@ const eased = (x: number, y: number): [number, number] => {
 };
 
 /** How near she comes before it stirs. */
-const notices = (f: Foe) => (f.pack === STRAY ? STRAY_NOTICE : KINDS[f.kind].notice * (keen(f) ? KEEN.notice : 1));
+const notices = (f: Foe) => (f.pack === STRAY ? STRAY_NOTICE : KINDS[f.kind].notice * (keen(f)?.notice ?? 1));
 
 /** Whether a lair is one of the many, and not one of the great ones'. What goes about alone is. */
 const ordinary = (pack: string) => pack === GATE || !FOR_GOOD.has(pack);
-const keen = (f: Foe) => ordinary(f.pack);
+const keen = (f: Foe) => (!ordinary(f.pack) ? null : f.stands === undefined ? KEEN : ROOFED);
 
 /** The states in which a thing is in the way of whoever would walk past it. */
 const BARS: ReadonlySet<State> = new Set(["alert", "hunt", "warn", "recover"]);

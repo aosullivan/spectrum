@@ -135,16 +135,18 @@ table or at the top of those two files.
   lightning while held, which had replaced an earlier charged bolt.)
 - **More danger** (2026-12-23, asked for: "the enemies are too easy to kill", "not
   aggressive enough and should be better at blocking you from passing, though you can run
-  away or go around them"). For ordinary lairs and lone ones, and not the great ones':
-  - Nobody walks through one that is on its feet (`bar` in `combat.ts`). He slides round it,
-    or shoves it along slowly, so that nothing can shut him in; what is reeling, frozen or
-    striking does not stop him, nor what has wings, and he can jump over. It is reckoned
-    before walls and gates are, or he could be pushed through one.
-  - If he is going somewhere, and not dodging, they get in front of him and stand side by side
+  away or go around them").
+  - Nobody walks through one that is on its feet, great or small (`bar` in `combat.ts`). He
+    slides round it, or shoves it along slowly, so that nothing can shut him in; what is
+    reeling, frozen or striking does not stop him, nor what has wings, and he can jump over.
+    Standing still he is not pushed at all. It is reckoned before walls and gates are, or he
+    could be put through one.
+  - The rest is for ordinary lairs and lone ones, and not the great ones'. If he is going somewhere, and not dodging, they get in front of him and stand side by side
     (`across`). They run to close with him, but at his fastest he is always faster.
   - `KEEN`: they notice from further, come further from home, wait about half as long between
-    blows and hit 1.4 times as hard. `STURDY`: they take 1.3 times as much, up to 1.8 at
-    level 14, when his lightning leaps. The great ones only take 1.65 times as much, which is
+    blows and hit 1.4 times as hard. Under a roof (`ROOFED`) they are only a little worse than
+    they were, as there is less room to dodge. `STURDY`: they take 1.3 times as much, up to 1.8 at
+    level 14, when his lightning leaps. The great ones only take half as much again, which is
     what the charge gained. **What a thing teaches and leaves still goes by the tables**, so
     none of this moves the pace he goes up at; keep it so.
   - Two at once is still the most that strike, one lair at a time, with the quiet after it.
@@ -153,13 +155,18 @@ table or at the top of those two files.
 
   | Player | Before | Now |
   |---|---|---|
-  | dodges well, taps | 99%, 95% | 97%, 82% |
-  | dodges well, full charges | 100%, 88% | 98%, 81% |
-  | dodges half the time, and late | 99%, 87% | 94%, 73% |
-  | never dodges | 98%, 72% | 60%, 33% |
+  | dodges well, taps | 99%, 95% | 96%, 82% |
+  | dodges well, full charges | 100%, 88% | 99%, 81% |
+  | dodges half the time, and late | 99%, 87% | 94%, 74% |
+  | never dodges | 98%, 72% | 60%, 32% |
   | walks straight through | 95%, 78% | 96%, 66% |
-  | runs straight through | 97%, 92% | 99%, 90% |
+  | runs straight through | 97%, 92% | 99%, 91% |
   | goes round | 100%, 99% | 100%, 99% |
+
+  Running still gets by nearly free, as asked for: only walking is stopped. Against what is
+  three levels over him, the one who dodges half the time went from 98% to 75%. The great ones
+  out of doors are as hard as they were for that player (66% both times), harder for tapping
+  (89% to 72%) and easier for charging (79% to 95%).
 - **With the bar empty, `Space` swings the staff.** Four fifths of a bolt's
   harm, a little over two a second, with a step into it to reach what is just too far. It is slow going: a goblin
   takes 2.5 seconds, an orc 8.
