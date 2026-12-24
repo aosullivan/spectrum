@@ -5800,7 +5800,7 @@ static void play(void) {
         hood_tint = worn(TINT_STALKER, sx, !stalk_left, 15);
         if (plain) { memset(hood_plain, plain, 15); hood_tint = hood_plain; }
 
-        pv = pal;
+        pv = pal != 0;                           /* not who: 2 is for one who has not stirred, and Bran is 2 */
         if (pv) {
             if (pal_in != pal) {
                 fetch_both(PAL_AT, FIGURE_BANK, pal == WREN ? FAR_WREN : FAR_BRAN, WREN_B - WREN_A << 1);
