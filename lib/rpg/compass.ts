@@ -4,7 +4,7 @@
 
 import { textWidth } from "@/lib/rpg/assets";
 import { sixteenBit } from "@/lib/rpg/look";
-import { odds } from "@/lib/rpg/levels";
+import { odds, overHim } from "@/lib/rpg/levels";
 import { BR, BW, BY, K, W, Y } from "@/lib/rpg/palette";
 import { ODDS_INK, chrome, drawText } from "@/lib/rpg/panel";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState } from "@/lib/rpg/projection";
@@ -120,7 +120,7 @@ export function drawCompass(s: Screen, c: CompassState, quiet: boolean): void {
   const there = away <= 60;
   // Only of what is more than a match for him is there any need to be told.
   const { level = 1, his = level } = c.guide;
-  const warned = level > his ? `LEVEL ${level}` : "";
+  const warned = overHim(level, his) ? `LEVEL ${level}` : "";
   const long = textWidth(c.guide.text, 1) + (warned ? 8 + textWidth(warned, 1) : 0) + (there ? 0 : 8 + textWidth(paces, 1));
   const left = MIDDLE - (long >> 1);
   // Set on its own shadow, all round: the sky behind it may be any colour.

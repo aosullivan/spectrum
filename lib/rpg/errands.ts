@@ -73,7 +73,7 @@ export const TITLES: Readonly<Record<string, string>> = {
 /** And what there is to be said with one of them out of the way. */
 export const WITH_THEM_GONE: Readonly<Record<string, string>> = {
   ...Object.fromEntries(LEY_STONES.map((s) => [s.keeper, "   TOUCH THE STONE"])),
-  crown: "   LOOK UP",
+  crown: "   CLIMB THE LIGHT",
   queen: "   TAKE THE COAL",
   bull: "   TAKE THE THREAD",
   lamplighter: "   TAKE THE LAMP",

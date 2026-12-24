@@ -2,6 +2,7 @@
 // that is what makes gliding through the keep gate feel continuous rather
 // than like two different games stitched together.
 
+import { glyph, textWidth } from "@/lib/rpg/assets";
 import { LOOK, lowSun, sixteenBit } from "@/lib/rpg/look";
 import {
   LANDMARK_MAP,
@@ -16,13 +17,13 @@ import {
 import { gateSprite, type GateKind } from "@/lib/rpg/gates";
 import { drawGhost, type Ghost } from "@/lib/rpg/mist";
 import { redrawn } from "@/lib/rpg/redrawn";
-import { textWidth } from "@/lib/rpg/assets";
-import { drawText } from "@/lib/rpg/text";
+import type { Odds } from "@/lib/rpg/levels";
+import { ODDS_INK } from "@/lib/rpg/panel";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
 import { mixInk } from "@/lib/rpg/sixteen";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, RAMP_G0, T } from "@/lib/rpg/palette";
+import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, R, RAMP_G0, T, W } from "@/lib/rpg/palette";
 import {
   HORIZON,
   HUD_TOP,
@@ -206,7 +207,7 @@ export interface Billboard {
   there?: number;
   /** Remaining hostile energy, 0..1. Omitted for non-combatants. */
   energy?: number;
-  /** A word to be written over it. */
+  /** Its level, to be written over it. */
   mark?: Mark;
   /**
    * Standing in still water: paint a dimmed, foreshortened, upside-down
@@ -216,12 +217,12 @@ export interface Billboard {
   mirror?: boolean;
 }
 
-/** A word over somebody's head, and what to write it in. */
+/** The level of a thing, over its head. */
 export interface Mark {
-  text: string;
-  ink: number;
+  level: number;
+  odds: Odds;
   /** Pixels further up, to be clear of something else that is there. */
-  up?: number;
+  up: number;
 }
 
 /**
@@ -393,14 +394,15 @@ export function collectBillboards(
   // is pushed up into the air as she comes towards it. It is let go by degrees
   // as she climbs, or everything about her would drop at once.
   const lowest = HUD_TOP + (terrain ? (cam.elev ?? 0) * 12 : 0);
+  // Ordinary props continue below the HUD as the player passes them. A
+  // deliberately height-capped actor stays fully framed once the cap is
+  // reached; otherwise the HUD hides more of it and creates false shrinkage.
+  const footOf = (it: (typeof drawn)[number]) =>
+    it.framedAtHud ? Math.max(it.h + 2, Math.min(it.baseY, HUD_TOP)) : Math.min(it.baseY, lowest);
+  const widthOf = (it: (typeof drawn)[number]) => (it.h * it.sprite.w) / it.sprite.h;
   const standing = drawn.map((it) => {
-    const w = (it.h * it.sprite.w) / it.sprite.h;
-    // Ordinary props continue below the HUD as the player passes them. A
-    // deliberately height-capped actor stays fully framed once the cap is
-    // reached; otherwise the HUD hides more of it and creates false shrinkage.
-    const footY = it.framedAtHud
-      ? Math.max(it.h + 2, Math.min(it.baseY, HUD_TOP))
-      : Math.min(it.baseY, lowest);
+    const w = widthOf(it);
+    const footY = footOf(it);
     // Aerial perspective. Far billboards thin into the dark like the terrain
     // does, and they have to start doing it much nearer than the old eight
     // hundred units: once stone was drawn as solid pale mass rather than as
@@ -502,7 +504,7 @@ export function collectBillboards(
         if (it.energy !== undefined) {
           drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
         }
-        if (it.mark) drawMark(s, it.screenX, footY - it.h - 14 - (it.mark.up ?? 0), w, it.mark);
+        if (it.mark) drawMark(s, it.screenX, footY - it.h - 5, w, it.mark, it.energy !== undefined);
       },
     };
   });
@@ -553,19 +555,37 @@ function inWall(
   };
 }
 
-/** Over its head; or for what is taller than there is room to write over, beside it, and not across its face. */
-function drawMark(s: Screen, cx: number, top: number, wide: number, { text, ink }: Mark): void {
+/** How wide the bar is inside its frame, for a thing drawn this wide. */
+const barWidth = (spriteWidth: number) => Math.max(8, Math.min(28, Math.round(spriteWidth)));
+
+const LV = "LV";
+const MARK_H = 7;
+/** Below the compass and what is written under it. */
+const MARK_TOP = 44;
+/**
+ * Over its head; or at the near end of the bar when there is one, as over that
+ * is where warnings go; or for what is taller than there is room to write over,
+ * beside it, and not across its face.
+ */
+function drawMark(s: Screen, cx: number, top: number, wide: number, { level, odds, up }: Mark, bar: boolean): void {
+  const text = `${LV}${level}`;
   const w = textWidth(text, 1);
   const tall = top < MARK_TOP;
   const beside = cx - wide * 0.4 - w - 2;
-  const x = Math.round(!tall ? cx - w / 2 : beside > 4 ? beside : Math.min(252 - w, cx + wide * 0.4 + 2));
-  if (x + w < 0 || x > 256 || top >= HUD_TOP - 5) return;
-  const y = tall ? MARK_TOP + 12 : Math.round(top);
-  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) drawText(s, text, x + ox, y + oy, 1, K);
-  drawText(s, text, x, y, 1, ink);
+  const x = Math.round(tall ? (beside > 4 ? beside : Math.min(252 - w, cx + wide * 0.4 + 2)) : bar ? cx - barWidth(wide) / 2 - 4 - w : cx - w / 2);
+  const y = Math.round(tall ? MARK_TOP + 12 : bar ? top : top - up);
+  if (x + w < 0 || x > 256 || y >= HUD_TOP - MARK_H + 1) return;
+  // Red figures on black cannot be read, so what is far too much for him has a plate of its own.
+  const grim = odds === "grim";
+  s.rect(x - 1, y - 1, w + 2, MARK_H, grim ? R : K);
+  let at = x;
+  for (const [i, ch] of [...text].entries()) {
+    const art = glyph(ch, grim ? BW : i < LV.length ? W : ODDS_INK[odds]);
+    if (!art) continue;
+    s.blit(art, at, y, 1);
+    at += art.w + 1;
+  }
 }
-/** Below the compass and what is written under it. */
-const MARK_TOP = 44;
 
 function drawEnergyBar(
   s: Screen,
@@ -575,7 +595,7 @@ function drawEnergyBar(
   energy: number,
 ): void {
   if (top < 1 || top >= HUD_TOP - 5) return;
-  const innerW = Math.max(8, Math.min(28, Math.round(spriteWidth)));
+  const innerW = barWidth(spriteWidth);
   const x = Math.round(cx - innerW / 2) - 1;
   const y = Math.round(top);
   const value = Math.max(0, Math.min(1, energy));

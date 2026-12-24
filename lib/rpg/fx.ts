@@ -6,7 +6,7 @@
 import { DROP_WIDE, KINDS, SLAM_AHEAD, SLAM_WIDE, UNDER, fixedFor, type Burn, type Fall, type Foe, type Mark, type Orb } from "@/lib/rpg/combat";
 import { textWidth } from "@/lib/rpg/assets";
 import { drawText } from "@/lib/rpg/panel";
-import { B, BB, BC, BG, BM, BR, BW, BY, C, G, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BM, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { HUSH_REACH, SPELLS, spellInks } from "@/lib/rpg/spells";
 import { FOCAL, eyeHeight, eyeOf, forward, type CameraState, type SpriteDraw } from "@/lib/rpg/projection";
 import type { HeroPose } from "@/lib/rpg/hero";
@@ -44,8 +44,6 @@ export interface FightView {
   ward: number;
   /** What he has just learnt, where whatever taught it to him fell, and how long since. */
   gains: readonly { x: number; y: number; z?: number; worth: number; age: number }[];
-  /** The level he has just come to, and how long since. */
-  grown: { level: number; age: number } | null;
   /** The scroll cast a moment ago. */
   cast: { spell: number; x: number; y: number; z?: number; age: number } | null;
 }
@@ -87,13 +85,12 @@ function spot(cam: CameraState, x: number, y: number, h: number, ground: Ground)
   return { x: 128 + (dx * fy - dy * fx) * scale, y: HORIZON + (eye - h) * scale, z, scale };
 }
 
-/** How long what he has learnt is up for, and the level he has come to. */
+/** How long what he has learnt is up for. */
 export const GAIN_LASTS = 1.1;
-export const GROWN_LASTS = 2.8;
 
-function outlined(s: Screen, text: string, x: number, y: number, size: number, ink: number): void {
-  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (ox || oy) drawText(s, text, x + ox * Math.min(2, size), y + oy * Math.min(2, size), size, K);
-  drawText(s, text, x, y, size, ink);
+function outlined(s: Screen, text: string, x: number, y: number, ink: number): void {
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (ox || oy) drawText(s, text, x + ox, y + oy, 1, K);
+  drawText(s, text, x, y, 1, ink);
 }
 
 function dot(s: Screen, x: number, y: number, ink: number): void {
@@ -454,7 +451,7 @@ export function fightJobs(cam: CameraState, v: FightView, t: number, ground: Gro
     const text = `+${g.worth}`;
     const [x, y] = [Math.round(at.x) - (textWidth(text, 1) >> 1), Math.round(at.y)];
     // Nearer than what it came from, or it would be behind the body.
-    if (y > 24 && y < HUD_TOP - 8) jobs.push({ z: Math.max(1, at.z - 24), paint: (s) => outlined(s, text, x, y, 1, g.age > GAIN_LASTS - 0.25 ? Y : BY) });
+    if (y > 24 && y < HUD_TOP - 8) jobs.push({ z: Math.max(1, at.z - 24), paint: (s) => outlined(s, text, x, y, g.age > GAIN_LASTS - 0.25 ? Y : BY) });
   }
   const beat = Math.floor(t * 16);
   for (const f of v.falls) jobs.push(...fallJobs(cam, f, t, ground));
@@ -635,15 +632,6 @@ export function drawFightGlass(s: Screen, cam: CameraState, v: FightView, t: num
       if (i === 8) s.rect(x + (right ? -1 : 1), y - i - 1, 1, i * 2 + 3, K);
     }
   }
-  if (v.grown && v.fallen === null) {
-    const { level: to, age } = v.grown;
-    const text = `LEVEL ${to}`;
-    const size = age < 0.08 ? 5 : age < 0.16 ? 4 : 3;
-    const [x, y] = [128 - (textWidth(text, size) >> 1), 66 - size * 4];
-    // Light going out from behind it, and then only the words.
-    if (age < 0.7) star(s, 128, 66, 20 + age * 60, 40 + age * 190, 18, age * 0.8, age < 0.25 ? [BW, BY] : [BY, Y]);
-    if (age < GROWN_LASTS - 0.5 || Math.floor(t * 12) & 1) outlined(s, text, x, y, size, age < 0.2 ? BW : BY);
-  }
   if (v.fallen !== null && v.fallen > 0.9) {
     const text = "YOUR LIGHT GOES OUT";
     drawText(s, text, 128 - (textWidth(text, 1) >> 1), 70, 1, BC);
@@ -721,8 +709,8 @@ export function drawSpells(s: Screen, x: number, tipX: number, tipY: number, v: 
       const px = Math.round(x + ((hash(i, 62) % 100) / 50 - 1) * 30);
       const py = Math.round(HUD_TOP - 6 - up * 84);
       const r = up < 0.7 ? 2 : 1;
-      s.rect(px - r, py, r * 2 + 1, 1, up < 0.4 ? BW : BG);
-      s.rect(px, py - r, 1, r * 2 + 1, up < 0.4 ? BW : up < 0.75 ? BG : G);
+      s.rect(px - r, py, r * 2 + 1, 1, up < 0.4 ? BW : BR);
+      s.rect(px, py - r, 1, r * 2 + 1, up < 0.4 ? BW : up < 0.75 ? BR : R);
     }
   }
   if (c.age < 0.4) {

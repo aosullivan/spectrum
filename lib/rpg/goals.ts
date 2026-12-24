@@ -15,9 +15,9 @@ import {
   SUNKEN_POS, TEMPLE_POS, THICKET_POS, WATCHERS_POS,
 } from "@/lib/rpg/lands";
 import { FOR_GOOD } from "@/lib/rpg/combat";
-import { levelAt, levelOf, levelOfErrand } from "@/lib/rpg/levels";
+import { levelAt, levelOf, levelOfErrand, readyFor, upTo } from "@/lib/rpg/levels";
 import { placeIn } from "@/lib/rpg/realms";
-import { CLIFF_DOORSTEP, CLIFF_STONE_POS } from "@/lib/rpg/thresholds";
+import { CLIFF_DOORSTEP, CLIFF_STONE_POS, TOWER_DOORSTEP } from "@/lib/rpg/thresholds";
 import { HENGE_POS, KEEP_GATE_Y, KEEP_POS } from "@/lib/rpg/world";
 
 export interface Goal {
@@ -56,6 +56,11 @@ export interface Progress {
   shut: (x: number, y: number) => boolean;
 }
 
+/** Set down among the places she has been to when somebody speaks of the black tower, though she has only heard of it. */
+export const TOLD_OF_TOWER = "TOLD OF THE BLACK TOWER";
+/** Those who do. */
+export const TELL_OF_TOWER: ReadonlySet<string> = new Set(["hermit", "watch", "child", "landlady", "keep-seer"]);
+
 /**
  * Soonest first: what is only waiting to be collected, then what was asked, then
  * the rest; and with none of that left that he is a match for, something to get
@@ -66,8 +71,7 @@ const ASKED = 1;
 const OPEN = 2;
 const HUNT = 3;
 const BEYOND_HIM = 4;
-/** He can try what is one above him; but one of the great ones, not until there is nothing better to do. */
-const TRIES = 1;
+/** One of the great ones, that is a little above him: not until there is nothing better to do. */
 const GREAT = HUNT + 0.5;
 const great = (pack: string | undefined, item?: string) => FOR_GOOD.has(pack ?? "") || item === "EGG" || item === "FIRST COAL";
 
@@ -152,14 +156,19 @@ export function goalsFrom(p: Progress, x: number, y: number): Goal[] {
       within: been ? placeIn("cliff", 272, dead ? 216 : 340) : undefined,
     });
   }
+  // Nor is there anything to be done up the black tower that anybody asks for, until the wyrm does.
+  if ((p.seen("THE BLACK TOWER") || p.seen(TOLD_OF_TOWER)) && !p.beaten("crown") && !p.errands.heard("egg")) {
+    const within = placeIn("summit", 200, 300);
+    all.push({ id: "tower", text: "FIND WHAT IS UP THE BLACK TOWER", ...TOWER_DOORSTEP, high: 44, close: true, rank: OPEN, within, great: true, level: levelBy("crown", within) });
+  }
   for (const [pack, text, at] of HUNTS) {
     if (!p.cleared(pack)) all.push({ id: `hunt-${pack}`, text, x: at.x, y: at.y, high: 44, close: false, rank: HUNT, level: levelBy(pack, at) });
   }
   // What there is no getting to yet is not something to be set about.
   const can = all.filter((g) => !p.shut((g.within ?? g).x, (g.within ?? g).y));
   for (const g of can) {
-    if (g.level > p.level + TRIES) g.rank = BEYOND_HIM + g.level;
-    else if (g.level > p.level && g.great) g.rank = GREAT;
+    if (!upTo(g.level, p.level)) g.rank = BEYOND_HIM + g.level;
+    else if (g.great && !readyFor(g.level, p.level)) g.rank = GREAT;
   }
   const far = new Map(can.map((g) => [g, lengthOf({ x, y }, routeTo({ x, y }, g))]));
   return can.sort((a, b) => a.rank - b.rank || far.get(a)! - far.get(b)!);

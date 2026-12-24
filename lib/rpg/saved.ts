@@ -24,6 +24,8 @@ export interface Saved {
   /** For each scroll that lies about, how long ago it was taken, or null. */
   lying: (number | null)[];
   cleared: string[];
+  /** All she had learnt by. Not in what was written before there were fifty levels. */
+  earned?: number;
   beaten: string[];
   /** The foes that were dead, by id. */
   dead: string[];
@@ -38,8 +40,7 @@ export interface Saved {
   goal?: string;
   /** The blue fires she has been to. Not in what was written before 24 December 2026. */
   fires?: string[];
-  /** All he has learnt, and what has given way to him (levels.ts). Not in what was written before 25 December 2026. */
-  worth?: number;
+  /** What has given way to him (levels.ts). Not in what was written before 25 December 2026. */
   opened?: string[];
 }
 
@@ -57,7 +58,7 @@ export function readSaved(text: string | null): Saved | null {
       number(s.at?.x) && number(s.at?.y) && number(s.at?.yaw) &&
       (s.goal === undefined || word(s.goal)) &&
       (s.fires === undefined || listOf(s.fires, word)) &&
-      (s.worth === undefined || number(s.worth)) &&
+      (s.earned === undefined || number(s.earned)) &&
       (s.opened === undefined || listOf(s.opened, word)) &&
       number(s.life) && number(s.power) && number(s.known) && word(s.waystone) &&
       listOf(s.held, number) &&

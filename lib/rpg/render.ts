@@ -1206,15 +1206,16 @@ function drawText(
 
 
 export interface HudState {
-  /** 0..1. */
+  /** 1 is full. Hearts can take it past that. */
   lifeforce: number;
+  /** His own, from 1 to 50, how far he is on to the next, 0 to 1, and whether it has just gone up. */
+  level: number;
+  along: number;
+  risen: boolean;
   /** What it was a moment ago, catching up. */
   trail: number;
   /** 0..1, what she has to cast with. */
   power: number;
-  /** How strong he is, and how far on the way to being stronger, to 1. */
-  level: number;
-  next: number;
   gems: [boolean, boolean, boolean];
   /** Where she is, named. Captions the area map. */
   place: string;

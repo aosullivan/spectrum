@@ -59,7 +59,7 @@ import { airAt, floorAt, inSight, openTo, resolveMove, standsAt } from "@/lib/rp
 import { midAt } from "@/lib/rpg/gulch";
 import { Lamps, type Lamp } from "@/lib/rpg/lamplight";
 import { placeIn, whichRealm } from "@/lib/rpg/realms";
-import { bites, forClearing, forKilling, levelAt, levelOf, weighs } from "@/lib/rpg/levels";
+import { bites, levelAt, levelOf, weighs } from "@/lib/rpg/levels";
 import { layStray, type Stray } from "@/lib/rpg/strays";
 import { CAMP_POS, GRAVES_POS, HENGE_POS, KEEP_POS, ROOKERY_POS } from "@/lib/rpg/world";
 
@@ -467,13 +467,6 @@ export const LEVELS: Readonly<Record<string, number>> = Object.fromEntries(
     return [pack, levelOf(pack, mid((r) => r.x), mid((r) => r.y))];
   }),
 );
-/** What clearing out the whole of each of them once would have taught somebody of its own level, for what was written down before there were any. */
-export const TEACHES: Readonly<Record<string, number>> = Object.fromEntries(
-  Object.entries(LAIRS).map(([pack, all]) => {
-    const its = LEVELS[pack];
-    return [pack, forClearing(its) + all.reduce((sum, r) => sum + forKilling(r.life ?? KINDS[r.kind].life, its, its), 0)];
-  }),
-);
 /** Where each of them is. */
 export const HOMES: Readonly<Record<string, { x: number; y: number }>> = Object.fromEntries(Object.entries(LAIRS).map(([pack, [r]]) => [pack, { x: r.x, y: r.y }]));
 /** However much the stronger, nothing takes more than this of a whole life at a blow, or there is no learning from it. */
@@ -518,8 +511,10 @@ export interface Foe extends Billboard {
   /** How much harder it hits than most of its kind, and how much bigger it is. */
   might: number;
   size: number;
-  /** How strong it is, by the same count as he is (levels.ts). */
+  /** How strong it is, by the same count as he is, which goes by where it lives (levels.ts). */
   level: number;
+  /** How much there is to be afraid of in it, wherever that is. It goes for what it leaves and what it teaches. */
+  tough: number;
   /** Seconds until it may attack again. */
   rest: number;
   /** The way it is attacking, once it has made up its mind. */
@@ -638,6 +633,25 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
   return KINDS[f.kind].lock * f.size ** 1.5;
 }
 
+/** What being taken all the way down by a devil costs. */
+const DRAGS = 0.3;
+/** And how much of that to reckon it by, as most get out of it. */
+const DRAGS_MOSTLY = 0.2;
+
+/**
+ * How much there is to be afraid of in one of these: what it can take and how
+ * hard it hits, together. A raven is 1, an orc 10 and the burnt king 24.
+ * Worked out and not written down, so that a change to either is a change to
+ * what is to be had for it.
+ */
+export function toughness(kind: Kind, whole: number, might: number): number {
+  const harm = (kind === "devil" ? DRAGS_MOSTLY : KINDS[kind].harm) * might;
+  return Math.min(TOUGHEST, Math.round(1 + whole * harm * TOUGH));
+}
+/** So that the Fell Giant, the worst of them, comes out one short of the most there is. */
+const TOUGHEST = 50;
+const TOUGH = 2.2;
+
 /** How far off the middle of it can be for a staff this long to meet it: something big is nearer than that. */
 export const staffMeets = (f: { height: number }, reach: number) => reach + f.height * 0.2;
 
@@ -672,6 +686,19 @@ export interface Blow {
 
 /** "block" is a shield doing its job, and "through" is there having been nothing there to hit. */
 export type Outcome = "hit" | "block" | "kill" | "through";
+
+/** Something that has died: where, how much there was of it, and whether it was fire that did it. */
+export interface Kill {
+  x: number;
+  y: number;
+  /** How high it stood, if it was not on the ground. */
+  z?: number;
+  tough: number;
+  pack: string;
+  byFlame: boolean;
+  /** It kept no lair, and has a scroll on it whatever happens. */
+  lone: boolean;
+}
 
 /** A voice, and where it came from. */
 export interface Call {
@@ -800,9 +827,9 @@ export class Fray {
   /** How strong he is, which is what every blow is weighed by. */
   against = 1;
   /** Whatever has died and where, for whoever sees to what it leaves, and what it had been. */
-  readonly slain: { x: number; y: number; z?: number; byFlame: boolean; whole: number; level: number }[] = [];
+  readonly slain: Kill[] = [];
   /** The lairs whose last has fallen, and where, for whoever wants to know. */
-  readonly ended: { pack: string; x: number; y: number; level: number }[] = [];
+  readonly ended: { pack: string; x: number; y: number }[] = [];
   /** Seconds left of being let alone. */
   lull = BREATHER;
   /** Whether anything was after her a moment ago. */
@@ -1324,7 +1351,7 @@ export class Fray {
           if (her.safe) this.unhand(0);
           else if (grip.held >= UNDER) {
             // All the way down, and it does not like the taste of her either.
-            blows.push({ harm: this.deals(f, 0.3 * f.might), fromX: f.x, fromY: f.y });
+            blows.push({ harm: this.deals(f, DRAGS * f.might), fromX: f.x, fromY: f.y });
             this.unhand(0);
           }
           break;
@@ -1717,9 +1744,9 @@ export class Fray {
     this.enter(f, "dead");
     f.diedAt = t;
     if (f.kind === "lamplighter") this.settle(f);
-    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, z: f.stands, byFlame, whole: f.whole, level: f.level });
+    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, z: f.stands, tough: f.tough, byFlame, pack: f.pack, lone: f === this.stray });
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
-      this.ended.push({ pack: f.pack, x: f.x, y: f.y, level: f.level });
+      this.ended.push({ pack: f.pack, x: f.x, y: f.y });
       if (FOR_GOOD.has(f.pack)) this.beaten.add(f.pack);
       if (f === this.stray) this.strayIn = NEXT_STRAY * (1 + this.roll());
       // Here, not when the fight is seen to end: a blast can clear a lair that
@@ -1859,10 +1886,12 @@ export class Fray {
 function born(r: Resident, pack: string, i: number, level: number): Foe {
   const k = KINDS[r.kind];
   const perch = r.perch ?? k.flies ?? 0;
+  const whole = r.life ?? k.life;
+  const might = r.might ?? 1;
   return {
     id: `${pack}-${i + 1}`, kind: r.kind, pack, sprite: r.sprite ?? k.sprite, lod: k.lod, height: r.h,
     x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
-    state: "idle", clock: 0, warning: k.warn, life: r.life ?? k.life, whole: r.life ?? k.life, might: r.might ?? 1, size: r.size ?? 1, level, rest: 0,
+    state: "idle", clock: 0, warning: k.warn, life: whole, whole, might, size: r.size ?? 1, level, tough: toughness(r.kind, whole, might), rest: 0,
     aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
     smart: 0, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
     up: perch, perch, elevate: perch || undefined, heldAt: 0,

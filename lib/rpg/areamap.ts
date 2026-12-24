@@ -24,7 +24,7 @@ import { CLIFF_POS, TOWER_POS } from "@/lib/rpg/thresholds";
 import { TOWN_POS } from "@/lib/rpg/town";
 import { CROSSINGS, lieAt, nearBorder, routeTo, storminess, type Step } from "@/lib/rpg/borders";
 import { LAND_NAMES, PLACES_BEYOND, TRACKS, fromPool, landAt, type Land } from "@/lib/rpg/lands";
-import { odds } from "@/lib/rpg/levels";
+import { odds, overHim } from "@/lib/rpg/levels";
 import { RUINS } from "@/lib/rpg/ruins";
 import { terrainHeight } from "@/lib/rpg/terrain";
 import { ODDS_INK,
@@ -617,8 +617,8 @@ function jobsOn(state: MapState): { y: number; listed: Listed[]; bare: Job[]; le
   let at = y;
   for (const job of here) {
     const lines = [...wrapText(job.text, SIDE.w - 9, 1)];
-    // How strong what is there is, if that is more than he is: after the last word, where there is room.
-    let warns = job.level > state.level ? `LEVEL ${job.level}` : "";
+    // How strong what is there is, if that is a good deal more than he is: after the last word, where there is room.
+    let warns = overHim(job.level, state.level) ? `LEVEL ${job.level}` : "";
     if (warns && !fitsAfter(lines[lines.length - 1], warns)) {
       if (at + lines.length * 7 + 20 > KEEP_Y) warns = `L${job.level}`;
       else lines.push("");
@@ -644,7 +644,7 @@ function goalLines(state: MapState): readonly { text: string; ink: number }[] {
   const { goal } = state;
   if (!goal) return [];
   const lines = wrapText(goal.text, SIDE.w - 9, 1).map((text) => ({ text, ink: BW }));
-  if (goal.level > state.level) lines.push({ text: `LEVEL ${goal.level}`, ink: ODDS_INK[odds(goal.level, state.level)] });
+  if (overHim(goal.level, state.level)) lines.push({ text: `LEVEL ${goal.level}`, ink: ODDS_INK[odds(goal.level, state.level)] });
   if (!goal.shown) return lines;
   const to = wayTo(state);
   const [{ over }] = stepsTo(state);
