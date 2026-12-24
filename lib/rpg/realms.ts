@@ -7,7 +7,7 @@
 
 import { blackLoft, blackSummit, blackTower } from "@/lib/rpg/blacktower";
 import { canopy } from "@/lib/rpg/canopy";
-import { drawChamber, drawnIn, type Chamber } from "@/lib/rpg/chamber";
+import { GRAIN, SOLID, drawChamber, drawnIn, type Chamber } from "@/lib/rpg/chamber";
 import { chasm } from "@/lib/rpg/chasm";
 import { cliff } from "@/lib/rpg/cliff";
 import { gulch } from "@/lib/rpg/gulch";
@@ -87,6 +87,7 @@ export function realm(id: RealmId): Realm {
       ...plan, id, ox, props, actors, far: new Map(), plans: new Map(),
       posts: [...props, ...actors].flatMap((p) => (p.solid ? [{ x: p.x, y: p.y, solid: p.solid }] : [])),
       down: plan.down && { x: plan.down.x + ox, y: plan.down.y },
+      leapt: plan.leapt?.map((p) => ({ x: p.x + ox, y: p.y })),
       ways: plan.ways.map((w): Way => ({ ...w, x0: w.x0 + ox, x1: w.x1 + ox })),
     };
     built.set(id, r);
@@ -226,8 +227,35 @@ export const floorIn = (r: Realm, x: number, y: number): number => r.chamber.hei
 /** The view brought in off the wall behind her, still on the plane. */
 export function eyeIn(r: Realm, cam: CameraState): CameraState {
   const c: Chamber = r.chamber;
+  const over = r.over?.();
+  // Off the edge of a place on the moor, what is round her is that.
+  if (over && !over.part && c.under(cam.x - r.ox, cam.y, SOLID) === null) return offRock(c, cam, cam.x - r.ox, cam.y);
   const local = drawnIn(c, { ...cam, x: cam.x - r.ox });
   return { ...local, x: local.x + r.ox };
+}
+
+/** The same for somebody on the moor with her back to the cliff. */
+export function eyeByCliff(cam: CameraState): CameraState {
+  const r = realm("cliff");
+  const c = r.chamber;
+  const at = offMoor(r, cam);
+  const [x, y] = [at.x - r.ox, at.y];
+  return x < -CLOSE || y < -CLOSE || x > c.w * GRAIN + CLOSE || y > c.h * GRAIN + CLOSE ? cam : offRock(c, cam, x, y);
+}
+const CLOSE = 50;
+
+/** The view from (x, y) in there brought in off any rock that is behind it, there being only more moor off the edges. */
+function offRock(c: Chamber, cam: CameraState, x: number, y: number): CameraState {
+  const { ex, ey } = eyeOf(cam);
+  const z = eyeHeight(cam);
+  const [dx, dy] = [ex - cam.x, ey - cam.y];
+  for (let q = 0; q <= 1.16; q += 0.04) {
+    const i = c.at(x + dx * q, y + dy * q);
+    if (i < 0 || c.floor[i] <= z) continue;
+    const back = Math.max(0.1, q - 0.2) - 1;
+    return { ...cam, x: cam.x + dx * back, y: cam.y + dy * back };
+  }
+  return cam;
 }
 
 /** One that stands up on the moor, as it is seen from there: a thing among other things. */

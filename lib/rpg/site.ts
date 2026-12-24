@@ -90,6 +90,8 @@ export interface Plan {
   fine?: number;
   /** Where she gets down from it to the moor, if that is not a way she can walk through. */
   down?: { x: number; y: number };
+  /** Where in it can only be got to by jumping, a point to each: for putting her back there when she has saved. */
+  leapt?: readonly { x: number; y: number }[];
   /** Nobody has a map of it: hers has only as much on it as she has walked. */
   unmapped?: boolean;
 }

@@ -171,6 +171,11 @@ export function RpgGame() {
         if (down && !e.repeat) input.lock = true;
         return;
       }
+      // Off the ground.
+      if (e.code === "KeyF" && !e.metaKey && !e.ctrlKey) {
+        if (down && !e.repeat) input.jump = true;
+        return;
+      }
       // Set about something else: the compass points to that instead.
       if (e.code === "KeyG") {
         if (down && !e.repeat) input.other = true;

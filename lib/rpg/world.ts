@@ -3,7 +3,7 @@
 // east, +y is north. Everything is derived from hashes — no stored map yet
 // (authored biome data arrives with the first dungeon milestone).
 
-import { HOSTS } from "@/lib/rpg/boughs";
+import { CAPS, HOSTS } from "@/lib/rpg/boughs";
 import { PLANTED, enchantment, growthIn } from "@/lib/rpg/enchanted";
 import {
   BOULDER_MOSSY,
@@ -1758,13 +1758,22 @@ export const KEGS: ReadonlyArray<readonly [x: number, y: number, height: number]
 ];
 
 function blocked(x: number, y: number): boolean {
-  return built(x, y) || barred(x, y);
+  return built(x, y) || underCap(x, y) || barred(x, y);
 }
+
+/** Whether there is room to stand there. */
+export const roomToStand = (x: number, y: number): boolean => !blocked(x, y);
+/** And whether there would be if it were not for the toadstools. */
+export const roomButForCaps = (x: number, y: number): boolean => !built(x, y) && !barred(x, y);
 
 /** Whatever would stop a thing thrown. */
 export function stopsBolts(x: number, y: number): boolean {
   return built(x, y) || walled(x, y);
 }
+
+/** The toadstools that are too low to walk under. A jump is what gets on to them. */
+const LOW_CAPS = CAPS.filter((c) => c.h < 42);
+const underCap = (x: number, y: number) => LOW_CAPS.some((c) => Math.hypot(x - c.x, y - c.y) < c.r * 0.9 + OUTDOOR_BODY_R);
 
 function built(x: number, y: number): boolean {
   // Only the handful of authored megaliths are solid; the scattered woodland

@@ -81,6 +81,8 @@ export function underworld(): Plan {
   for (const px of [240, 464]) for (const py of [656, 712, 768]) c.block(px, py, px + 16, py + 16, 150 - (py - 656) * 0.3, { face: BONES });
   c.block(336, 760, 384, 792, 70, { skin: BASALT, face: BONES });
   c.block(328, 784, 392, 800, SOLID, { face: ASHLAR });
+  // No getting round the back of it.
+  c.each(232, 800, 488, 880, (i) => (c.floor[i] = SOLID));
   // Standing stones and heaps, to go round.
   for (const [x, y, r, h] of [[250, 270, 17, 60], [470, 262, 21, 84], [540, 330, 15, 40], [204, 560, 19, 70], [520, 560, 22, 92], [420, 330, 11, 26]] as const) {
     c.each(x - r, y - r, x + r, y + r, (i, px, py) => {

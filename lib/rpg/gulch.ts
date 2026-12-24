@@ -13,11 +13,13 @@ import { NPC_SHADE } from "@/lib/rpg/bestiary";
 import { noise } from "@/lib/rpg/dither";
 import { MUSHROOM_PATCH, REEDS, SPIRIT_WISP } from "@/lib/rpg/flora";
 import { B, BG, GULCH, K, M, W, G } from "@/lib/rpg/palette";
+import { ITEM_SCROLL } from "@/lib/rpg/items";
 import { BRAZIER } from "@/lib/rpg/props";
 import { hash } from "@/lib/rpg/screen";
-import { ASHLAR, BLACK, CULVERT, DIRT, FALL, FLAGS, MOSS, OUT, STEP, WATER } from "@/lib/rpg/skins";
+import { ASHLAR, BLACK, CULVERT, DIRT, FALL, FLAGS, MOSS, OUT, ROCK, STEP, WATER } from "@/lib/rpg/skins";
 import { Site, type Plan } from "@/lib/rpg/site";
 import { GULCH_DOORSTEP } from "@/lib/rpg/thresholds";
+import { BARREL, BED, TRESTLE } from "@/lib/rpg/village";
 
 const W0 = 768;
 const D0 = 1504;
@@ -29,6 +31,9 @@ const DEEP = -64;
 /** The cliff at the end, and the height of its ledge. */
 export const CLIFF_Y = 1328;
 const LEDGE = 136;
+
+/** The middle of the mouth of the mason's room, and how far up the wall it is. */
+const MASONS = { x: 384, y: 456, up: 60 };
 
 const near = (y: number, at: number, wide: number) => {
   const t = Math.max(0, 1 - Math.abs(y - at) / wide);
@@ -93,6 +98,9 @@ export function gulch(): Plan {
     c.face[i] = ASHLAR;
     c.skin[i] = STEP;
   });
+  // And on the far side of the bridge, where nobody meant to go, what fell out of the wall: a way back up for a jump.
+  c.block(464, south, 504, south + 24, DEEP + 22, { skin: STEP, face: ASHLAR });
+  c.block(424, south, 464, south + 24, DEEP + 43, { skin: STEP, face: ASHLAR });
   // The bridge, humped, with a wall along each side; and the water goes on under it.
   c.trims.push({ bend: { across: "y", mid: BRIDGE_Y, half: 32, spring: DEEP + 22, rise: 26, pointed: false }, base: DEEP - 8 });
   const hump = (y: number) => Math.sin(Math.max(0, Math.min(1, (y - south + 24) / (CUT * 2 + 48))) * Math.PI) * 18;
@@ -159,6 +167,25 @@ export function gulch(): Plan {
   at.way(MID - 30, CLIFF_Y + 116, MID + 30, CLIFF_Y + 150, { kind: "realm", id: "trolls", x: 600, y: 84, yaw: 0 });
   at.rope(MID - 34, CLIFF_Y - 14, CLIFF_Y + 24);
 
+  // Where the mason slept: a room in the east wall, and two blocks to it that he
+  // cut, each too high to step on to. It is the only part of the wall there is any getting up.
+  const { x: rx, y: ry, up } = MASONS;
+  c.each(rx, ry - 56, rx + 128, ry + 56, (i, x, y) => {
+    if (c.floor[i] > 0) c.floor[i] = Math.max(c.floor[i], 132 + noise(hash, x, y, 26) * 34);
+  });
+  const shelf = new Set<number>();
+  const rock = (x0: number, y0: number, x1: number, y1: number, floor: number) => {
+    c.block(x0, y0, x1, y1, floor, { skin: FLAGS, face: ASHLAR, ceil: OPEN });
+    c.each(x0, y0, x1, y1, (i) => shelf.add(i));
+  };
+  rock(rx - 96, ry - 36, rx - 48, ry + 12, up / 3);
+  rock(rx - 48, ry - 24, rx, ry + 24, (up * 2) / 3);
+  const cell = { skin: DIRT, face: ROCK, lid: ROCK, cap: 168 };
+  c.arch({ x: rx, y: ry, to: "east", half: 20, deep: 24, base: up, spring: 28, rise: 20, pointed: true, plain: true, stuff: cell });
+  c.room(rx + 24, ry - 36, rx + 104, ry + 36, { floor: up, ceil: up + 54, ...cell });
+  c.vault(rx + 24, ry - 36, rx + 104, ry + 36, "y", up + 40, 18);
+  c.each(rx, ry - 36, rx + 104, ry + 36, (i) => c.floor[i] === up && shelf.add(i));
+
   c.roughen(0, 24, W0, CLIFF_Y, (x, y) => (noise(hash, x, y, 34) - 0.5) * 7 + (noise(hash, x, y, 13) - 0.5) * 3);
   c.each(0, 0, W0, D0, (i, x, y) => {
     if (c.floor[i] !== 0 || (c.skin[i] !== DIRT && c.skin[i] !== MOSS) || Math.abs(y - BRIDGE_Y) < CUT + 50 && x < 360) c.rough[i] = 0;
@@ -200,9 +227,18 @@ export function gulch(): Plan {
       lines: [
         "I BUILT THAT BRIDGE. THE STREAM GOES UNDER IT, THE ROAD GOES OVER IT, AND I FELL OFF IT.",
         "THERE IS A STAIR DOWN TO THE WATER. THE DOOR AT THE BOTTOM OF IT IS THE LABYRINTH'S. THAT WAS NOT ONE OF MINE. I LIKE A STRAIGHT LINE.",
+        "I SLEPT UP THERE IN THE EAST WALL, OUT OF THE DAMP. THE TWO BLOCKS ARE THE STEPS. I CUT THEM TO MY OWN SIZE. YOU WILL HAVE TO JUMP.",
         "GO ON NORTH AND THERE IS A CLIFF WITH A ROPE DOWN IT. THREE TROLLS LIVE AT THE TOP. THEY TAKE THE ROPE IN WHEN THEY REMEMBER.",
       ],
     },
+  });
+
+  at.put(rx + 88, ry + 20, { sprite: BED, height: 14, solid: 9 }).put(rx + 40, ry - 26, { sprite: BARREL, height: 14, solid: 5 });
+  at.put(rx + 88, ry - 22, { sprite: TRESTLE, height: 13, solid: 7 });
+  at.torch(rx + 100, ry, 34, 120).glow(rx - 4, ry, up + 26, 90, 0.7);
+  at.who(rx + 70, ry - 8, {
+    sprite: ITEM_SCROLL, height: 11, elevate: 3, glow: true, id: "masons-scrolls", reach: 28, label: "TAKE THE SCROLLS",
+    interaction: { kind: "pickup", item: "SCROLLS", onTake: "HE KEPT THEM DRY FOR FOUR HUNDRED YEARS. IT WOULD BE RUDE NOT TO." },
   });
 
   c.bake(at.lamps, (x, y) => {
@@ -210,13 +246,14 @@ export function gulch(): Plan {
     // The moon is over the far end, and shines on what faces it.
     return z === LEDGE ? 0.36 : z > 90 ? 0.56 : z > 20 ? 0.44 : z < -20 ? 0.24 : 0.34 + 0.12 * near(y, CLIFF_Y - 60, 260);
   });
-  c.bluff = (i) => c.floor[i] > 20 && c.floor[i] !== LEDGE;
+  c.bluff = (i) => c.floor[i] > 20 && c.floor[i] !== LEDGE && !shelf.has(i);
   const sky = gloomAbove(0.42);
   const moor = moorBeyond(-0.7, 2);
   return {
     ...at, chamber: c, inks: { stone: [K, B, M, W], ground: [K, G, BG] }, haze: 900,
     beyond: moor, round: sky, thick: 60, palette: () => GULCH,
-    name: (_, y) => (y < 520 ? "THE GULCH" : y < 780 ? "THE CULVERT BRIDGE" : y < 1130 ? "THE GULCH" : y < CLIFF_Y ? "THE ROPE CLIFF" : "THE TROLLS' LEDGE"),
+    leapt: [{ x: rx - 72, y: ry - 12 }, { x: rx - 24, y: ry }, { x: rx + 60, y: ry }],
+    name: (x, y) => (x > rx && Math.abs(y - ry) < 40 ? "THE MASON'S ROOM" : y < 520 ? "THE GULCH" : y < 780 ? "THE CULVERT BRIDGE" : y < 1130 ? "THE GULCH" : y < CLIFF_Y ? "THE ROPE CLIFF" : "THE TROLLS' LEDGE"),
     air: "wind",
   };
 }

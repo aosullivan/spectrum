@@ -129,6 +129,13 @@ export class Mage {
     return { x, y };
   }
 
+  /** Off the ground, and off whichever foot is behind her: a jump from standing goes as far as one from a walk. */
+  pushOff(held: Held, across: number): void {
+    const scale = this.gifts.pace * this.drag;
+    if (held.forward) this.speed = Math.max(this.speed, GLIDE_SPEED * scale);
+    if (across !== 0) this.side = across * Math.max(across * this.side, SLIDE_SPEED * scale);
+  }
+
   /** A step into a swing, to reach what is only just too far away. */
   lunge(yaw: number): void {
     this.shoveX += Math.sin(yaw) * LUNGE;

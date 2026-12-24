@@ -100,6 +100,21 @@ const PATCHES: Record<Cue, Patch> = {
     gain: 0.24,
     notes: [0, 1, 2, 3].map((i): Note => ({ say: "drum", at: i * 0.15, len: 0.1, hz: 150 + i * 22, to: 80 + i * 10, vol: 1 - i * 0.14 })),
   },
+  // Cloth, going up; and a soft thump with the last of the air going out of it.
+  leap: {
+    gain: 0.2,
+    notes: [
+      { say: "breath", len: 0.1, hz: 700, to: 1900, attack: 0.02, release: 0.12, vol: 0.8 },
+      { say: "flute", len: 0.07, hz: step(5), to: step(11), attack: 0.01, release: 0.08, vol: 0.3 },
+    ],
+  },
+  land: {
+    gain: 0.26,
+    notes: [
+      { say: "drum", len: 0.07, hz: 82, to: 48, release: 0.08, vol: 0.9 },
+      { say: "breath", len: 0.05, hz: 900, to: 380, release: 0.12, vol: 0.5 },
+    ],
+  },
   rope: {
     gain: 0.18,
     notes: [

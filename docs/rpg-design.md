@@ -73,7 +73,7 @@ version, and the drawing the sixteen-bit game is built on. Where they disagree w
 | World | **Four lands since 2026-12-22**: see "The lands" below. Open biomes (woods, plains, moor) + enterable sites (castles, towers, barrow dungeons). Interiors use the same perspective camera with walls closing in. |
 | Mechanics | Action-RPG: real-time aimed bolts + wards + utility spells; lifeforce; inventory and quest items; light stats that can deepen later. **The fights were built 2026-12-22**: see "Fighting" below. |
 | Spellbook | Dragontorc-style pause-menu spellbook (windowed, runic) + 3–4 quick-select slots. |
-| Input | Keyboard moves (WASD/arrows). `Space` tapped looses a bolt; held, it charges, and letting go strikes; `A` and `D` slide sideways without turning, the left and right arrows always turn, `Shift` goes faster; `Q` keeps facing a foe, with A/D circling it, until an arrow is pressed; `1` to `4` cast scrolls, one of them known at the start; `M` opens the map and the arrows turn its sheets; `G` changes which goal the compass follows. (A dodge-dash on `Shift` was built and taken out the same day: the user did not like it.) The mouse was meant to refine facing, aim and casts; nothing reads it yet. Desktop-first. |
+| Input | Keyboard moves (WASD/arrows). `Space` tapped looses a bolt; held, it charges, and letting go strikes; `A` and `D` slide sideways without turning, the left and right arrows always turn, `Shift` goes faster; `F` jumps (2026-12-23, see "Jumping" below); `Q` keeps facing a foe, with A/D circling it, until an arrow is pressed; `1` to `4` cast scrolls, one of them known at the start; `M` opens the map and the arrows turn its sheets; `G` changes which goal the compass follows. (A dodge-dash on `Shift` was built and taken out the same day: the user did not like it.) The mouse was meant to refine facing, aim and casts; nothing reads it yet. Desktop-first. |
 | Sound | **The game's own sound is the sampled bank in the row below.** The Spectrum version's: AY-3-8912-style 3-channel chiptune + SFX, synthesized in WebAudio (128K fiction). Effects and a background for each kind of place were built 2026-12-22 in `lib/rpg/sound.ts` (square waves and noise on the chip's own dividers, sixteen volume steps, fifty changes a second); the game only names what happened and the page plays it. `X` mutes. The mage glides, so moving is one continuous sound that follows her speed, never steps. The Spectrum version has no music. |
 | Sixteen-bit look | **The main game** (2026-12-22: the user asked for look, feel and sound "more SNES like", played it, and chose it). `B` flips to the Spectrum's picture and sound and back. Still 256x192 and still painted in inks: `sixteen.ts` blends the stipple into tones when the frame is shown, adds lamplight, a sky graded line by line and glass windows. `chamber.ts` and `skins.ts` give the keep, the tower and the places under them lit stone. `sampled.ts` is a second set of sounds (soft looped waves, no chip buzz), and only effects go to the echo, never backgrounds. `voices.ts` gives each kind of foe a call, a cry of attack, of pain and of death, for both sets of sounds; they are heard from the side and distance they come from, and only when something happens, so a lair at rest is silent. Anything with a mouth for it speaks (`speech.ts`, 2026-12-22: "if they are humanoid they should be saying stuff"): words written as sounds and spoken by a small model of a mouth, in a voice for each kind, and the ravens screech. `V`, the coarse-shading comparison, works only in the Spectrum version. Colours are numbered in two bytes (`INKS`, 512), because the game asks for more blends than one byte holds: `mixInk` takes a place for every blend it has not made before, for good, and when none are left it gives the nearest colour there is. How many it uses is under "Above and below". The number 255 always means clear. The sky takes one place, recoloured on every line. Anything that caches a sprite must cache it per look, or `B` puts one machine's inks on the other. |
 | Colour | **Green land, violet heather, grey stone** (2026-12-22: the user called the background "very grey, very sort of reddish brown"). In the sixteen-bit game each region has a `FAIR_*` table: green moor, straw west, teal mire, russet burnt land, each under a sky running from blue to gold. The fells keep their snow. `meadow.ts` then changes what the light falls on and never how light it is: heather, lush grass in the hollows, bare earth on the ways, drifts of flowers close to hand, and air toward the far hills. Bark and thatch have a timber ramp of their own, and some trees are gold or in blossom. The Spectrum version keeps its brown. For the sixteen-bit game this ends the older rule, in the rows above, that green marks growth and never ground. |
@@ -477,7 +477,7 @@ It is at (1290, 2430), north-east of the village, with a way to it from the east
 birches and willows in full leaf, green, rose and gold, stand round an open glade of
 bellflowers, toadstools and crystals. No foe comes into it. Over the glade are nine decks and
 three houses in six great trees, joined in a ring by rope bridges, with a last bridge up to a
-nest over the lot. `E` at the foot of the ladder climbs it, and `E` at the top comes down.
+nest over the lot; and a tenth deck, the rook's, that has no bridge and has to be jumped to. `E` at the foot of the ladder climbs it, and `E` at the top comes down.
 
 | Up there | Who |
 |---|---|
@@ -504,6 +504,41 @@ nest over the lot. `E` at the foot of the ladder climbs it, and `E` at the top c
   beside them. Now the foot is let go by degrees as he climbs, and `underRail` in `enchanted.ts` keeps
   every tree within 210 of a deck below his eye, so that it goes down out of sight as he comes near.
   Check both by walking the decks a unit at a time: no treetop may go up as he comes nearer.
+
+## Jumping (built 2026-12-23)
+
+Asked for: "need a jump function. should be able to jump over the railing down to the ground.
+should be able to jump up onto certain raised levels to gain access to new areas".
+
+`F` jumps. It goes up 25, which is more than a stair and less than any wall, and carries him 51
+from a stand or a walk and 91 at a run. The rules of it are `leap.ts`; what there is to come down
+on, and what is in the way, is asked of `footing.ts`.
+
+| Only by jumping | How | What is there |
+|---|---|---|
+| The rook's loft, in the enchanted forest | four giant toadstools behind the elder tree (four more go from the ground up to the first deck, instead of the ladder) | the rook, and a feather: he can run for longer |
+| The mason's room, in the gulch | two cut blocks by the east wall, near the mason | a scroll of each kind he can read |
+| The little isle, in the chasm | three stones east of the first crystal | a splinter of the star: his power comes back faster |
+
+The rook, the mason and the child in the nest each say something of where to go.
+
+- **Down is free.** Over any railing, off any bridge, off the cliff and off the keep's roof he
+  comes to the ground unhurt: the robe is mostly sail. He is handed over from the high place to
+  the moor in the air (`handOver`), always to ground he can walk away from.
+- **Where there is no ground** (the chasm, the sky, the tower's fire, the lakes under the keep)
+  he is put back where he jumped from, and loses some life for it.
+- **It opens nothing that is shut.** On the moor whatever stops a walk stops a jump, so the
+  rivers, the gorge and the mountains still have to be gone round. The gulch's walls and the
+  cliff's are only to be looked at (`bluff`).
+- **It is no dodge.** A foe takes him to be at the height of the floor under him unless he is a
+  long way over it. The dodge-dash was not liked, and this is not to be one.
+- **The eye must not snap.** Going up and down past the side of a hut or a trunk would have it
+  all the way in and all the way out in one frame, so it is eased (`seenFrom` in `game.ts`). It
+  must never be late in, or it is inside the wall for a few frames: in the air it looks a tenth of
+  a second ahead and sets off early.
+- **To check a change to any of it**, flood each place twice, on foot and with jumps. No way out may
+  be reached that was not before, and there must be a way back from everywhere he can land. The first time, that found
+  the far end of the culvert, a nook behind the Pale Queen's seat and the corners of the crypt.
 
 ## Music and panel (built 2026-12-22, music by place 2026-12-23)
 

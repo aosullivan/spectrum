@@ -25,6 +25,9 @@ export const NONE = -1e5;
 const STRIDE = 10;
 const DROP = 12;
 const HEADROOM = 34;
+/** In the air: how tall she is, and how far short of the top of a thing a foot can be and still get on to it. */
+const TALL = 30;
+const LIP = 5;
 const FAR = 1240;
 
 /** The underside of an arch or a vault. */
@@ -323,6 +326,41 @@ export class Chamber {
     if (!this.bars(toX, fromY, r, from)) return { x: toX, y: fromY };
     if (!this.bars(fromX, toY, r, from)) return { x: fromX, y: toY };
     return { x: fromX, y: fromY };
+  }
+
+  /** Whether somebody `r` across can be there with their feet at `z`, and nothing need be under them. */
+  fits(x: number, y: number, z: number, r = 6): boolean {
+    for (let k = 0; k < 9; k++) {
+      const px = x + ((k % 3) - 1) * r;
+      const py = y + (Math.floor(k / 3) - 1) * r;
+      const i = this.at(px, py);
+      if (i < 0 || this.floorAt(i, px, py) > z + LIP || this.ceilAt(i, px, py) < z + TALL) return false;
+      // Rock that is only there to be looked at is not there to be got up on to.
+      if (this.ground === null && this.bluff?.(i)) return false;
+    }
+    return true;
+  }
+
+  /** Slide a move made in the air at height `z` along whatever is in the way of it. */
+  fly(fromX: number, fromY: number, toX: number, toY: number, z: number, r = 6): { x: number; y: number } {
+    if (this.fits(toX, toY, z, r)) return { x: toX, y: toY };
+    if (this.fits(toX, fromY, z, r)) return { x: toX, y: fromY };
+    if (this.fits(fromX, toY, z, r)) return { x: fromX, y: toY };
+    return { x: fromX, y: fromY };
+  }
+
+  /** What there is under a point to come down on from `z`, or null for nothing at all. */
+  under(x: number, y: number, z: number): number | null {
+    const i = this.at(x, y);
+    const f = i < 0 ? NONE : this.floorAt(i, x, y);
+    return f > NONE && f <= z + LIP ? f : null;
+  }
+
+  /** And what there is over it to hit her head on. */
+  lidOver(x: number, y: number, z: number): number {
+    const i = this.at(x, y);
+    const c = i < 0 ? OPEN : this.ceilAt(i, x, y);
+    return c > z ? c : OPEN;
   }
 
   /** How far a line from one height to another gets, of 1, before stone. */

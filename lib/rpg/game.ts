@@ -56,17 +56,21 @@ import {
 import { ashoreFrom, crossingAt, lengthOf, routeTo, storminess } from "@/lib/rpg/borders";
 import { LADDER } from "@/lib/rpg/boughs";
 import { inForest } from "@/lib/rpg/enchanted";
-import { clearOf, floorAt, inSight, resolveMove, unstuck } from "@/lib/rpg/footing";
+import { clearBelow, clearOf, easeOff, floorAt, flyMove, handOver, inSight, intoFire, landingAt, lidAt, resolveMove, unstuck } from "@/lib/rpg/footing";
+import { BOTTOMLESS, CARRIED, EASED, LEAP_EAGER, clearOfGround, heightSoon, leapFrom, rise, type Leap } from "@/lib/rpg/leap";
 import { drawPlace, upInTheTrees } from "@/lib/rpg/place";
 import { CLIFF_CULL } from "@/lib/rpg/cliffrock";
 import { LAMP_DARK, LAMP_LIT, ROPE } from "@/lib/rpg/props";
 import { CLIFF_POS, LADDER_FOOT } from "@/lib/rpg/thresholds";
-import { WAYS_IN, landing, offMoor, onMoor, overhead, planOf, realm, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
+import { WAYS_IN, eyeByCliff, eyeIn, landing, offMoor, onMoor, overhead, planOf, realm, realmAt, settle, toward, wayAt, whichRealm, type Realm } from "@/lib/rpg/realms";
 import type { Passage, RealmId, Rope } from "@/lib/rpg/site";
 import {
   bearingOf,
   forgives,
   forward,
+  CAM_BACK,
+  FOCAL,
+  eyeOf,
   mageColumn,
   type Billboard,
   type CameraState,
@@ -135,6 +139,8 @@ export interface InputState {
   fire: boolean;
   /** Held: the fire key is still down, and it gathers in the staff. */
   charge: boolean;
+  /** Edge-triggered: off the ground. */
+  jump: boolean;
   /** Edge-triggered: keep facing the foe ahead, or stop. */
   lock: boolean;
   /** Edge-triggered: opens or closes the area map. */
@@ -170,6 +176,7 @@ export function emptyInput(): InputState {
     interact: false,
     fire: false,
     charge: false,
+    jump: false,
     lock: false,
     toggleMap: false,
     other: false,
@@ -291,12 +298,27 @@ const WAKING: CameraState = { x: CIRCLE_POS.x + 78, y: CIRCLE_POS.y - 96, yaw: 1
  */
 const LAMP = "undying-lamp";
 const THRIFT = 0.8;
+/** What there is in the places that have to be jumped to, and what the second of them does for how fast her power comes back. */
+const FEATHER = "rook-feather";
+const SPLINTER = "star-splinter";
+const SCROLLS = "masons-scrolls";
+const SPARKS = 1.25;
+/** What she is told of each thing that is hers for good. */
+const KEEPSAKES: Readonly<Record<string, string>> = {
+  [LAMP]: "YOUR LIGHTNING IS LAMPLIGHT NOW   A CHARGE COSTS LESS",
+  [FEATHER]: "LIGHTER ON YOUR FEET   YOU CAN RUN FOR LONGER",
+  [SPLINTER]: "THE STAFF HUMS   YOUR POWER COMES BACK FASTER",
+  [SCROLLS]: "A SCROLL OF EACH KIND YOU CAN READ",
+};
 /** What each of the stones gives her when it wakes, as a share of what she had. */
 const BOONS = { power: 1.4, hide: 0.72, staff: 1.4 } as const;
 /** What a scale off the wyrm turns of a blow, on top of that. */
 const SCALE_HIDE = 0.84;
 /** And how much faster she goes in the shoes the witch made. */
 const STAR_SHOES = 1.28;
+/** What it costs to jump off where there is no bottom, and what it leaves her. */
+const ABYSS_HARM = 0.16;
+const ABYSS_LEAVES = 0.1;
 /** With the light of the sky on her, the first time she would fall she does not. */
 const RISES_WITH = 0.5;
 const RISES_CLEAR = 130;
@@ -385,6 +407,13 @@ export class Game {
   private doorstep: CameraState = { x: 0, y: 0, yaw: 0 };
   /** Blocks re-triggering the doorway you are standing in. */
   private transitionLock = false;
+  /** In the air, and how; and when the key for it was last pressed. */
+  private leap: Leap | null = null;
+  private sprung = -1;
+  /** How far out behind her the eye was, of as far as it goes, and when and where that was. */
+  private readonly was: { out: number; t: number; up: string | null } = { out: 1, t: 0, up: null };
+  /** How far up the picture she is drawn for it, in world units: it settles after she has landed. */
+  private aloft = 0;
   /** The rope she is on, which way she is going on it, how far she has got, and where she took hold. */
   private climbing: Climb | null = null;
   /** Whether the gaoler's door has been tried and has told her so. */
@@ -441,7 +470,7 @@ export class Game {
   private journey: { at: number } | null = null;
   /** What the country takes out of her, and what she has been given against it. */
   private readonly toil = new Toil();
-  private readonly kit = { cloak: false, shade: false, boots: false };
+  private readonly kit = { cloak: false, shade: false, boots: false, feather: false };
   /** She is standing in molten rock, and the seconds until it bites again. */
   private inLava = false;
   private sear = 0;
@@ -810,6 +839,8 @@ export class Game {
     input.interact = false;
     const fired = input.fire;
     input.fire = false;
+    if (input.jump) this.sprung = this.t;
+    input.jump = false;
     const locking = input.lock;
     input.lock = false;
     const leaf = input.leaf;
@@ -837,6 +868,8 @@ export class Game {
     }
 
     // The map is modal: opening it stops the world, as the spellbook does.
+    // Nor can it be got out in the air.
+    if (this.leap) input.toggleMap = false;
     if (input.toggleMap) {
       input.toggleMap = false;
       this.mapOpen = !this.mapOpen;
@@ -911,6 +944,10 @@ export class Game {
     const bound = input.forward || across !== 0;
     const boost = this.toil.step(dt, wild ? goingAt(this.cam.x, this.cam.y) : "fire", input.boost && bound, this.hunted(), this.kit);
     this.mage.drag = this.toil.drag;
+    if (!grip && !this.leap && this.t - this.sprung < LEAP_EAGER) {
+      this.mage.pushOff(input, across);
+      this.spring();
+    }
     const go = this.mage.move(dt, this.cam.yaw, { ...input, boost }, across, this.interior !== null);
     // Nobody goes far into the storm. It blows them out again.
     go.y += GALE * pelted * dt;
@@ -924,7 +961,7 @@ export class Game {
     const nextY = this.cam.y + go.y;
     let moved = this.interior
       ? resolveInteriorMove(this.interior, this.cam.x, this.cam.y, nextX, nextY)
-      : resolveMove(this.cam.x, this.cam.y, nextX, nextY);
+      : this.leap ? flyMove(this.cam.x, this.cam.y, nextX, nextY, this.leap.z) : resolveMove(this.cam.x, this.cam.y, nextX, nextY);
     if (this.interior) {
       const leaving = atWayOut(this.interior, moved.x, moved.y) && go.y < 0 && moved.y - nextY > -go.y * 0.5;
       this.pushing = leaving ? this.pushing + dt : 0;
@@ -947,14 +984,21 @@ export class Game {
     this.cam.x = moved.x;
     this.cam.y = moved.y;
 
-    // The floor comes up under her on a stair, a little after her.
-    const floor = this.interior ? 0 : floorAt(this.cam.x, this.cam.y);
-    this.cam.elev = floor + ((this.cam.elev ?? 0) - floor) * Math.exp(-dt * 16);
-    if (Math.abs(this.cam.elev - floor) < 0.05) this.cam.elev = floor;
+    if (this.leap) this.fly(this.leap, dt);
+    else {
+      // The floor comes up under her on a stair, a little after her.
+      const floor = this.interior ? 0 : floorAt(this.cam.x, this.cam.y);
+      this.cam.elev = floor + ((this.cam.elev ?? 0) - floor) * Math.exp(-dt * 16);
+      if (Math.abs(this.cam.elev - floor) < 0.05) this.cam.elev = floor;
+    }
+    const up = this.leap ? clearOfGround(this.leap) : 0;
+    this.aloft += (up - this.aloft) * Math.min(1, dt * (this.leap ? 22 : 13));
+    if (this.aloft < 0.05) this.aloft = 0;
 
     this.swingDoors(dt);
     this.settleHere(dt);
-    this.checkDoorways();
+    // A doorway, and whatever burns or drowns, is on the ground.
+    if (!this.leap) this.checkDoorways();
     this.findFires();
     const open = !this.interior;
     this.mage.tick(dt, open && this.onLey());
@@ -965,7 +1009,7 @@ export class Game {
     this.carry(dt);
     this.travel();
     if (casting > 0) this.cast(casting - 1);
-    if (open) this.wade(dt);
+    if (open && !this.leap) this.wade(dt);
     if (open) {
       this.gather();
       this.snatch();
@@ -975,6 +1019,68 @@ export class Game {
 
     this.fight(dt, true);
     roam(this.denizens, this.t, dt);
+  }
+
+  /** Off the ground. */
+  private spring(): void {
+    const { x, y } = this.cam;
+    this.sprung = -1;
+    this.leap = leapFrom(x, y, this.interior ? 0 : floorAt(x, y));
+    this.learned.add("jump");
+    this.inLava = false;
+    this.cue("leap");
+  }
+
+  /** The up and down of it, and what is under her when she comes down. */
+  private fly(leap: Leap, dt: number): void {
+    const { cam } = this;
+    const [floor, lid] = this.interior ? [0, Infinity] : [landingAt(cam.x, cam.y, leap.z), lidAt(cam.x, cam.y, leap.z)];
+    const landed = rise(leap, dt, floor, lid);
+    if (!this.interior) {
+      if (!landed) {
+        const off = easeOff(cam.x, cam.y, leap.z);
+        const far = Math.hypot(off.x - cam.x, off.y - cam.y);
+        const by = Math.min(1, (EASED * dt) / Math.max(0.01, far));
+        cam.x += (off.x - cam.x) * by;
+        cam.y += (off.y - cam.y) * by;
+      }
+      if (!landed && leap.vz < 0) leap.to ??= clearBelow(cam.x, cam.y, leap.z);
+      if (leap.to && whichRealm(leap.to.x) === whichRealm(cam.x)) {
+        const [dx, dy] = [leap.to.x - cam.x, leap.to.y - cam.y];
+        const by = Math.min(1, (CARRIED * dt) / Math.max(0.01, Math.hypot(dx, dy)));
+        Object.assign(cam, flyMove(cam.x, cam.y, cam.x + dx * by, cam.y + dy * by, leap.z));
+      }
+      const to = handOver(cam.x, cam.y, leap.z, landed);
+      if (to) {
+        Object.assign(cam, { x: to.x, y: to.y });
+        leap.z = to.z;
+        // Whatever she was facing is not where she has gone.
+        if (!landed) this.lock = null;
+      }
+    }
+    cam.elev = leap.z;
+    if (landed && !this.interior && intoFire(cam.x, cam.y, leap.from.z)) this.fished(leap, "flame", "NOT THAT WAY   YOU ARE PUT BACK");
+    else if (landed) {
+      this.leap = null;
+      this.cue("land");
+      const fell = leap.top - leap.z;
+      if (fell > 60) {
+        this.jolt = Math.max(this.jolt, 0.42);
+        if (!this.learned.has("drift")) this.say("A ROBE IS MOSTLY SAIL");
+        this.learned.add("drift");
+      }
+    } else if (floor === null && leap.z < leap.from.z - BOTTOMLESS) this.fished(leap, "hurt", "THERE IS NO BOTTOM   YOU ARE PUT BACK");
+  }
+
+  /** There was no bottom to that, or there was and it was on fire. She is put back where she jumped from, and it is not free. */
+  private fished(leap: Leap, cue: Cue, says: string): void {
+    this.leap = null;
+    this.cam = this.standingAt({ x: leap.from.x, y: leap.from.y, yaw: this.cam.yaw });
+    this.mage.still();
+    this.mage.wear(ABYSS_HARM, ABYSS_LEAVES);
+    this.through = 1;
+    this.cue(cue);
+    this.say(says);
   }
 
   /** Take hold of a rope, at whichever end of it she is. */
@@ -996,6 +1102,7 @@ export class Game {
   }
 
   private takeHold(on: Omit<Climb, "q" | "fromX" | "fromY">): void {
+    this.leap = null;
     this.climbing = { ...on, q: 0, fromX: this.cam.x, fromY: this.cam.y };
     this.lock = null;
     this.mage.still();
@@ -1125,6 +1232,7 @@ export class Game {
 
   /** Go through into wherever `to` comes out. */
   private pass(to: Passage): void {
+    this.leap = null;
     const was = whichRealm(this.cam.x);
     if (to.flush) {
       const r = realm(to.kind === "realm" ? to.id : was!);
@@ -1231,7 +1339,7 @@ export class Game {
       x: at.x, y: at.y, fx, fy, vx: this.going.x, vy: this.going.y,
       stepX: this.going.stepX, stepY: this.going.stepY,
       safe: !open || !alive || this.climbing !== null || (this.provoked <= 0 && sheltered(at.x, at.y)),
-      z: open ? (this.cam.elev ?? 0) : 0,
+      z: open ? this.footed() : 0,
     });
     const stirred = this.fray.stirred();
     const title = stirred === STRAY ? this.fray.strayed()?.title : TITLES[stirred ?? ""];
@@ -1333,6 +1441,14 @@ export class Game {
     else if (id === "ward") this.mage.ward = WARD_TIME;
     else if (id === "hush") this.fray.still(this.cam.x, this.cam.y, HUSH_REACH, HUSH_TIME, this.t);
     else this.flameOut(this.cam.x, this.cam.y, BLAST_REACH, BLAST_HARM, 1);
+  }
+
+  /** What a foe takes her height to be. A hop is not a way out from under a blow; a long way up in the air is. */
+  private footed(): number {
+    const { leap } = this;
+    if (!leap) return this.cam.elev ?? 0;
+    const floor = landingAt(this.cam.x, this.cam.y, leap.z) ?? leap.from.z;
+    return leap.z - floor < 40 ? floor : leap.z;
   }
 
   /** The height of the floor she is on, in the places that have more than one. */
@@ -1503,6 +1619,8 @@ export class Game {
 
   /** The stones take her back, and the moor is as it was. */
   private wakeAtStones(): void {
+    this.leap = null;
+    this.aloft = 0;
     this.down = 0;
     this.interior = null;
     this.talk = null;
@@ -1838,6 +1956,8 @@ export class Game {
     this.kit.shade = this.errands.done("mouth");
     this.kit.boots = this.errands.done("raiders");
     gifts.thrift = this.taken.has(LAMP) ? THRIFT : 1;
+    if (this.taken.has(SPLINTER)) gifts.power *= SPARKS;
+    this.kit.feather = this.taken.has(FEATHER);
   }
 
   /** Lay her hand on one of the three. */
@@ -1867,7 +1987,7 @@ export class Game {
 
   /** The actor the mage is close enough to act on, indoors or out. */
   private nearby(): Actor | null {
-    if (this.climbing) return null;
+    if (this.climbing || this.leap) return null;
     const r = this.realm();
     const up = this.cam.elev ?? 0;
     const actors = r
@@ -1909,13 +2029,15 @@ export class Game {
       this.taken.add(actor.id);
       this.cue("take");
       this.notice = { text: what.onTake, until: this.t + 3.5 };
-      if (actor.id === LAMP) {
-        // This one is for keeping, and not for carrying to anybody.
+      const keeps = KEEPSAKES[actor.id];
+      if (keeps) {
+        // It is for keeping, and not for carrying to anybody.
+        if (actor.id === SCROLLS) this.satchel.add();
         this.count();
         this.mage.life = this.mage.power = 1;
         this.flare = 0.8;
         this.cue("bless");
-        this.next = "YOUR LIGHTNING IS LAMPLIGHT NOW   A CHARGE COSTS LESS";
+        this.next = keeps;
       } else this.take(what.item);
     } else if (what.kind === "climb") {
       const rope = this.realm()?.ropes[what.rope];
@@ -2069,6 +2191,7 @@ export class Game {
     if (this.mage.life < 0.6 && this.calm > 0.5 && !this.onLey()) return desertness(this.cam.y) > 0.5 ? "THE OASIS WILL MEND YOU" : "THE LEYLINE WILL MEND YOU";
     if (!this.learned.has("turn")) return "ARROWS TURN   A AND D SLIDE";
     if (!this.learned.has("race")) return "HOLD SHIFT TO GO FASTER";
+    if (!this.learned.has("jump")) return "F   JUMP";
     return null;
   }
 
@@ -2427,6 +2550,8 @@ export class Game {
       pace: this.mage.pace(),
       climb: this.climbing ? this.reaches() / 2 : null,
       gilt: this.taken.has(LAMP),
+      leaping: this.leap !== null,
+      aloft: Math.round((this.aloft * FOCAL) / CAM_BACK),
       sunk: this.fray.grip ? Math.round((this.fray.grip.held / UNDER) * SINKS) : 0,
     };
   }
@@ -2459,6 +2584,39 @@ export class Game {
     const r = realm("cliff");
     const lamps = this.fray.lamps.all.map((l) => ({ x: l.x, y: l.y, sprite: l.burning ? LAMP_LIT : LAMP_DARK, height: LAMP_HIGH, glow: false }));
     return [...lamps, ...foes.filter((f) => whichRealm(f.x) === "cliff")].map((b) => ({ ...b, ...onMoor(r, b), stands: floorAt(b.x, b.y) }));
+  }
+
+  /**
+   * Where the eye is, `at` being where it would be if it took no time getting
+   * there. Up and down past the side of a thing that would be all the way in and
+   * all the way out again between one frame and the next. It must never be later
+   * in than the wall allows, or it is in the wall: so while she is in the air it
+   * looks to where she will be in a moment, and sets off before it has to.
+   */
+  private seenFrom(view: CameraState, at: (v: CameraState) => CameraState): CameraState {
+    const all = eyeOf(view);
+    const [dx, dy] = [all.ex - view.x, all.ey - view.y];
+    const freeAt = (v: CameraState) => {
+      const eye = at(v);
+      return 1 - Math.hypot(eye.x - v.x, eye.y - v.y) / Math.hypot(dx, dy);
+    };
+    let want = freeAt(view);
+    if (this.leap) {
+      let [x, y, z, aloft] = [this.cam.x, this.cam.y, this.leap.z, this.aloft];
+      for (let k = 1; k <= 6; k++) {
+        ({ x, y } = flyMove(x, y, x + this.going.x / 60, y + this.going.y / 60, z));
+        z = Math.max(heightSoon(this.leap, k / 60), landingAt(x, y, z) ?? -Infinity);
+        aloft += (clearOfGround({ ...this.leap, z }) - aloft) * (22 / 60);
+        want = Math.min(want, freeAt({ ...view, x, y, elev: z - aloft }) + k / 6);
+      }
+    }
+    const { was } = this;
+    const dt = this.t - was.t;
+    const up = this.realm()?.id === "boughs" ? null : whichRealm(view.x);
+    was.out = dt > 0.2 || dt < 0 || up !== was.up ? want : Math.min(want, was.out + dt * 3.4);
+    was.t = this.t;
+    was.up = up;
+    return was.out >= 1 ? view : { ...view, x: view.x + dx * (was.out - 1), y: view.y + dy * (was.out - 1) };
   }
 
   render(screen: Screen): void {
@@ -2524,10 +2682,10 @@ export class Game {
         : { ...d, stance: mood === "breathing" ? ("strike" as const) : ("wind" as const) };
     // A blow shakes the view, not the mage or what she reads.
     const shake = this.jolt * this.jolt * 0.045;
-    const view: CameraState = { ...this.cam, aside: this.aside };
+    const view: CameraState = { ...this.cam, aside: this.aside, elev: (this.cam.elev ?? 0) - this.aloft };
     if (shake > 0) {
       view.yaw += Math.sin(this.t * 71) * shake;
-      view.elev = (this.cam.elev ?? 0) + Math.sin(this.t * 53) * shake * 26;
+      view.elev = view.elev! + Math.sin(this.t * 53) * shake * 26;
     }
     // The barrel that a bolt would find now is lit up to say so, and so is a lamp.
     const aim = (r && r.id !== "cliff") || this.down > 0 ? null : this.along(BOLT_RANGE);
@@ -2538,8 +2696,9 @@ export class Game {
     if (r) {
       const mine = <T extends { x: number }>(all: readonly T[]) => all.filter((b) => whichRealm(b.x) === r.id);
       const fight = this.fightView();
-      const eye = drawPlace(
-        screen, r, view,
+      const eye = this.seenFrom(view, (v) => eyeIn(r, v));
+      drawPlace(
+        screen, r, view, eye,
         [
           ...r.props, ...mine(foes), ...mine(this.fray.fallen(this.t)),
           ...mine(loose).map((b) => ({ ...b, stands: floorAt(b.x, b.y) })),
@@ -2558,13 +2717,13 @@ export class Game {
     }
     renderFrame(
       screen,
-      view,
+      this.seenFrom(view, eyeByCliff),
       [...foes, ...loose, ...about, ...this.upThere(foes), ...[...this.standing, ...this.lost.filter((a) => !this.taken.has(a.id))].map(halo), ...this.fray.fallen(this.t), ...upInTheTrees(view)],
       this.hud,
       this.t,
       overlay,
       this.lightning ?? undefined,
-      { doors: this.doors, fight: this.fightView(), aloft: (this.cam.elev ?? 0) > 6 },
+      { doors: this.doors, fight: this.fightView(), aloft: this.climbing !== null || (this.cam.elev ?? 0) > 34 },
     );
   }
 }

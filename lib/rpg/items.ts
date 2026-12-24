@@ -1,7 +1,7 @@
 // Items you can carry off, and the marker that says "leave here".
 // String bitmaps, one char per pixel, '.' transparent.
 
-import { B, BC, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
+import { B, BB, BC, BR, BW, BY, C, K, M, R, W, Y } from "@/lib/rpg/palette";
 import { sprite, type Sprite } from "@/lib/rpg/screen";
 
 /**
@@ -272,6 +272,29 @@ export const ITEM_THREAD: typeof ITEM_TORC = { ...ITEM_TORC };
 export const ITEM_STAR: typeof ITEM_TORC = { ...ITEM_TORC };
 /** And what the nomad wants, out of the temple. */
 export const ITEM_MASK: typeof ITEM_TORC = { ...ITEM_TORC };
+
+/** A long black feather with the light on one side of it. (9x16) */
+export const ITEM_FEATHER = sprite(
+  [
+    "......bb.",
+    ".....bBCb",
+    "....bBBCb",
+    "...bBBWCb",
+    "...bBWBCb",
+    "..bBBWBCb",
+    "..bBWBCb.",
+    ".bBBWBCb.",
+    ".bBWBBCb.",
+    ".bBWBCb..",
+    ".bWBBCb..",
+    "..bWBb...",
+    "..Wbb....",
+    ".W.......",
+    ".W.......",
+    "W........",
+  ],
+  { b: K, B, C: BB, W },
+);
 
 export const ITEM_COAL = sprite(
   [
