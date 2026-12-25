@@ -213,8 +213,11 @@ const LAIRS: Readonly<Record<string, readonly Resident[]>> = {
     { kind: "goblin", x: CAMP_POS.x + 40, y: CAMP_POS.y + 36, h: 18, phase: 5.4 },
     { kind: "goblin", x: CAMP_POS.x + 16, y: CAMP_POS.y - 48, h: 19, phase: 1.8 },
   ],
-  // A flock over the south of the dead wood.
-  rookery: [0, 1, 2, 3, 4, 5].map((i) => ({ kind: "raven" as const, ...ROOKERY_POS, h: 13 + (i % 2), phase: i * 1.05 })),
+  // A flock over the south of the dead wood, and the old one that they follow.
+  rookery: [
+    { kind: "raven", ...ROOKERY_POS, h: 25, phase: 0, life: 14, might: 1.8, size: 1.5 },
+    ...[1, 2, 3, 4, 5, 6, 7].map((i) => ({ kind: "raven" as const, ...ROOKERY_POS, h: 13 + (i % 2), phase: i * 0.78 })),
+  ],
   // Deep in it, clear of the stones and the hermit both.
   web: [
     { kind: "spider", x: -1070, y: 1079, h: 14, phase: 2.2 },
@@ -485,7 +488,7 @@ const LOST_STRAY = 12;
  * is, and as strong as it is, to keep away whoever has come too soon.
  */
 const STRAYS_FROM = 3;
-const STRAYS_IN = 5;
+const STRAYS_IN = 3;
 /** How far off it is as good as left behind. */
 const FORGOTTEN = 1350;
 /** It goes further after her than those with a lair to keep, but minds its own business until she is this near. */
@@ -649,7 +652,7 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
  * then his lightning leaps (levels.ts). The great ones have it only for what a
  * charge gained at the same time.
  */
-const STURDY = { least: 1.3, each: 0.04, most: 1.8, great: 1.5 } as const;
+const STURDY = { least: 1.3, each: 0.065, most: 1.8, great: 1.5 } as const;
 const sturdy = (pack: string, level: number) => (ordinary(pack) ? Math.min(STURDY.most, STURDY.least + STURDY.each * (level - 1)) : STURDY.great);
 
 /** What being taken all the way down by a devil costs. */
@@ -1647,7 +1650,7 @@ export class Fray {
       const low = Math.sin(p * Math.PI);
       f.up = (k.flies ?? 0) * (1 - low) + 9 * low;
       f.elevate = f.up;
-      return low > 0.62 && d < GOBLIN_WIDE + HER;
+      return low > 0.62 && d < GOBLIN_WIDE * f.size + HER;
     }
     if (f.kind === "gargoyle") {
       f.up = DROP_FROM * (1 - p * p);

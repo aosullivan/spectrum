@@ -31,6 +31,8 @@ export interface Saved {
   cleared: string[];
   /** All she had learnt by. Not in what was written before there were fifty levels. */
   earned?: number;
+  /** How fast he went up when it was written (levels.ts). Not in what was written before 26 December 2026, when it was faster. */
+  pace?: 2;
   beaten: string[];
   /** The foes that were dead, by id. */
   dead: string[];
@@ -64,6 +66,7 @@ export function readSaved(text: string | null): Saved | null {
       (s.goal === undefined || word(s.goal)) &&
       (s.fires === undefined || listOf(s.fires, word)) &&
       (s.earned === undefined || number(s.earned)) &&
+      (s.pace === undefined || s.pace === 2) &&
       (s.gold === undefined || number(s.gold)) &&
       (s.scrolls === undefined || (typeof s.scrolls === "object" && s.scrolls !== null && Object.values(s.scrolls).every(number))) &&
       (s.opened === undefined || listOf(s.opened, word)) &&

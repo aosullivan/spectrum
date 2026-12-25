@@ -42,7 +42,7 @@ import { inTown } from "@/lib/rpg/town";
 import { DOWSES, JARRED_FOR, RUNS_ON, WARES, keptAs, type WareId } from "@/lib/rpg/wares";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
 import { TELL_OF_TOWER, TOLD_OF_TOWER, goalOf, goalsFrom, listed, type Goal, type Progress } from "@/lib/rpg/goals";
-import { CHARGES_AT, GATES, Gates, NEWS, STALE, askedFrom, gatesTo, leapsAt, learntBetween, levelOfErrand, mayBeAsked, odds, overHim, standing, upTo, wages, withErrand, type GateId } from "@/lib/rpg/levels";
+import { atThisPace, CHARGES_AT, GATES, Gates, NEWS, STALE, askedFrom, gatesTo, inHandAt, leapsAt, learntBetween, levelOfErrand, mayBeAsked, odds, overHim, standing, upTo, wages, withErrand, type GateId } from "@/lib/rpg/levels";
 import { BREAKS, FALLS, fallBy, outOfFall, resolveFall } from "@/lib/rpg/rockfall";
 import {
   actorInReach,
@@ -679,6 +679,7 @@ export class Game {
       lying: this.satchel.ages(this.t),
       cleared: [...this.cleared],
       earned: this.mage.earned,
+      pace: 2,
       ...this.fray.toll(),
       errands: this.errands.standing(),
       awake: [...this.awake],
@@ -715,7 +716,8 @@ export class Game {
       if (lit && i < 3) this.awake[i] = true;
     });
     this.count();
-    this.mage.earned = Math.max(0, was.earned ?? this.reckon());
+    const { earned } = was;
+    this.mage.earned = Math.max(0, earned === undefined ? this.reckon() : was.pace ? earned : atThisPace(earned));
     // What he can read and has room for goes by that.
     this.satchel.resume(was.held, was.scrolls, was.lying, this.t);
     this.gold = Math.max(0, Math.floor(was.gold ?? 0));
@@ -976,7 +978,16 @@ export class Game {
   /** Whether an errand is worth his being asked yet: it is done already, or he is up to it and can get to it. */
   private fits(e: Errand): boolean {
     const { x, y } = e.within ?? e.at;
-    return met(e, this.cleared, this.carried) || (mayBeAsked(levelOfErrand(e), this.mage.level) && !this.gates.shut(x, y));
+    return met(e, this.cleared, this.carried) || (!this.busy() && mayBeAsked(levelOfErrand(e), this.mage.level) && !this.gates.shut(x, y));
+  }
+
+  /**
+   * Whether he has as much in hand as anybody would trust him with. What is only to be paid for is done,
+   * and what he was asked before he was up to it is not counted, or it could be all he ever had.
+   */
+  private busy(): boolean {
+    const { level } = this.mage;
+    return this.errands.open().filter((e) => !e.ready && upTo(levelOfErrand(e), level)).length >= inHandAt(level);
   }
 
   /** If whoever this is will have something to ask of him later on, say when. */
@@ -987,6 +998,7 @@ export class Game {
     const from = askedFrom(levelOfErrand(e));
     if (from > this.mage.level) this.news.push(`A MISSION HERE AT LEVEL ${from}`);
     else if (this.gates.shut(x, y)) this.news.push(`A MISSION HERE LATER   ${this.gates.lacks(gatesTo(x, y)[0])}`);
+    else if (this.busy()) this.news.push("A MISSION HERE ONCE YOU FINISH ONE YOU HAVE");
   }
 
   /** Everything there is to do, or as much as is worth his while, with the mark against what he is about. */
@@ -1795,8 +1807,9 @@ export class Game {
 
   /** What she has run over does what it does, there and then. */
   private snatch(dt: number): void {
+    const more = this.fray.foes.some(isHunting);
     for (const f of this.fray.slain) {
-      const scroll = this.drops.slain(f, this.cleared.has(f.pack), this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
+      const scroll = this.drops.slain(f, this.cleared.has(f.pack), more, this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
       if (!scroll) continue;
       // A little to one side, or it would lie on top of what else there was.
       const at = clearOf(f.x, f.y, this.cam);

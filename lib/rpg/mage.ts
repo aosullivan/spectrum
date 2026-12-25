@@ -3,7 +3,7 @@
 // Rules only, like combat.ts. It is told what is held down and answers how far
 // she goes this frame; the game decides whether there is a wall in the way.
 
-import { CHARGES_AT, TOP, standing } from "@/lib/rpg/levels";
+import { CHARGES_AT, standing } from "@/lib/rpg/levels";
 import type { Cue } from "@/lib/rpg/sound";
 
 export const TURN_RATE = 2.3; // rad/s
@@ -46,8 +46,9 @@ const THROWN = 190;
 /** Speed a lunge begins at; it carries about an eighth of this. */
 const LUNGE = 170;
 
-/** How far past full hearts can take her at the first level, and at the top. */
+/** How far past full hearts can take her at the first level, and at the most, which is from FULLEST on. */
 const PAST_FULL = [0.1, 0.9] as const;
+const FULLEST = 34;
 
 export interface Held {
   forward: boolean;
@@ -293,7 +294,7 @@ export class Mage {
   /** The most life she can have, of a full bar. */
   most(): number {
     const [least, most] = PAST_FULL;
-    return 1 + least + ((most - least) * (this.level - 1)) / (TOP - 1);
+    return 1 + least + (most - least) * Math.min(1, (this.level - 1) / (FULLEST - 1));
   }
 
   /** Life coming back, as far as `most` and no further. */

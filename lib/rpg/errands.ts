@@ -63,6 +63,7 @@ export const ALL_AWAKE = "ALL THREE STONES ARE AWAKE AND THE LEY IS WHOLE. IT WI
 /** The names of the great ones, by the lairs they keep. */
 export const TITLES: Readonly<Record<string, string>> = {
   ...Object.fromEntries(LEY_STONES.map((s) => [s.keeper, s.title])),
+  rookery: "THE OLD RAVEN",
   gaoler: "THE GAOLER",
   crown: "THE STONE WARDEN",
   queen: "THE PALE QUEEN",
@@ -215,9 +216,10 @@ export const ERRANDS: readonly Errand[] = [
     id: "rookery", giver: "reeve", who: "REEVE", short: "CLEAR THE ROOKERY", goal: "CLEAR THE DEAD PINES BY THE TOWN", lair: "rookery", at: ROOKERY_POS,
     ask: [
       "THE RAVENS IN THE DEAD PINES HAVE HAD THE HENS, AND NOW THEY ARE LOOKING AT THE CHILDREN.",
+      "THERE IS AN OLD ONE AMONG THEM AS BIG AS A DOG, AND THE REST DO AS IT DOES. IT HAS SEEN OFF EVERYBODY I SENT.",
       "IT IS JUST OUTSIDE THE WALL, TO THE NORTH AND WEST. SEE TO THEM AND THE TOWN WILL SEE TO YOU.",
     ],
-    waiting: "THE DEAD PINES, OUTSIDE THE WALL, NORTH AND WEST. YOU WILL HEAR THEM FIRST.",
+    waiting: "THE DEAD PINES, OUTSIDE THE WALL, NORTH AND WEST. WHEN THE OLD ONE COMES DOWN, SLIDE OUT OF ITS WAY.",
     thanks: "NOT A FEATHER ON THE ROOFS THIS MORNING. THE TOWN PAYS WHAT IT OWES. HERE.",
     pays: "gold",
   },
