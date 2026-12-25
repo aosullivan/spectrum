@@ -25,14 +25,14 @@ export const TOP = 50;
 // --------------------------------------------------------------- his own climb
 
 /** What it takes to be done with the first level, and how much more with each after it. */
-const FIRST = 12;
-const STEEPER = 1.85;
+const FIRST = 24;
+const STEEPER = 3.2;
 const toNext = (level: number) => FIRST + (level - 1) * STEEPER;
 /**
  * What an errand is worth, as a share of whatever level he is. By measure it
- * would be nothing late on, and early on three of them would be four levels.
+ * would be nothing late on, and early on three of them would be two levels.
  */
-const ERRAND = 1 / 3;
+const ERRAND = 1 / 5;
 /** What a thing is worth out of a lair he has cleared before, of what it was the first time. */
 export const STALE = 1 / 4;
 
@@ -45,6 +45,28 @@ export function standing(earned: number): { level: number; along: number } {
 }
 /** What it takes in all to be of a level. */
 export const takes = (level: number): number => Array.from({ length: Math.min(TOP, level) - 1 }, (_, i) => toNext(i + 1)).reduce((a, b) => a + b, 0);
+/**
+ * He went up half as fast again until 25 December 2026, and everything there is
+ * at a level was moved down to match. This is what somebody had learnt by then,
+ * as it would be now: the number is lower, and there is nothing he could read, do
+ * or open that he cannot still.
+ */
+export function atThisPace(earned: number): number {
+  let was = 1;
+  let left = earned;
+  const next = () => 12 + (was - 1) * 1.85;
+  while (was < TOP && left >= next()) {
+    left -= next();
+    was++;
+  }
+  const at = was + (was < TOP ? left / next() : 0);
+  const i = Math.max(1, WAS_AT.findIndex(([then]) => then > at));
+  const [[from, to], [upTo, beyond]] = [WAS_AT[i - 1], WAS_AT[i] ?? WAS_AT[WAS_AT.length - 1]];
+  const now = Math.min(TOP, to + ((at - from) / (upTo - from)) * (beyond - to));
+  const level = Math.floor(now + 1e-9);
+  return takes(level) + Math.max(0, now - level) * toNext(level);
+}
+const WAS_AT = [[1, 1], [4, 3], [6, 4], [8, 5], [9, 6], [11, 7], [13, 8], [15, 10], [17, 11], [20, 13], [21, 14], [24, 16], [50, 34], [51, 35]] as const;
 /** `earned`, with an errand run. */
 export const withErrand = (earned: number): number => earned + toNext(standing(earned).level) * ERRAND;
 
@@ -56,7 +78,7 @@ export const withErrand = (earned: number): number => earned + toNext(standing(e
  * a change to what anything is worth moves it, and if it is not moved to match
  * there will be a gate that he cannot come up to with what is on his own side.
  */
-const STEPS = [1, 3, 5, 8, 11, 14, 17, 20, 22, 24] as const;
+const STEPS = [1, 2, 3, 5, 7, 9, 11, 13, 15, 16] as const;
 /** The level of something `step` up, counting from 1; it can be part of the way. */
 const at = (step: number): number => {
   const i = Math.max(0, Math.min(STEPS.length - 2, Math.floor(step) - 1));
@@ -110,18 +132,22 @@ export function levelOfErrand(e: Errand): number {
 }
 
 /** What an errand of a `level` is paid, if it is paid in gold. */
-export const wages = (level: number): number => 5 * Math.round((25 + 8 * level) / 5);
+export const wages = (level: number): number => 5 * Math.round((25 + 12.5 * level) / 5);
 
 // ----------------------------------------------------------- blow for blow
 
 /**
  * Whether somebody would ask him to do a thing of level `its` yet. To begin with
- * it is only what he is up to, or he is asked for everything in the land before he has
- * done any of it. Once he knows his way about he is told of what is a bit further off too,
- * or somebody who does not trouble with every lair would run out of things to do.
+ * it is only what he is a match for already, so that he has to get stronger between
+ * one errand and the next. Once he knows his way about he is told of what is a bit
+ * further off too, and then further, or somebody who does not trouble with every
+ * lair would run out of things to do.
  */
-const KNOWS_HIS_WAY = 8;
-export const mayBeAsked = (its: number, his: number): boolean => apart(its, his) <= (his < KNOWS_HIS_WAY ? 1 : 2);
+const KNOWS_HIS_WAY = 5;
+const KNOWN_ABOUT = 8;
+export const mayBeAsked = (its: number, his: number): boolean => apart(its, his) <= (his < KNOWS_HIS_WAY ? 0.5 : his < KNOWN_ABOUT ? 1 : 2);
+/** How many he can have in hand before nobody will give him another. */
+export const inHandAt = (level: number): number => (level < 3 ? 1 : level < 7 ? 2 : 3);
 /** And the first level at which they would. */
 export function askedFrom(its: number): number {
   let level = 1;
@@ -156,9 +182,9 @@ export const readyFor = (its: number, his: number): boolean => apart(its, his) <
 // ------------------------------------------------- what his lightning comes to
 
 /** From this level he can hold it back in the staff, and let it all go at once. */
-export const CHARGES_AT = 4;
+export const CHARGES_AT = 3;
 /** And from each of these a charge goes on from what it strikes to so many more. */
-const LEAPS: ReadonlyArray<readonly [level: number, to: number]> = [[9, 2], [13, 3], [17, 4], [21, Infinity]];
+const LEAPS: ReadonlyArray<readonly [level: number, to: number]> = [[6, 2], [8, 3], [11, 4], [14, Infinity]];
 
 /** How many more a charge goes on to, for somebody of `level`. */
 export const leapsAt = (level: number): number => LEAPS.reduce((most, [from, to]) => (level >= from ? to : most), 0);

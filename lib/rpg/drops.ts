@@ -63,7 +63,7 @@ const BIG_READS = 0.08;
 /** A lair he has cleared before has this much of what gold it had, and no scrolls. */
 const STALE_GOLD = 0.25;
 /** What there is on one of so `tough` and such a `level`, with luck anywhere from 0 to 1. */
-const goldOn = (tough: number, level: number, luck: number) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 16);
+const goldOn = (tough: number, level: number, luck: number) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 10.4);
 
 /** Half of one, and a little over: what a bolt cannot get past. */
 const KEG_WIDE = 9;
@@ -128,11 +128,12 @@ export class Drops {
   /**
    * Something has died. What it leaves goes by what it was, how much of it there
    * was, and for hearts how badly he needs one. What a flame killed leaves no
-   * other, or one would pay for the next for ever. `stale` is out of a lair he
-   * has cleared before. It gives back what scroll there was on it, if any that
+   * other, or one would pay for the next for ever; and nor does the last of a
+   * fight, when there is nobody left for it (`more` is that there is somebody).
+   * `stale` is out of a lair he has cleared before. It gives back what scroll there was on it, if any that
    * he `reads`, which is the satchel's to lay down.
    */
-  slain({ x, y, kind, tough, level, byFlame, lone }: Omit<Kill, "pack">, stale: boolean, life: number, reads: (s: Spell) => boolean, her: { x: number; y: number }, t: number): Spell | null {
+  slain({ x, y, kind, tough, level, byFlame, lone }: Omit<Kill, "pack">, stale: boolean, more: boolean, life: number, reads: (s: Spell) => boolean, her: { x: number; y: number }, t: number): Spell | null {
     this.dry++;
     const own = CARRIES[kind];
     const big = tough > COMMON;
@@ -140,7 +141,7 @@ export class Drops {
     const luck = this.roll();
     const heart = (life > 0.9 ? 0.08 : 0.2 + (1 - life) * 0.34) + (life < 0.6 ? this.dry * 0.05 : 0) + (own === "mend" ? HEARTIER : 0);
     if (luck < heart) this.drop("heart", x, y, her, t);
-    else if (own !== "gold" && own !== "mend" && !byFlame && luck < heart + WILDS) this.drop(own, x, y, her, t);
+    else if (own !== "gold" && own !== "mend" && more && !byFlame && luck < heart + WILDS) this.drop(own, x, y, her, t);
     else if (big && this.roll() < likelier(tough) && (life < HURT || this.roll() < SPARED)) this.drop("heart", x, y, her, t);
     if (!big) return null;
     if (lone || great || this.roll() < (own === "gold" ? GREEDY : GILDED)) {

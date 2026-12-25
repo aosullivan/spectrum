@@ -1,9 +1,10 @@
 // What the country takes out of anybody who crosses it: his breath, when he
 // runs, and what each of the outer lands does to him off the ways through it.
 //
-// All of it is mild, none of it kills, and none of it goes on while something
-// is after him: a fight is hard enough. On a trodden way, on the ley, indoors
-// and by a fire there is nothing to it at all.
+// Running costs him breath wherever he does it, in a fight as much as out of
+// one. On a trodden way, on the ley, indoors and by a fire it costs less and
+// comes back sooner. The rest is mild, none of it kills, and there is none
+// of it in any of those places, or while something is after him.
 
 import { lookAt, nearBorder } from "@/lib/rpg/borders";
 import { WAYSTONES } from "@/lib/rpg/errands";
@@ -38,11 +39,17 @@ export function goingAt(x: number, y: number): Going {
   return land === "fells" ? "cold" : land === "desert" ? "heat" : "open";
 }
 
-/** Seconds he can run for, and to have all of it back. */
+/** Seconds he can run for on rough ground, and to have all of it back. */
 const RUNS = 6;
-const RESTS = 4;
+const RESTS = 6;
+/** On easy ground, how much of that it costs him, and how many times as fast it comes back. */
+const EASY = 0.75;
+const EASY_REST = 1.5;
+/** Seconds after he stops running before any of it comes back, and after he has run right out. */
+const CATCHES = 0.6;
+const GASPS = 2;
 /** Run right out, he has to have this much again before he can. */
-const SECOND_WIND = 0.3;
+const SECOND_WIND = 0.5;
 /** In the heat it goes this many times as fast, and comes back as many times slower. */
 const HEAT = 1.8;
 /** How fast he tires with a rook's feather in his hat. */
@@ -81,6 +88,8 @@ export class Toil {
   bitten = false;
   parched = false;
   private winded = false;
+  /** Seconds before any of it begins to come back. */
+  private gasp = 0;
   /** He has run himself right out, and has to get some of it back. */
   get spent(): boolean {
     return this.winded;
@@ -90,13 +99,16 @@ export class Toil {
   /** One frame of it. `running` is that he means to; what comes back is whether he does. */
   step(dt: number, on: Going, running: boolean, hunted: boolean, kit: Kit): boolean {
     const hot = on === "heat" && !kit.shade && !hunted;
-    const free = hunted || on === "trodden" || on === "fire";
-    const runs = running && (free || !this.winded);
-    this.breath = runs && !free
-      ? Math.max(0, this.breath - (dt / RUNS) * (hot ? HEAT : 1) * (kit.feather ? LIGHTER : 1))
-      : Math.min(1, this.breath + dt / RESTS / (hot ? HEAT : 1));
-    if (this.breath <= 0) this.winded = true;
-    else if (this.breath >= SECOND_WIND) this.winded = false;
+    const easy = on === "trodden" || on === "fire";
+    const runs = running && !this.winded;
+    if (runs) {
+      this.breath = Math.max(0, this.breath - (dt / RUNS) * (easy ? EASY : hot ? HEAT : 1) * (kit.feather ? LIGHTER : 1));
+      this.winded = this.breath <= 0;
+      this.gasp = this.winded ? GASPS : CATCHES;
+    } else if ((this.gasp -= dt) <= 0) {
+      this.breath = Math.min(1, this.breath + (dt / RESTS) * (easy ? EASY_REST : hot ? 1 / HEAT : 1));
+      if (this.breath >= SECOND_WIND) this.winded = false;
+    }
 
     const cold = on === "cold" && !kit.cloak;
     if (cold && !hunted) this.chill = Math.min(1, this.chill + dt / FREEZES);
@@ -104,7 +116,7 @@ export class Toil {
     this.bitten = cold && !hunted && this.chill >= 1;
     this.parched = hot;
     this.drag = on === "deep" && !hunted && !kit.ring ? WADES : 1;
-    return runs && (free || !this.winded);
+    return runs;
   }
 
   /** Something he should be told now, if there is anything and he has not lately been. */
@@ -124,7 +136,7 @@ export class Toil {
   /** As he is on waking. */
   rest(): void {
     this.breath = this.drag = 1;
-    this.chill = 0;
+    this.chill = this.gasp = 0;
     this.winded = this.bitten = this.parched = false;
   }
 }
