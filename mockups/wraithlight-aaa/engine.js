@@ -115,7 +115,7 @@ class Engine {
   }
   /** A mesh on the card, with room for as many copies as are asked for. */
   upload(m, many = false) {
-    const gl = this.gl, n = m.count, f = new Float32Array(n * 16); for (let i = 0; i < n; i++) f.set([m.p[i * 3], m.p[i * 3 + 1], m.p[i * 3 + 2], m.n[i * 3], m.n[i * 3 + 1], m.n[i * 3 + 2], m.u[i * 2], m.u[i * 2 + 1], m.c[i * 4], m.c[i * 4 + 1], m.c[i * 4 + 2], m.c[i * 4 + 3], m.m[i * 4], m.m[i * 4 + 1], m.m[i * 4 + 2], m.m[i * 4 + 3]], i * 16);
+    const gl = this.gl, n = m.count, f = new Float32Array(n * 16); const { p: P, n: N, u: U, c: C, m: M } = m; for (let i = 0, o = 0; i < n; i++, o += 16) { for (let q = 0; q < 3; q++) { f[o + q] = P[i * 3 + q]; f[o + 3 + q] = N[i * 3 + q]; } f[o + 6] = U[i * 2]; f[o + 7] = U[i * 2 + 1]; for (let q = 0; q < 4; q++) { f[o + 8 + q] = C[i * 4 + q]; f[o + 12 + q] = M[i * 4 + q]; } }
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, f, gl.STATIC_DRAW);
     [3, 3, 2, 4, 4].reduce((o, s, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, s, gl.FLOAT, false, 64, o); return o + s * 4; }, 0);
     const e = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(m.i), gl.STATIC_DRAW); const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
@@ -124,15 +124,26 @@ class Engine {
   }
   /** Something with joints: each point says which it hangs on, and how much on each. */
   uploadSkin(m) {
-    const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
+    // One that has not come yet (forge.js) is put on the card when it does.
+    if (m.late) { const u = { n: 0, tris: 0, name: m.name, fine: m.fine, late: true }; m.then.push((q) => Object.assign(u, this.uploadSkin(q), { late: false })); return u; }
+    const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, m.v instanceof Float32Array ? m.v : new Float32Array(m.v), gl.STATIC_DRAW);
     [[0, 3], [1, 3], [2, 2], [3, 4], [4, 4], [7, 4], [8, 4]].reduce((o, [i, s]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, s, gl.FLOAT, false, 96, o); return o + s * 4; }, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(m.i), gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.i.length, tris: m.i.length / 3 };
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i instanceof Uint32Array ? m.i : new Uint32Array(m.i), gl.STATIC_DRAW); gl.bindVertexArray(null); return { vao, n: m.i.length, tris: m.i.length / 3, name: m.name, fine: m.fine };
+  }
+  /** The whole of one of those: himself, what he wears and carries by name, and where his blade ends. */
+  body(m) {
+    const o = { skin: this.uploadSkin(m), kit: {}, edge: m.edge }, dress = (q) => { for (const n in q.kit) o.kit[n] = this.uploadSkin(q.kit[n]); }; if (m.late) m.then.push(dress); else dress(m); return o;
   }
   /** `scene.skins`: who is about, the joints of each, and the parts he is made of. */
   drawSkins(scene, vp, casc) {
     const gl = this.gl, shadow = casc !== undefined; if (!scene.skins?.length || casc > 1) return; this.use(this.prog(shadow ? "skinDepth" : "skin", S.SKIN_V, shadow ? S.DEPTH_F : S.SKIN_F), vp && { uVP: vp });
-    for (const a of scene.skins) { if (shadow ? a.noShadow : a.hidden) continue; this.set("uBone", a.bones); this.set("uTrail", a.trail ?? [0, 0, 0]); if (!shadow) { this.set("uHit", a.hit ?? [0, 0, 1, 0]); this.set("uSkin", a.skin ?? [1, 1, 1]); this.set("uCloth", a.cloth ?? [1, 1, 1]); this.set("uSee", scene.see ?? [0, 0, 0, 0]); }
-      for (const g of (shadow && a.cast) || a.parts) { gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); } }
+    if (!shadow) WL.missing = 0;
+    for (const a of scene.skins) {
+      // Whoever is about is asked for: roughly if there is nothing of him yet, and finely once there is.
+      const rough = a.cast ?? a.parts, late = (l) => !!l[0]?.late, some = late(rough), parts = shadow || (a.cast && late(a.parts)) ? rough : a.parts;
+      if (!shadow && WL.ask) { const eye = this.common.uEye, far = Math.hypot(a.bones[12] - eye[0], a.bones[14] - eye[2]), g = rough[0]; if (g?.name && (some || far < 700)) WL.ask(g.name, some ? g.fine : 1, far); if (!a.hidden && parts !== a.parts) WL.missing++; }
+      if (some || (shadow ? a.noShadow : a.hidden)) continue; this.set("uBone", a.bones); this.set("uTrail", a.trail ?? [0, 0, 0]); if (!shadow) { this.set("uHit", a.hit ?? [0, 0, 1, 0]); this.set("uSkin", a.skin ?? [1, 1, 1]); this.set("uCloth", a.cloth ?? [1, 1, 1]); this.set("uSee", scene.see ?? [0, 0, 0, 0]); }
+      for (const g of parts) { gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); } }
   }
   /** Sparks, smoke and rings: twelve numbers to each, filled in again every frame. Where and how big; colour; what kind, which way up, and one more. */
   drawPuffs(f, n) {
