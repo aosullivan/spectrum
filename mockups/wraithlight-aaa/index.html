@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wraithlight</title>
+<style>html,body{margin:0;height:100%;background:#07060c;overflow:hidden}canvas{display:block;width:100vw;height:100vh}#hud{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;filter:drop-shadow(0 1px 2px #000b) drop-shadow(0 0 9px #0007)}#rest{position:fixed;left:0;right:0;top:50%;margin:0;text-align:center;color:#f4ecff;font:20px "Iowan Old Style",Palatino,Georgia,serif;letter-spacing:.06em;text-shadow:0 1px 6px #000}#say{position:fixed;left:0;right:0;text-align:center;pointer-events:none;color:#f4ecff;font:19px/1.5 "Iowan Old Style",Palatino,Georgia,serif;letter-spacing:.04em;text-shadow:0 1px 3px #000,0 0 14px #000c;transition:opacity 1.2s}#say.low{bottom:2.5%;font-size:16px}#say.held{inset:0;padding-top:32vh;background:#07060cb8;transition:none}#say.gone{opacity:0}#say p{margin:.25em 0}#say .big{font-size:38px;margin-bottom:.5em}</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<script src="geo.js"></script><script src="shaders.js"></script><script src="engine.js"></script><script src="data/moor.js"></script><script src="data/cliff.js"></script><script src="data/glide.js"></script><script src="data/rpg.js"></script><script src="scenes.js"></script><script src="goblin.js"></script><script src="fight.js"></script><script src="play.js"></script><script src="parade.js"></script><script src="hud.js"></script><script src="main.js"></script>
+</body>
+</html>

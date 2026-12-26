@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Pages of their own, whose words are not the site's class names. */
+@source not "../mockups";
 
 :root {
   --background: #000000;

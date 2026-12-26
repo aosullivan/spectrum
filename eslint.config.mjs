@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Pages of their own, opened from disk: no part of the site.
+    "mockups/**",
   ]),
 ]);
 

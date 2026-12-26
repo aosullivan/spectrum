@@ -49,3 +49,6 @@ next-env.d.ts
 
 # Headless render output from /api/look-shot — regenerate, do not commit
 /screenshots/look-*.png
+
+# Pictures of the 3D mockups, 100 MB of them — take again with mockups/*/tools/shoot.mjs, do not commit
+/mockups/*/stills/
