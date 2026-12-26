@@ -90,7 +90,7 @@ import { collectRails } from "@/lib/rpg/rails";
 import { collectArches } from "@/lib/rpg/stones";
 import { HOUSES, INN_SIGN, VILLAGE_BOXES, WELL_BOX } from "@/lib/rpg/village";
 
-export type { Billboard as WorldEntity, CameraState };
+export type { CameraState };
 
 /** Pixels of sky per radian of yaw (linearised; good enough at this FOV). */
 const SKY_PX_PER_RAD = 149;

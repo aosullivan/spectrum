@@ -301,11 +301,11 @@ const QUIET = 2.5;
 const FALL_TIME = 3;
 /** No nearer than this to where she saved does a thing she had killed come back. */
 const CAMP_CLEAR = 200;
-/** Where she wakes: by the stone circle, clear of the stones, facing the road. */
 /** How hard the storm blows at its worst, in units a second: faster than anybody runs. */
 const GALE = 330;
 /** How near she has to come to a blue fire to know it again. */
 const FIRE_FOUND = 95;
+/** Where she wakes: by the stone circle, clear of the stones, facing the road. */
 const WAKING: CameraState = { x: CIRCLE_POS.x + 78, y: CIRCLE_POS.y - 96, yaw: 1.9 };
 
 /**

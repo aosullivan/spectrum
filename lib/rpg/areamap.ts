@@ -427,7 +427,6 @@ function forested(wx: number, wy: number): number {
   return d > FOREST_R + 20 ? 0 : d > GLADE_R * 0.72 ? 1 : 2;
 }
 
-/** The land as painted country, for the sixteen-bit look: one colour a pixel. */
 /**
  * Whatever cannot be crossed there, or false if it is only land. A mountain has
  * the sun on the one side of it, as they do on any old map.
@@ -480,6 +479,7 @@ function drawCrossings(s: Screen, sheet: Sheet, shut: ReadonlySet<string>): void
   }
 }
 
+/** The land as painted country, for the sixteen-bit look: one colour a pixel. */
 function drawPaintedLand(s: Screen, sheet: Sheet): void {
   const shade = (ramp: number, level: number, px: number, py: number) => {
     const i = Math.max(0, Math.min(5, Math.floor(level)));

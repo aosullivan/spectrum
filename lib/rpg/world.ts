@@ -540,24 +540,6 @@ export function deadness(wx: number): number {
 const MAT_DENSITY = 1.05;
 
 /**
- * Ground colour at a world point, or K for bare dark earth.
- * The look: the ground is *shaded* rather than stippled — a smooth lushness
- * field resolved into two neighbouring ramp colours by an ordered dither,
- * darkness itself set by the look's ramp (see groundRamp). The cyan leyline
- * runs north along x=0 to the keep gate.
- *
- * `footprint` is how many world units one screen pixel spans at this depth —
- * distant samples widen thin features (the leyline must reach the horizon)
- * and thin out point features (or they alias into noise).
- *
- * `sx`/`sy` are the *screen* pixel being painted. The dither threshold has to
- * be screen-anchored, like the attribute grid: fixed to the glass while the
- * world turns beneath it. Anchored in world space it swims and aliases as the
- * camera rotates. `far` is the distance falloff, 1 near and 0 at the horizon;
- * it scales the whole field, so detail thins into the dark on its own instead
- * of needing cutoffs.
- */
-/**
  * What kind of ground `groundColour` was last asked about, for whoever paints
  * it (meadow.ts). It is asked of every pixel, and worked out on the way.
  */
@@ -577,6 +559,24 @@ function sand(wx: number, wy: number, footprint: number): number {
   return level;
 }
 
+/**
+ * Ground colour at a world point, or K for bare dark earth.
+ * The look: the ground is *shaded* rather than stippled — a smooth lushness
+ * field resolved into two neighbouring ramp colours by an ordered dither,
+ * darkness itself set by the look's ramp (see groundRamp). The cyan leyline
+ * runs north along x=0 to the keep gate.
+ *
+ * `footprint` is how many world units one screen pixel spans at this depth —
+ * distant samples widen thin features (the leyline must reach the horizon)
+ * and thin out point features (or they alias into noise).
+ *
+ * `sx`/`sy` are the *screen* pixel being painted. The dither threshold has to
+ * be screen-anchored, like the attribute grid: fixed to the glass while the
+ * world turns beneath it. Anchored in world space it swims and aliases as the
+ * camera rotates. `far` is the distance falloff, 1 near and 0 at the horizon;
+ * it scales the whole field, so detail thins into the dark on its own instead
+ * of needing cutoffs.
+ */
 export function groundColour(
   wx: number,
   wy: number,
@@ -645,7 +645,6 @@ export function groundColour(
     }
     // Star-glints: single pixels, appearing and going out.
     if (hash(ix * 3 + Math.floor(t * 1.5), iy * 5) < 5) return BW;
-    // A whisper of deep blue in the black keeps it reading as water.
     // A whisper of deep blue in the black keeps it reading as water. By day
     // a mirror reflects a bright sky, so the pair steps up rather than
     // changing character: bright blue broken over blue. Not C — the ground

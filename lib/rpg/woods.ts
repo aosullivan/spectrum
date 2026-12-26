@@ -352,5 +352,3 @@ export function scenerySprite(spr: Sprite, h: number, side: "left" | "right"): S
   // hundred of these, and a wood asks for all of them every frame.
   return (slots[side][i] ??= sculpt(fig, SIZES[i], side, undefined));
 }
-
-export const WOODS_LIST: ReadonlyArray<readonly [Sprite, Figure]> = [...WOODS];

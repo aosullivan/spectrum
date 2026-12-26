@@ -422,9 +422,6 @@ const AIRS: Record<Air | Motion, Program> = {
   },
 };
 
-export const CUE_NAMES = Object.keys(CUES) as Cue[];
-export const AIR_NAMES = Object.keys(AIRS) as (Air | Motion)[];
-
 /** Run a program through the chip. */
 export function render(name: Sound, rate: number): Float32Array<ArrayBuffer> {
   const program = isCry(name) ? chipCry(name) : name in CUES ? CUES[name as Cue] : AIRS[name as Air | Motion];

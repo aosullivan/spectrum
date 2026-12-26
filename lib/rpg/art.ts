@@ -110,25 +110,6 @@ export const KEEP_MID = sprite(
   { W: W, K: K, c: BC, h: BW, y: Y },
 );
 
-/** The keep on the horizon: a silhouette with one cyan spark of gate-light. (21x12) */
-export const KEEP_FAR = sprite(
-  [
-    "WW.WW...........WW.WW",
-    "WW.WW...........WW.WW",
-    "WWWWW...........WWWWW",
-    "WKKKW..WW.W.WW..WKKKW",
-    "WKKKW..WWWWWWW..WKKKW",
-    "WKKKW..WKKKKKW..WKKKW",
-    "WKKKWWWWKKKKKWWWWKKKW",
-    "WKKKWKKWKKKKKWKKWKKKW",
-    "WKKKWKKWKKKKKWKKWKKKW",
-    "WKKKWKKWKKcKKWKKWKKKW",
-    "WKKKWKKWKKhKKWKKWKKKW",
-    "WWWWWWWWWWcWWWWWWWWWW",
-  ],
-  { W: W, K: K, c: BC, h: BW },
-);
-
 // The wood itself, per the approved concept: bare bone-white trees against
 // the black sky. Drawn as MASS — trunks four and five pixels wide, limbs two
 // — because bone-wide line art dies into loose dots by fourteen pixels (see
