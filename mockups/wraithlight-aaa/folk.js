@@ -9,7 +9,7 @@
 "use strict";
 window.WL = window.WL || {};
 WL.part(() => {
-const G = WL.geo, { clamp, mix, smooth, add, sub, mul, dot, cross, norm, len, dice, noise, fbm, MAT } = G, { ell, ball, rod, smin, smax, skinOver, reach, Limbed, R3, mm, mv, bent, frame, tr, blend } = WL.clay;
+const G = WL.geo, { clamp, mix, smooth, add, sub, mul, dot, cross, norm, len, dice, noise, fbm, MAT } = G, { ell, ball, rod, smin, smax, skinOver, reach, hanging, Limbed, R3, mm, mv, bent, frame, tr, blend } = WL.clay;
 const TAU = Math.PI * 2, EYE = 17, FACE = 18, GOLD = [1, 0.62, 0.2, 1], gilt = [MAT.gold, 0.34, 0, 0];
 
 // ---------------------------------------------------------------- joints
@@ -24,13 +24,13 @@ function rig(j) {
   const LIMB = Object.fromEntries([["arm", "fore", "hand"], ["leg", "shin", "foot"]].flatMap((l) => ["L", "R"].map((s) => { const [a, b, c] = l.map((n) => J[n + s]), d = norm(sub(c, a)), side = norm(sub(sub(b, a), mul(d, dot(sub(b, a), d)))); return [l[0] + s, { l1: len(sub(b, a)), l2: len(sub(c, b)), u: tr(frame(sub(b, a), side)), d: tr(frame(sub(c, b), side)) }]; })));
   const HOLD = { R: tr(frame(BD, FD)), L: tr(frame([-BD[0], BD[1], BD[2]], [-FD[0], FD[1], FD[2]])) };
   /** A shape said in the hand's own terms: along it, towards the thumb, and into the palm. Its points come back with `at`. */
-  const k = j.hands ?? 1, inHand = (g) => (x, y, z) => { const p = [Math.abs(x) - J.handR[0], y - J.handR[1], z - J.handR[2]]; return g(dot(p, FD) / k, dot(p, BD) / k, dot(p, IN) / k) * k; };
+  const k = j.hands ?? 1, [hx, hy, hz] = J.handR, inHand = (g) => (x, y, z) => { const a = Math.abs(x) - hx, b = y - hy, c = z - hz; return g((a * FD[0] + b * FD[1] + c * FD[2]) / k, (a * BD[0] + b * BD[1] + c * BD[2]) / k, (a * IN[0] + b * IN[1] + c * IN[2]) / k) * k; };
   const at = (s, f, b, i) => { const p = add(J.handR, mul(add(mul(FD, f), add(mul(BD, b), mul(IN, i))), k)); return [s * p[0], p[1], p[2]]; };
   // What moves the soft part of somebody.
   const bones = j.bones.concat(...["L", "R"].map((s) => { const q = s === "L" ? -1 : 1, m = (p) => [q * p[0], p[1], p[2]]; return j.limbs.map(([n, a, b, r]) => [n + s, m(a), m(b), r]); }));
-  const hang = (x, y, z) => { const l = bones.map(([n, a, b, r]) => [B[n], Math.pow(Math.max(rod(x, y, z, ...a, ...b, 0, 0) / r, 0.05), -5.5)]).sort((p, q) => q[1] - p[1]).slice(0, 4), s = l.reduce((a, q) => a + q[1], 0); return l.map(([i, w]) => [i, w / s]); };
+  const hang = hanging(bones, B);
   /** The same, but only from the joints named. */
-  const only = (re) => (x, y, z) => { const l = hang(x, y, z).filter(([i]) => re.test(NAMES[i])), s = l.reduce((a, q) => a + q[1], 0); return s ? l.map(([i, w]) => [i, w / s]) : [[B.chest, 1]]; };
+  const only = (re, on = NAMES.map((n) => re.test(n))) => (x, y, z) => { const l = hang(x, y, z).filter((q) => on[q[0]]), s = l.reduce((a, q) => a + q[1], 0); return s ? l.map(([i, w]) => [i, w / s]) : [[B.chest, 1]]; };
   function pose(p, where, yaw, size, ground, M) {
     const T = {}, put = (n, r, t) => { T[n] = { r, t }; }, hang2 = (n, r) => { const o = T[LINK[n]]; put(n, mm(o.r, r), add(o.t, mv(o.r, sub(J[n], J[LINK[n]])))); };
     put("hips", bent(p.tilt), add(J.hips, p.hip)); hang2("spine", bent(p.back)); hang2("chest", bent(p.chest)); hang2("neck", bent(mul(p.head, 0.4))); hang2("head", bent(mul(p.head, 0.6))); hang2("jaw", R3.x(-p.jaw)); hang2("lids", R3.x(-p.shut * 0.95 - Math.max(0, p.gaze[0]) * 0.7)); for (const s of ["L", "R"]) hang2("eye" + s, bent([...p.gaze, 0]));
@@ -46,10 +46,11 @@ function rig(j) {
 }
 
 // -------------------------------------------------------------------- hands
-const PALM = (f, b, i) => smin(rod(f, b, i, -1.8, 0, 0, 1.2, 0, 0, 1.7, 1.7), ell(f, b, i, 3.3, 0, 0, 3, 2.35, 1.2), 1.3), chain = (f, b, i, l, k) => { let d = 9; for (let n = 0; n < l.length - 1; n++) d = smin(d, rod(f, b, i, ...l[n].slice(0, 3), ...l[n + 1].slice(0, 3), l[n][3], l[n + 1][3]), 0.25); return d; };
+const PALM = (f, b, i) => smin(rod(f, b, i, -1.8, 0, 0, 1.2, 0, 0, 1.7, 1.7), ell(f, b, i, 3.3, 0, 0, 3, 2.35, 1.2), 1.3), chain = (f, b, i, l, k) => { let d = 9; for (let n = 0; n < l.length - 1; n++) { const p = l[n], q = l[n + 1]; d = smin(d, rod(f, b, i, p[0], p[1], p[2], q[0], q[1], q[2], p[3], q[3]), 0.25); } return d; };
 /** Shut on something the thickness of a handle, and open with the fingers a little curled. */
-const FIST = (f, b, i) => { let d = PALM(f, b, i); for (const o of [-1.68, -0.56, 0.56, 1.68]) d = smin(d, chain(f, b, i, [[5, o, 0, 0.7], [7.1, o, 0.9, 0.66], [6.9, o, 2.8, 0.6], [5, o * 0.95, 3.1, 0.5]]), 0.35); return smin(d, chain(f, b, i, [[1.8, 1.9, 0.6, 0.85], [4, 2.9, 2, 0.74], [6.2, 2.2, 3.7, 0.54]]), 0.5); };
-const OPEN = (f, b, i) => { let d = PALM(f, b, i); for (const [o, l] of [[-1.7, 0.78], [-0.58, 0.95], [0.58, 1], [1.7, 0.92]]) d = smin(d, chain(f, b, i, [[5, o, 0, 0.68], [5 + 2.4 * l, o * 1.12, 0.35, 0.6], [5 + 4.1 * l, o * 1.17, 1.1, 0.53], [5 + 5.2 * l, o * 1.18, 2, 0.42]]), 0.35); return smin(d, chain(f, b, i, [[1.6, 1.8, 0.5, 0.85], [3.8, 3.5, 1.2, 0.7], [6, 4, 2, 0.5]]), 0.5); };
+const hand = (fingers, thumb) => (f, b, i) => { let d = PALM(f, b, i); for (let n = 0; n < 4; n++) d = smin(d, chain(f, b, i, fingers[n]), 0.35); return smin(d, chain(f, b, i, thumb), 0.5); };
+const FIST = hand([-1.68, -0.56, 0.56, 1.68].map((o) => [[5, o, 0, 0.7], [7.1, o, 0.9, 0.66], [6.9, o, 2.8, 0.6], [5, o * 0.95, 3.1, 0.5]]), [[1.8, 1.9, 0.6, 0.85], [4, 2.9, 2, 0.74], [6.2, 2.2, 3.7, 0.54]]);
+const OPEN = hand([[-1.7, 0.78], [-0.58, 0.95], [0.58, 1], [1.7, 0.92]].map(([o, l]) => [[5, o, 0, 0.68], [5 + 2.4 * l, o * 1.12, 0.35, 0.6], [5 + 4.1 * l, o * 1.17, 1.1, 0.53], [5 + 5.2 * l, o * 1.18, 2, 0.42]]), [[1.6, 1.8, 0.5, 0.85], [3.8, 3.5, 1.2, 0.7], [6, 4, 2, 0.5]]);
 
 // ------------------------------------------------------------------- painting
 /** How shut in a place is: 1 out in the open. */
@@ -163,7 +164,7 @@ function innkeeper(fine) {
   m.skin(skinOver(coat, [-18, 41, -19], [18, 82, 14], 0.95 * fine), hide(BROWN, coat), R1.only(/hips|spine|chest/));
   // The wool: a thick roll of it round his neck and down both edges, and then curls laid close all over that.
   const roll = Array.from({ length: 41 }, (_, i) => { const u = i / 40 * 2 - 1, e = Math.abs(u), n = Math.sign(u) || 1; if (e > 0.42) { const y = mix(77.5, 57.6, (e - 0.42) / 0.58), x = n * (gap(y) + 1.1); return [x, y, -29.6 + reach(BELLY, [x, y, -30], [0, 0, 1], 40) - 1.7]; } const a = Math.PI + u / 0.42 * 2.32; return about(BELLY, 80.2 - 2.6 * smooth(0.12, 0.42, e), a, 1.7, [0, 0.8]); }), thick = (u) => 1.55 + 1.15 * smooth(0.5, 0.24, Math.abs(u - 0.5));
-  const woolly = (x, y, z) => { let d = 99; for (let i = 0; i < 40; i++) { const a = roll[i], b = roll[i + 1]; if (Math.abs(a[1] - y) > 9 || Math.abs(a[0] - x) > 9) continue; d = Math.min(d, rod(x, y, z, ...a, ...b, thick(i / 40), thick((i + 1) / 40))); } return d > 3 ? d : d + 0.5 * noise(x * 0.5, y * 0.5, z * 0.5); }, ws = skinOver(woolly, [-18, 53, -22], [18, 87, 15], 0.7 * fine), nap = R1.only(/spine|chest|neck/), fleece = new G.Mesh();
+  const woolly = (x, y, z) => { let d = 99; for (let i = 0; i < 40; i++) { const a = roll[i], b = roll[i + 1]; if (Math.abs(a[1] - y) > 9 || Math.abs(a[0] - x) > 9) continue; d = Math.min(d, rod(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], thick(i / 40), thick((i + 1) / 40))); } return d > 3 ? d : d + 0.5 * noise(x * 0.5, y * 0.5, z * 0.5); }, ws = skinOver(woolly, [-18, 53, -22], [18, 87, 15], 0.7 * fine), nap = R1.only(/spine|chest|neck/), fleece = new G.Mesh();
   m.skin(ws, (p, n) => ({ c: q3(WOOL, 0.9, shut((x, y, z) => Math.min(woolly(x, y, z), BELLY(x, y, z) - 0.4), p, n) * 0.8), m: [MAT.plain, 0.95, 0] }), nap);
   for (let i = 0; i < Math.round(3600 / fine ** 0.75); i++) { const k = Math.floor(r() * ws.P.length), p = ws.P[k], n = ws.N[k]; if (BELLY(...p) < 0.6) continue; const w = [(r() - 0.5) * 1.7, -0.75 + (r() - 0.5) * 0.7, (r() - 0.5) * 1.7], t = norm(sub(w, mul(n, dot(w, n)))), l = 0.85 + r() * 0.65; lock(fleece, [sub(p, mul(n, 0.15)), add(p, add(mul(t, l * 0.45), mul(n, 0.5))), add(p, add(mul(t, l), mul(n, 0.42))), add(p, add(mul(t, l * 1.45), mul(n, 0.02)))], 0.4 * Math.pow(fine, 0.3), q3(WOOL, 0.78 + r() * 0.36).slice(0, 3), i, 4); } m.hung(fleece, nap);
   // The apron goes out over his belly and then straight down.

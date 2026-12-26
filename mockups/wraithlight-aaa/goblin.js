@@ -6,7 +6,7 @@
 "use strict";
 window.WL = window.WL || {};
 WL.part(() => {
-const G = WL.geo, { clamp, mix, smooth, add, sub, mul, dot, cross, norm, len, dice, noise, fbm, MAT } = G, TAU = Math.PI * 2, EYE = 16;
+const G = WL.geo, { clamp, mix, smooth, add, sub, mul, dot, cross, norm, len, dice, noise, fbm, hyp, MAT } = G, TAU = Math.PI * 2, EYE = 16;
 
 // ------------------------------------------------------- clay: how far off a shape is
 const ell = (x, y, z, cx, cy, cz, rx, ry, rz) => { const a = (x - cx) / rx, b = (y - cy) / ry, c = (z - cz) / rz, k = Math.sqrt(a * a + b * b + c * c), a2 = a / rx, b2 = b / ry, c2 = c / rz, q = Math.sqrt(a2 * a2 + b2 * b2 + c2 * c2); return q < 1e-9 ? -Math.min(rx, ry, rz) : k * (k - 1) / q; };
@@ -14,22 +14,28 @@ const ball = (x, y, z, cx, cy, cz, r) => Math.sqrt((x - cx) * (x - cx) + (y - cy
 const rod = (x, y, z, ax, ay, az, bx, by, bz, ra, rb) => { const px = x - ax, py = y - ay, pz = z - az, dx = bx - ax, dy = by - ay, dz = bz - az; let t = (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t; return Math.sqrt(ex * ex + ey * ey + ez * ez) - ra - (rb - ra) * t; };
 const smin = (a, b, k) => { const h = k - Math.abs(a - b); return h > 0 ? Math.min(a, b) - h * h / k * 0.25 : Math.min(a, b); }, smax = (a, b, k) => -smin(-a, -b, k);
 const slope = (f, x, y, z, e = 0.12) => norm([f(x + e, y, z) - f(x - e, y, z), f(x, y + e, z) - f(x, y - e, z), f(x, y, z + e) - f(x, y, z - e)]);
+/** Which way is out: as `slope` has it, put into `to`. */
+const outOf = (f, x, y, z, to, e = 0.12) => { const a = f(x + e, y, z) - f(x - e, y, z), b = f(x, y + e, z) - f(x, y - e, z), c = f(x, y, z + e) - f(x, y, z - e), l = hyp(a, b, c) || 1; to[0] = a / l; to[1] = b / l; to[2] = c / l; };
+/** The edges of a square block, corner to corner, and where each corner is in it. */
+const EDGE = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]].flat();
 /** A skin over whatever `f` is less than nothing inside of, in squares about `c` across. */
 function skinOver(f, lo, hi, c) {
-  const n = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / c / 4) * 4 + 1), [nx, ny, nz] = n, F = new Float32Array(nx * ny * nz).fill(9), at = (i, j, k) => (k * ny + j) * nx + i;
+  const [nx, ny, nz] = [0, 1, 2].map((i) => Math.ceil((hi[i] - lo[i]) / c / 4) * 4 + 1), [lx, ly, lz] = lo, Y = nx, Z = nx * ny, F = new Float32Array(nx * ny * nz).fill(9);
   // Only where the skin is near is every point worth looking at.
-  for (let k = 0; k < nz; k += 4) for (let j = 0; j < ny; j += 4) for (let i = 0; i < nx; i += 4) { const d = f(lo[0] + (i + 2) * c, lo[1] + (j + 2) * c, lo[2] + (k + 2) * c), far = Math.abs(d) > c * 6.2; for (let w = k; w < Math.min(k + 4, nz); w++) for (let v = j; v < Math.min(j + 4, ny); v++) for (let u = i; u < Math.min(i + 4, nx); u++) F[at(u, v, w)] = far ? d : f(lo[0] + u * c, lo[1] + v * c, lo[2] + w * c); }
-  const id = new Int32Array(F.length).fill(-1), P = [], N = [], I = [], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const v = []; let m = 0; for (let q = 0; q < 8; q++) { v.push(F[at(i + (q & 1), j + ((q >> 1) & 1), k + (q >> 2))]); if (v[q] < 0) m++; } if (m === 0 || m === 8) continue;
-    let x = 0, y = 0, z = 0, s = 0; for (const [a, b] of E) if (v[a] < 0 !== v[b] < 0) { const t = v[a] / (v[a] - v[b]); x += mix(a & 1, b & 1, t); y += mix((a >> 1) & 1, (b >> 1) & 1, t); z += mix(a >> 2, b >> 2, t); s++; }
-    let p = [lo[0] + (i + x / s) * c, lo[1] + (j + y / s) * c, lo[2] + (k + z / s) * c], g; for (let q = 0; q < 2; q++) { g = slope(f, ...p); const d = clamp(f(...p), -c * 0.5, c * 0.5); p = sub(p, mul(g, d)); } id[at(i, j, k)] = P.length; P.push(p); N.push(slope(f, ...p));
+  for (let k = 0; k < nz; k += 4) for (let j = 0; j < ny; j += 4) for (let i = 0; i < nx; i += 4) { const d = f(lx + (i + 2) * c, ly + (j + 2) * c, lz + (k + 2) * c), far = Math.abs(d) > c * 6.2, K = Math.min(k + 4, nz), J = Math.min(j + 4, ny), I = Math.min(i + 4, nx); for (let w = k; w < K; w++) for (let v = j; v < J; v++) for (let u = i, o = w * Z + v * Y + i; u < I; u++, o++) F[o] = far ? d : f(lx + u * c, ly + v * c, lz + w * c); }
+  const id = new Int32Array(F.length).fill(-1), P = [], N = [], I = [], v = new Float64Array(8), g = [0, 0, 0], at8 = [0, 1, Y, Y + 1, Z, Z + 1, Z + Y, Z + Y + 1];
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0, o = k * Z + j * Y; i < nx - 1; i++, o++) {
+    const s0 = F[o] < 0; if (F[o + 1] < 0 === s0 && F[o + Y] < 0 === s0 && F[o + Y + 1] < 0 === s0 && F[o + Z] < 0 === s0 && F[o + Z + 1] < 0 === s0 && F[o + Z + Y] < 0 === s0 && F[o + Z + Y + 1] < 0 === s0) continue;
+    for (let q = 0; q < 8; q++) v[q] = F[o + at8[q]];
+    let x = 0, y = 0, z = 0, s = 0; for (let e = 0; e < 24; e += 2) { const a = EDGE[e], b = EDGE[e + 1]; if (v[a] < 0 !== v[b] < 0) { const t = v[a] / (v[a] - v[b]), a0 = a & 1, a1 = (a >> 1) & 1, a2 = a >> 2; x += a0 + ((b & 1) - a0) * t; y += a1 + (((b >> 1) & 1) - a1) * t; z += a2 + ((b >> 2) - a2) * t; s++; } }
+    let px = lx + (i + x / s) * c, py = ly + (j + y / s) * c, pz = lz + (k + z / s) * c; for (let q = 0; q < 2; q++) { outOf(f, px, py, pz, g); const d = clamp(f(px, py, pz), -c * 0.5, c * 0.5); px -= g[0] * d; py -= g[1] * d; pz -= g[2] * d; }
+    id[o] = P.length; P.push([px, py, pz]); const n = [0, 0, 0]; outOf(f, px, py, pz, n); N.push(n);
   }
   const quad = (a, b, d, e, flip) => { if (a < 0 || b < 0 || d < 0 || e < 0) return; if (flip) I.push(a, d, b, a, e, d); else I.push(a, b, d, a, d, e); };
-  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const o = F[at(i, j, k)] < 0;
-    if (o !== F[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], !o);
-    if (o !== F[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], !o);
-    if (o !== F[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], !o); }
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1, q = k * Z + j * Y + 1; i < nx - 1; i++, q++) { const o = F[q] < 0;
+    if (o !== F[q + 1] < 0) quad(id[q - Y - Z], id[q - Z], id[q], id[q - Y], !o);
+    if (o !== F[q + Y] < 0) quad(id[q - 1 - Z], id[q - 1], id[q], id[q - Z], !o);
+    if (o !== F[q + Z] < 0) quad(id[q - 1 - Y], id[q - Y], id[q], id[q - 1], !o); }
   return { P, N, I };
 }
 /** How far from `o` along `d` until it comes out of the shape (or into it, from outside). */
@@ -45,16 +51,24 @@ const LINK = { spine: "hips", chest: "spine", neck: "chest", head: "neck", jaw: 
 /** The bones the soft part of him hangs on: from, to, how thick, and which joint moves it. */
 const BONES = [["hips", [0, 34, 0], [0, 42, 0], 8], ["spine", [0, 43, 0], [0, 50, 0], 8.5], ["chest", [0, 53, 0.5], [0, 61, 1], 9], ["neck", [0, 62, -1], [0, 67, -3], 4.6], ["head", [0, 70, -5], [0, 79, -5], 9],
   ...["L", "R"].flatMap((s) => { const k = s === "L" ? -1 : 1; return [["arm" + s, [k * 14.5, 57.8, 0.6], J["fore" + s], 4], ["fore" + s, J["fore" + s], J["hand" + s], 3], ["hand" + s, J["hand" + s], [k * 35, 30, -2.5], 2.6], ["leg" + s, [k * 7, 34, -0.4], J["shin" + s], 5], ["shin" + s, J["shin" + s], J["foot" + s], 3], ["foot" + s, J["foot" + s], [k * 10.5, 2, -6], 3]]; })];
-const hang = (x, y, z) => { const l = BONES.map(([n, a, b, r]) => [B[n], Math.pow(Math.max(rod(x, y, z, ...a, ...b, 0, 0) / r, 0.05), -5.5)]).sort((p, q) => q[1] - p[1]).slice(0, 4), s = l.reduce((a, q) => a + q[1], 0); return l.map(([i, w]) => [i, w / s]); };
+/** What hangs on which of `bones`, and how much: the four nearest of them, for their thickness, and the nearer the more. */
+const hanging = (bones, B) => {
+  const n = bones.length, at = bones.map((b) => B[b[0]]), E = new Float64Array(bones.flatMap(([, a, b, r]) => [...a, ...b, r])), D = new Float64Array(4), W = new Int32Array(4);
+  return (x, y, z) => {
+    let m = 0; for (let i = 0, o = 0; i < n; i++, o += 7) { const d = Math.max(rod(x, y, z, E[o], E[o + 1], E[o + 2], E[o + 3], E[o + 4], E[o + 5], 0, 0) / E[o + 6], 0.05); if (m === 4 && !(d < D[3])) continue; let k = m < 4 ? m++ : 3; while (k > 0 && d < D[k - 1]) { D[k] = D[k - 1]; W[k] = W[k - 1]; k--; } D[k] = d; W[k] = i; }
+    let s = 0; for (let k = 0; k < m; k++) s += D[k] = Math.pow(D[k], -5.5); const l = []; for (let k = 0; k < m; k++) l.push([at[W[k]], D[k] / s]); return l;
+  };
+};
+const hang = hanging(BONES, B);
 
 /** A mesh that knows what each point of it hangs on. */
 class Limbed {
   constructor() { this.v = []; this.i = []; this.n = 0; }
-  vert(p, n, u, c, m, h) { const b = [0, 0, 0, 0], w = [0, 0, 0, 0]; h.slice(0, 4).forEach(([i, k], q) => { b[q] = i; w[q] = k; }); this.v.push(...p, ...n, u[0], u[1], c[0], c[1], c[2], c[3] ?? 1, m[0], m[1] ?? 0.7, m[2] ?? 0, m[3] ?? 0, ...b, ...w); this.n++; }
+  vert(p, n, u, c, m, h) { const [a, b, d, e] = h; this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], u[0], u[1], c[0], c[1], c[2], c[3] ?? 1, m[0], m[1] ?? 0.7, m[2] ?? 0, m[3] ?? 0, a ? a[0] : 0, b ? b[0] : 0, d ? d[0] : 0, e ? e[0] : 0, a ? a[1] : 0, b ? b[1] : 0, d ? d[1] : 0, e ? e[1] : 0); this.n++; }
   /** A skin, painted: `paint(p, n)` gives its colour, what it is made of, and where on the cloth it is. */
-  skin(s, paint, holds) { const o = this.n; s.P.forEach((p, i) => { const q = paint(p, s.N[i]); this.vert(p, s.N[i], q.u ?? [0, 0], q.c, q.m, holds(...p)); }); for (const i of s.I) this.i.push(o + i); }
+  skin(s, paint, holds) { const o = this.n; s.P.forEach((p, i) => { const q = paint(p, s.N[i]); this.vert(p, s.N[i], q.u ?? [0, 0], q.c, q.m, holds(p[0], p[1], p[2])); }); for (const i of s.I) this.i.push(o + i); }
   /** One of the ordinary meshes, hung on a joint or on several. */
-  hung(m, holds) { const o = this.n, h = typeof holds === "function" ? holds : () => [[B[holds], 1]]; for (let i = 0; i < m.count; i++) { const p = m.p.slice(i * 3, i * 3 + 3); this.vert(p, m.n.slice(i * 3, i * 3 + 3), m.u.slice(i * 2, i * 2 + 2), m.c.slice(i * 4, i * 4 + 4), m.m.slice(i * 4, i * 4 + 4), h(...p)); } for (const i of m.i) this.i.push(o + i); }
+  hung(m, holds) { const o = this.n, h = typeof holds === "function" ? holds : () => [[B[holds], 1]]; const { p, n, u, c, m: s } = m; for (let i = 0, k = m.count; i < k; i++) { const a = i * 3, b = i * 2, d = i * 4; this.vert([p[a], p[a + 1], p[a + 2]], [n[a], n[a + 1], n[a + 2]], [u[b], u[b + 1]], [c[d], c[d + 1], c[d + 2], c[d + 3]], [s[d], s[d + 1], s[d + 2], s[d + 3]], h(p[a], p[a + 1], p[a + 2])); } for (const i of m.i) this.i.push(o + i); }
 }
 
 // ------------------------------------------------------------------ the shapes
@@ -217,6 +231,6 @@ function pose(p, at, yaw, k, ground, out) {
 /** Where a point of him that hangs on one joint has got to. */
 const where = (M, n, p) => { const i = B[n] * 16; return [0, 1, 2].map((r) => M[i + r] * p[0] + M[i + 4 + r] * p[1] + M[i + 8 + r] * p[2] + M[i + 12 + r]); };
 /** The clay and the joints, for whoever else is to be made of them (folk.js). */
-WL.clay = { ell, ball, rod, smin, smax, slope, skinOver, reach, Limbed, R3, mm, mv, bent, frame, tr, blend };
+WL.clay = { ell, ball, rod, smin, smax, slope, skinOver, reach, hanging, Limbed, R3, mm, mv, bent, frame, tr, blend };
 WL.goblin = { make: WL.mould("goblin", goblin), POSE, blend, pose, where, pace, duty, J, B, count: NAMES.length };
 });
