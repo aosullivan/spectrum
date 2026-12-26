@@ -178,12 +178,6 @@ export interface Billboard {
   stands?: number;
   /** Radius in world units over which this prop throws warm light. */
   light?: number;
-  /**
-   * Palette colour this thing lays on a polished floor as a vertical
-   * reflection streak. Fires get theirs for free; this is for cold light —
-   * a ley-lit archway mirrored in the flags.
-   */
-  sheen?: number;
   /** A way out: drawn as a real doorway onto where it leads (gates.ts). */
   gate?: GateKind;
   /** Cycled at `fps` when present, for flame flicker and the like. */

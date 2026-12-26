@@ -1280,5 +1280,3 @@ const CAST = new Map<Sprite, Figure>([
 export function figureFor(spr: Sprite): Figure | undefined {
   return CAST.get(spr);
 }
-
-export const CAST_LIST: ReadonlyArray<Figure> = [...CAST.values()];

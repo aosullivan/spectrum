@@ -1,8 +1,8 @@
 // Plays all the quests from being asked to being paid, on foot, with the drawing left out;
 // writes the game down in the middle of it, and goes on from that in another process. It
-// goes round four times: the second time the game is written down by the page as it was
-// before there were any graves in it, the third as it was before there was a rookery, the
-// fourth as it was before there was a desert, and all are read by the page as it is.
+// goes round once with everything there from the start, and then once for each of the parts
+// the page was given later: that time the game is written down by the page as it was before
+// it had that part, and read by the page as it is.
 //   node tools/check-quests.mjs
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";

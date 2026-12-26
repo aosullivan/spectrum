@@ -262,7 +262,6 @@ export const ITEM_EGG = sprite(
 );
 /** A plain gold ring, cut from the torc's cloth. */
 export const ITEM_RING = { ...ITEM_TORC };
-/** The sun's, before it was the sun. */
 /** Two of what the witch wants. Modelled, like the rest of these. */
 export const ITEM_THREAD: typeof ITEM_TORC = { ...ITEM_TORC };
 export const ITEM_STAR: typeof ITEM_TORC = { ...ITEM_TORC };
@@ -292,6 +291,7 @@ export const ITEM_FEATHER = sprite(
   { b: K, B, C: BB, W },
 );
 
+/** The sun's, before it was the sun. */
 export const ITEM_COAL = sprite(
   [
     "......l.....",

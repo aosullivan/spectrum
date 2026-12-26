@@ -27,5 +27,4 @@ WL.scenes.glide = (E, more) => {
   if (page) addEventListener("keydown", (e) => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || document.getElementById("say")?.classList.contains("held")) return; if (e.code === "KeyK") him.save(); else if (e.code === "KeyR" && him.again()) location.reload(); });
   return s;
 };
-WL.saveKey = KEY;
 })();
