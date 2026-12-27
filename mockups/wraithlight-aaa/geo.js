@@ -34,6 +34,7 @@ const fbm = (x, y, z, o = 4) => { let a = 0.5, s = 0; for (let i = 0; i < o; i++
 /** What a surface is made of; the numbers are the ones shaders.js switches on. */
 const MAT = { plain: 0, rock: 1, bark: 2, cloth: 3, gold: 4, hair: 5, wood: 6, crystal: 7, masonry: 8, iron: 9, glass: 10, leaf: 11, turf: 12, skin: 13, leather: 14, glow: 15 };
 
+let planks = 0;
 class Mesh {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.m = []; this.i = []; }
   get count() { return this.p.length / 3; }
@@ -76,12 +77,16 @@ class Mesh {
     const rf = typeof r === "function" ? r : () => r;
     return this.grid(seg, sides, (u, v) => { const [p, s, b] = F[Math.round(u * seg)], a = v * TAU, q = rf(u, a); return add(p, add(mul(s, Math.cos(a) * q), mul(b, Math.sin(a) * q))); }, { wrap: true, flip: true, ...o });
   }
-  /** A box with its edges taken off a little, so that they catch the light. */
+  /**
+   * A box with its edges taken off a little, so that they catch the light. For the photographs in surfaces.js, timber has its grain
+   * along the longer side of every face and no two boards out of the same plank, and `wall` is stone laid in courses, on whatever
+   * faces have room for some. Those are 1 and 5 in the third number of the material.
+   */
   box(x0, y0, z0, x1, y1, z1, o = {}) {
-    const col = o.col ?? [1, 1, 1, 1], mat = o.mat ?? [MAT.masonry, 0.9, 0, 0], tp = o.taper ?? 0;
+    const col = o.col ?? [1, 1, 1, 1], mat = o.mat ?? [MAT.masonry, 0.9, 0, 0], tp = o.taper ?? 0, wood = mat[0] === MAT.wood;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = 1 - tp;
     const b = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], t = [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]].map((p) => [cx + (p[0] - cx) * k, p[1], cz + (p[2] - cz) * k]);
-    const quad = (a, b2, c, d) => { const n = norm(cross(sub(b2, a), sub(d, a))); const L = len(sub(b2, a)), H = len(sub(d, a)); const s = this.vert(a, n, [0, 0], col, mat); this.vert(b2, n, [L, 0], col, mat); this.vert(c, n, [L, H], col, mat); this.vert(d, n, [0, H], col, mat); this.i.push(s, s + 1, s + 2, s, s + 2, s + 3); };
+    const quad = (a, b2, c, d) => { const n = norm(cross(sub(b2, a), sub(d, a))); const L = len(sub(b2, a)), H = len(sub(d, a)), M = wood ? [mat[0], mat[1], mat[2] || 1, mat[3]] : o.wall && L > 12 && H > 12 ? [mat[0], mat[1], 5, mat[3]] : mat, x = wood ? h3(planks, 1, 7) * 34 : 0, y = wood ? h3(planks++, 2, 7) * 34 : 0, uv = (s, t) => (wood && L > H ? [t + x, s + y] : [s + x, t + y]); const s = this.vert(a, n, uv(0, 0), col, M); this.vert(b2, n, uv(L, 0), col, M); this.vert(c, n, uv(L, H), col, M); this.vert(d, n, uv(0, H), col, M); this.i.push(s, s + 1, s + 2, s, s + 2, s + 3); };
     quad(b[1], b[0], t[0], t[1]); quad(b[2], b[1], t[1], t[2]); quad(b[3], b[2], t[2], t[3]); quad(b[0], b[3], t[3], t[0]); quad(t[3], t[2], t[1], t[0]);
     if (o.under) quad(b[0], b[1], b[2], b[3]);
     return this;
@@ -291,10 +296,10 @@ function boxes(m, list, o = {}) {
 }
 const slit = (m, x, y, z, w, h, axis, col = [1, 0.48, 0.13, 1], k = 0.32) => { const e = 0.7; const M = { col, mat: [MAT.glow, 1, k, 0] }; if (axis === "z") m.box(x - w / 2, y, z - e, x + w / 2, y + h, z + e, M); else m.box(x - e, y, z - w / 2, x + e, y + h, z + w / 2, M); };
 function keep(list) {
-  const m = boxes(new Mesh(), list); const towers = list.filter((b) => b[6] === "tower"), S = 0.45;
+  const m = boxes(new Mesh(), list, { wall: true }); const towers = list.filter((b) => b[6] === "tower"), S = 0.45;
   for (const [x, y, w, d, , t] of towers) {
-    m.box(x - w / 2 - 5, -8, -y - d / 2 - 5, x + w / 2 + 5, 16, -y + d / 2 + 5, { col: STONE, taper: 0.1 });
-    for (const [g, h] of [[3.4, 5], [1.7, 9]]) m.box(x - w / 2 - g, t - h, -y - d / 2 - g, x + w / 2 + g, t - h + 4, -y + d / 2 + g, { col: STONE, under: true });
+    m.box(x - w / 2 - 5, -8, -y - d / 2 - 5, x + w / 2 + 5, 16, -y + d / 2 + 5, { wall: true, col: STONE, taper: 0.1 });
+    for (const [g, h] of [[3.4, 5], [1.7, 9]]) m.box(x - w / 2 - g, t - h, -y - d / 2 - g, x + w / 2 + g, t - h + 4, -y + d / 2 + g, { wall: true, col: STONE, under: true });
     for (let k = 0; k < 2; k++) for (const e of [-1, 1]) { slit(m, x + e * 14, t * (0.42 + k * 0.28), -y + d / 2, 3.4, 11, "z", undefined, h3(x | 0, k, e) > 0.45 ? 0.35 : 0.01); slit(m, x + w / 2, t * (0.42 + k * 0.28), -y + e * 14, 3.4, 11, "x", undefined, h3(y | 0, k, e) > 0.5 ? 0.35 : 0.01); slit(m, x - w / 2, t * (0.42 + k * 0.28), -y + e * 14, 3.4, 11, "x", undefined, h3(y | 0, k, e + 4) > 0.5 ? 0.35 : 0.01); }
   }
   // A roof on each tower, and a pennon.
@@ -304,9 +309,9 @@ function keep(list) {
   for (let i = -3; i <= 3; i++) m.box(i * 7.2 - 0.6, 34, -gy + 1, i * 7.2 + 0.6, 72, -gy + 2.4, { col: [0.05, 0.045, 0.05, 1], mat: [MAT.iron, 0.6, 0, 0] });
   for (const e of [-1, 1]) { const x = e * 66, z = -2262; m.tube([[x, -2, z], [x, 13, z]], (u) => 1.6 + Math.pow(Math.abs(u - 0.5) * 2, 3) * 1.6, { sides: 8, seg: 8, col: [0.06, 0.05, 0.06, 1], mat: [MAT.iron, 0.6, 0, 0] }); m.tube([[x, 12.5, z], [x, 17, z]], (u) => 2.4 + u * 3, { sides: 10, seg: 3, col: [0.06, 0.05, 0.06, 1], mat: [MAT.iron, 0.6, 0, 0] }); for (let i = 0; i < 5; i++) { const a = i * 1.3; m.tube([[x + Math.cos(a) * 2, 16, z + Math.sin(a) * 2], [x + Math.cos(a) * 2.4, 20, z + Math.sin(a) * 2.4], [x + Math.cos(a + 1) * 0.8, 24 + (i % 3) * 3, z]], (u) => 1.7 * (1 - u), { sides: 6, seg: 6, col: [1, 0.42, 0.09, 1], mat: [MAT.glow, 1, 0.9, 0.6] }); } }
   // Buttresses, a string course, and the hall's own roof behind the wall.
-  for (const x of [-118, -92, 92, 118]) m.box(x - 5, -6, -gy - 6, x + 5, 58, -gy + 8, { col: STONE, taper: 0.18 });
-  for (const e of [-1, 1]) m.box(Math.min(e * 30, e * 144), 52, -gy - 2, Math.max(e * 30, e * 144), 55, -gy + 2.2, { col: STONE, under: true });
-  m.box(-66, 0, -2520, 66, 128, -2400, { col: STONE }); for (let i = -3; i <= 3; i += 1) m.box(i * 19 - 6, 128, -2402, i * 19 + 6, 138, -2396, { col: STONE }); for (const x of [-38, 0, 38]) slit(m, x, 92, -2400, 5, 18, "z", undefined, 0.35);
+  for (const x of [-118, -92, 92, 118]) m.box(x - 5, -6, -gy - 6, x + 5, 58, -gy + 8, { wall: true, col: STONE, taper: 0.18 });
+  for (const e of [-1, 1]) m.box(Math.min(e * 30, e * 144), 52, -gy - 2, Math.max(e * 30, e * 144), 55, -gy + 2.2, { wall: true, col: STONE, under: true });
+  m.box(-66, 0, -2520, 66, 128, -2400, { wall: true, col: STONE }); for (let i = -3; i <= 3; i += 1) m.box(i * 19 - 6, 128, -2402, i * 19 + 6, 138, -2396, { wall: true, col: STONE }); for (const x of [-38, 0, 38]) slit(m, x, 92, -2400, 5, 18, "z", undefined, 0.35);
   return m;
 }
 /** A raven on the wing. */
