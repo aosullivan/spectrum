@@ -4,7 +4,7 @@
 import { LOOK, sixteenBit } from "@/lib/rpg/look";
 import { Mist, type Ghost } from "@/lib/rpg/mist";
 import { K, PALETTE_RGB, T, dimTable, type PaletteTable } from "@/lib/rpg/palette";
-import { EDGE_DARK, EDGE_LIGHT, EDGE_MID, PANE0, PANE_N, INKS, MIX0, compose, mapInk, type InkMap } from "@/lib/rpg/sixteen";
+import { EDGE_DARK, EDGE_LIGHT, EDGE_MID, PANE0, PANE_N, INKS, MIX0, compose, mapInk, type Glow, type InkMap } from "@/lib/rpg/sixteen";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
 
 export { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W };
@@ -212,6 +212,7 @@ export class Screen {
     this.veil = 0;
     this.glazed = false;
     this.haunted = false;
+    this.glows.length = 0;
     this.horizonRow.fill(HORIZON);
   }
 
@@ -577,10 +578,63 @@ export class Screen {
     return this.mist;
   }
 
+  /** What is in the picture that goes about with a light of its own. */
+  private readonly glows: Glow[] = [];
+  /** Copies of the picture for them, kept to be used again. */
+  private readonly behinds: Uint16Array[] = [];
+
+  /**
+   * A painted figure, made bigger or smaller by the nearest pixel and by nothing
+   * else: no stipple close to, no vote far off, so that it is as sharp as it was
+   * painted. (bx, by) is the middle of the foot of the whole cell. With `glow`
+   * it lights what is round it, by as much of it as can be seen.
+   */
+  blitNearest(
+    spr: Sprite,
+    bx: number,
+    by: number,
+    dw: number,
+    dh: number,
+    depth: Float32Array | null,
+    z: number,
+    inks: InkMap | null,
+    glow?: Omit<Glow, "at" | "whole" | "behind">,
+  ): void {
+    const w = Math.max(1, Math.round(dw));
+    const h = Math.max(1, Math.round(dh));
+    const x0 = Math.round(bx - w / 2);
+    const y0 = Math.round(by - h);
+    const at: number[] = [];
+    let whole = 0;
+    // A few hundred of its pixels say as well as all of them how much of it is hidden.
+    const some = Math.max(1, Math.round(Math.sqrt((w * h) / 900)));
+    for (let dy = 0; dy < h; dy++) {
+      const py = y0 + dy;
+      const row = Math.min(spr.h - 1, Math.floor(((dy + 0.5) * spr.h) / h)) * spr.w;
+      for (let dx = 0; dx < w; dx++) {
+        const colour = spr.data[row + Math.min(spr.w - 1, Math.floor(((dx + 0.5) * spr.w) / w))];
+        if (colour === T) continue;
+        const px = x0 + dx;
+        const counts = glow !== undefined && dx % some === 0 && dy % some === 0;
+        if (counts) whole++;
+        if (px < 0 || px >= SCREEN_W || py < 0 || py >= HUD_TOP) continue;
+        if (depth && depth[px] < z) continue;
+        const i = py * SCREEN_W + px;
+        if (this.groundZ && z > 0 && this.groundZ[i] < z - this.groundSlack) continue;
+        this.fb[i] = inks ? inks[colour] : colour;
+        if (counts) at.push(i);
+      }
+    }
+    if (!glow || at.length === 0) return;
+    const behind = (this.behinds[this.glows.length] ??= new Uint16Array(SCREEN_W * HUD_TOP));
+    behind.set(this.fb.subarray(0, behind.length));
+    this.glows.push({ ...glow, at, whole, behind });
+  }
+
   /** The picture as it will be seen, four bytes a pixel. */
   resolve(out: Uint8ClampedArray): void {
     if (sixteenBit()) {
-      compose(this.fb, this.palette, this.glazed ? this.under : null, this.haunted ? this.mist : null, out);
+      compose(this.fb, this.palette, this.glazed ? this.under : null, this.haunted ? this.mist : null, this.glows, out);
       return;
     }
     for (let i = 0; i < this.fb.length; i++) {

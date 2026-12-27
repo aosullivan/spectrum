@@ -7,6 +7,7 @@
     "worktree": "node scripts/worktree.mjs",
     "build": "next build",
     "build:rpg-art": "node scripts/build-rpg-pixel-art.mjs",
+    "build:rpg-wraith": "node scripts/build-rpg-wraith.mjs",
     "start": "next start",
     "lint": "eslint"
   },

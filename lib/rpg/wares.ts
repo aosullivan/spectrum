@@ -20,8 +20,8 @@ export interface Ware {
 }
 
 /**
- * Dearest last. What the gold mark brings him in is about 90 by level 4, 315 by
- * 8, 670 by 12, 1000 by 16 and 1800 in all, so it is a while before he can have
+ * Dearest last. What the gold mark brings him in is about 90 by level 3, 315 by
+ * 5, 670 by 7, 1000 by 10 and 1800 in all, so it is a while before he can have
  * the next of them, and there is some over for whatever else is to be sold.
  */
 export const WARES: readonly Ware[] = [

@@ -16,13 +16,13 @@ WL.scenes.goblins = (E) => {
   return s;
 };
 // The two who can be spoken to, side by side on quest.html: ?scene=folk&t=4&hud=0
-// `who` picks one, `from` turns them, `far`, `up`, `aim` and `fov` are the eye, `say=1` has them talking, `fine` is how closely they are made.
+// `who` picks one, `from` turns them, `far`, `up`, `aim` and `fov` are the eye, `say=1` has them talking, `fine` is how closely they are made; `face=aa:1,smile:0.5` puts a face on whoever has a real one (visage.js).
 WL.scenes.folk = (E) => {
   const q = new URLSearchParams(location.search), s = WL.scenes.glide(E), n = (k, d) => Number(q.get(k) ?? d), F = WL.folk, who = (q.get("who") ?? "innkeeper,warden").split(","), [x0, y0] = (q.get("spot") ?? "4,560").split(",").map(Number), look = n("look", 0.6), far = n("far", 60), gap = n("gap", 26), f = [Math.sin(look), Math.cos(look)], H = (x, z) => WL.heightAt(E.inFine(s, x, -z) ? s.fine : s.far, x, z);
   const them = who.map((w) => WL.people.figures[w](E)), go = s.go; s.at(x0, y0, look); go(0, 0); s.go = undefined; s.things = s.things.filter((t) => !t.his); s.see = null; const eye = [x0, H(x0, -y0) + n("up", 20), -y0];
   s.update = (t) => {
     go(0, t); s.see = null; s.hud = { ...s.hud, told: null };
-    s.skins = them.flatMap((b, i) => { const a = (i - (them.length - 1) / 2) * gap, x = x0 + f[0] * far + f[1] * a, y = y0 + f[1] * far - f[0] * a, p = { at: [x, H(x, -y), -y], yaw: look + Math.PI + n("from", 0), height: { warden: 24, hermit: 27, nomad: 27 }[who[i]] ?? 25, talking: n("say", 0) > 0, away: n("away", 40), ground: H }; let o; for (let k = 40; k >= 0; k--) o = b.draw({ ...p, t: t - k / 30, to: p.yaw + n("turn", 0) }); return o ?? []; });
+    s.skins = them.flatMap((b, i) => { const a = (i - (them.length - 1) / 2) * gap, x = x0 + f[0] * far + f[1] * a, y = y0 + f[1] * far - f[0] * a, p = { at: [x, H(x, -y), -y], yaw: look + Math.PI + n("from", 0), height: { warden: 24, hermit: 27, nomad: 27 }[who[i]] ?? 25, talking: n("say", 0) > 0, away: n("away", 40), ground: H }; let o; for (let k = 40; k >= 0; k--) o = b.draw({ ...p, t: t - k / 30, to: p.yaw + n("turn", 0) }); if (o && q.has("face")) o[0].face = Object.fromEntries(q.get("face").split(",").map((v) => v.split(":")).map(([k, v]) => [k, Number(v)])); return o ?? []; });
     s.cam = { eye, at: [x0 + f[0] * far, H(x0 + f[0] * far, -y0 - f[1] * far) + n("aim", 13), -y0 - f[1] * far], fov: n("fov", 40), focus: far };
   };
   return s;

@@ -3,11 +3,14 @@ import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../../", import.meta.url)), ts = createRequire(root)("typescript");
-/** `entries` are module names under lib/rpg; the script leaves `name` on the window with a function on it that gives back any one of them. */
-export function pack(name, entries, about) {
+/**
+ * `entries` are module names under lib/rpg; the script leaves `name` on the window with a function on it that gives back any one of them.
+ * `instead` has what to put in place of a module the page has no use for.
+ */
+export function pack(name, entries, about, instead = {}) {
   const seen = new Map();
   const add = (id) => {
-    if (seen.has(id)) return; const file = `${root}${id}.ts`; if (!existsSync(file)) throw new Error(`no ${id}.ts`);
+    if (seen.has(id)) return; if (instead[id]) { seen.set(id, instead[id]); return; } const file = `${root}${id}.ts`; if (!existsSync(file)) throw new Error(`no ${id}.ts`);
     const out = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, removeComments: true, verbatimModuleSyntax: false, isolatedModules: true } }).outputText;
     seen.set(id, ""); const js = out.replace(/require\("([^"]+)"\)/g, (_, m) => { if (!m.startsWith("@/")) throw new Error(`${id} wants ${m}`); add(m.slice(2)); return `need("${m.slice(2)}")`; }); seen.set(id, js);
   };

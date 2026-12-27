@@ -22,7 +22,10 @@ import { ODDS_INK } from "@/lib/rpg/text";
 import { sculpt, type Stance } from "@/lib/rpg/sculpt";
 import { isRock, leafOf, scenerySprite } from "@/lib/rpg/woods";
 import { sceneryMap } from "@/lib/rpg/scenery";
-import { mixInk } from "@/lib/rpg/sixteen";
+import { MIX0, WRAITH0, mixInk } from "@/lib/rpg/sixteen";
+import { cellOf, wayRound } from "@/lib/rpg/painted";
+import type { Act } from "@/lib/rpg/wraithact";
+import { WRAITH_RGB } from "@/lib/rpg/wraith-art.generated";
 import { B, BB, BC, BG, BM, BR, BW, BY, C, K, PALETTE_N, PALETTE_RGB, R, RAMP_G0, T, W } from "@/lib/rpg/palette";
 import {
   HORIZON,
@@ -155,6 +158,22 @@ const frosted = (() => {
   return map;
 })();
 const FLASH = { hurt: lightUp(BW), glint: lightUp(BY), held: frosted };
+/** The same for what is painted in inks of its own: its three darkest are the outline. */
+const onPainted = (to: (light: number) => number) => {
+  const map = Uint16Array.from({ length: MIX0 }, (_, i) => i);
+  WRAITH_RGB.forEach((hex, i) => {
+    const c = parseInt(hex, 16);
+    map[WRAITH0 + i] = i < 3 ? WRAITH0 + i : to((c >> 16) * 0.3 + ((c >> 8) & 255) * 0.55 + (c & 255) * 0.15);
+  });
+  return map;
+};
+const FLASH_PAINTED = {
+  hurt: onPainted(() => BW),
+  glint: onPainted(() => BY),
+  held: onPainted((l) => (l < 46 ? B : l < 90 ? BB : l < 150 ? BM : BW)),
+};
+/** How wide a painted figure is for its height, with its cell left out of it. */
+const PAINTED_ASPECT = 0.6;
 
 export interface Billboard {
   x: number;
@@ -193,6 +212,8 @@ export interface Billboard {
   highlight?: boolean;
   /** An attack being drawn back or let go, for figures that can pose. */
   stance?: Stance;
+  /** What it is doing, if there is a painted sheet of it: that is drawn, and `sprite` is not. */
+  act?: Act;
   /** Lit up all over for a moment: just hurt, or about to strike. */
   flash?: "hurt" | "glint" | "held";
   /** Stopped at this moment: it does not breathe or sway. */
@@ -271,6 +292,8 @@ export function collectBillboards(
     mirror?: boolean;
     /** Screen pixels between the foot line and the surface it hovers over. */
     hoverPx?: number;
+    /** The cell of its sheet, and how many of its pixels are under its foot and how many tall it stands. */
+    painted?: { cell: Sprite; below: number; tall: number; light: number; flat: number };
   }[] = [];
   const doors: SpriteDraw[] = [];
 
@@ -330,7 +353,7 @@ export function collectBillboards(
     const side = sunSide(it.x, it.y, ex, ey);
     // The redrawn cast is made to measure: this size, this side, this moment.
     // Each is offset by its own height so a pack does not march in step.
-    const figure = redrawn(it.sprite, it.frames !== undefined);
+    const figure = it.act ? undefined : redrawn(it.sprite, it.frames !== undefined);
     const wood = it.scenery && lowSun() ? scenerySprite(it.sprite, h, side) : null;
     if (figure) {
       sprite = sculpt(figure, Math.min(h, 200), side, rimInk(), (it.stopped ?? t) + it.height * 1.37, it.stance);
@@ -380,6 +403,7 @@ export function collectBillboards(
       flash: it.flash,
       mirror: it.mirror,
       hoverPx: ((it.elevate ?? 0) * FOCAL) / zDraw,
+      painted: it.act && paintedAs(it.act, dx, dy, eyeY / zDraw, it.stopped ?? t),
     });
   }
 
@@ -393,7 +417,7 @@ export function collectBillboards(
   // reached; otherwise the HUD hides more of it and creates false shrinkage.
   const footOf = (it: (typeof drawn)[number]) =>
     it.framedAtHud ? Math.max(it.h + 2, Math.min(it.baseY, HUD_TOP)) : Math.min(it.baseY, lowest);
-  const widthOf = (it: (typeof drawn)[number]) => (it.h * it.sprite.w) / it.sprite.h;
+  const widthOf = (it: (typeof drawn)[number]) => it.h * (it.painted ? PAINTED_ASPECT : it.sprite.w / it.sprite.h);
   const standing = drawn.map((it) => {
     const w = widthOf(it);
     const footY = footOf(it);
@@ -449,7 +473,7 @@ export function collectBillboards(
         // a sparse dither so it reads as light on the surface rather than
         // as a second creature. A hovering thing's image starts below the
         // surface by the same (squashed) gap it floats above it.
-        if (it.mirror) {
+        if (it.mirror && !it.painted) {
           const squash = 0.55;
           const surfaceY = it.baseY + (it.hoverPx ?? 0);
           const rh = it.h * squash;
@@ -478,7 +502,18 @@ export function collectBillboards(
           s.blitLit(it.wood, it.screenX, footY, w, it.h, it.sunSide, light.rim, light.map, depth, it.z);
           return;
         }
-        if (it.ghost) {
+        if (it.painted) {
+          const { cell, below, tall, light, flat } = it.painted;
+          const k = it.h / tall;
+          s.blitNearest(
+            cell, it.screenX, footY + below * k, cell.w * k, cell.h * k, depth, it.z,
+            it.flash ? FLASH_PAINTED[it.flash] : null,
+            {
+              x: it.screenX, y: footY - it.h * 0.55, footY: footY + (it.hoverPx ?? 0), power: light,
+              reach: it.h * 1.5 + 4, poolX: it.h * 2.1 + 4, poolY: (it.h * 2.1 + 4) * flat,
+            },
+          );
+        } else if (it.ghost) {
           drawGhost(s, it.sprite, it.screenX, footY, it.h, it.ghost, it.there ?? 1, t, depth, it.z, it.flash ? FLASH[it.flash] : null);
         } else {
           s.blitScaled(
@@ -495,14 +530,22 @@ export function collectBillboards(
             inks,
           );
         }
-        if (it.energy !== undefined) {
-          drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
-        }
-        if (it.mark) drawMark(s, it.screenX, footY - it.h - 5, w, it.mark, it.energy !== undefined);
+        // Clear of its horns, which it tosses about.
+        const over = footY - it.h - 5 - (it.painted ? 2 + it.h * 0.07 : 0);
+        if (it.energy !== undefined) drawEnergyBar(s, it.screenX, over, w, it.energy);
+        if (it.mark) drawMark(s, it.screenX, over, w, it.mark, it.energy !== undefined);
       },
     };
   });
   return doors.length > 0 ? [...standing, ...doors] : standing;
+}
+
+/** The cell of a sheet that shows it from where the eye is, (dx, dy) from it; `slope` is how steeply that looks down. */
+function paintedAs(act: Act, dx: number, dy: number, slope: number, t: number) {
+  const { cell, sheet } = cellOf(act, wayRound(act.faceX, act.faceY, dx, dy));
+  // It burns as a flame does, and never quite evenly.
+  const burns = 0.94 + 0.04 * Math.sin(t * 7.3) + 0.02 * Math.sin(t * 17.9);
+  return { cell, below: sheet.below, tall: sheet.tall, light: act.light * burns, flat: Math.max(0.16, Math.min(0.5, slope)) };
 }
 
 /**

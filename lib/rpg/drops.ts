@@ -60,10 +60,10 @@ const GILDED = 0.35;
 /** The chance of a scroll from one that goes about alone, and from any other big one. */
 const LONE_READS = 0.35;
 const BIG_READS = 0.08;
-/** A lair he has cleared before has this much of what gold it had, and no scrolls. */
+/** What he has killed before has this much of what gold it had. */
 const STALE_GOLD = 0.25;
 /** What there is on one of so `tough` and such a `level`, with luck anywhere from 0 to 1. */
-const goldOn = (tough: number, level: number, luck: number) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 10.4);
+const goldOn = (tough: number, level: number, luck: number) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 6);
 
 /** Half of one, and a little over: what a bolt cannot get past. */
 const KEG_WIDE = 9;
@@ -130,10 +130,11 @@ export class Drops {
    * was, and for hearts how badly he needs one. What a flame killed leaves no
    * other, or one would pay for the next for ever; and nor does the last of a
    * fight, when there is nobody left for it (`more` is that there is somebody).
-   * `stale` is out of a lair he has cleared before. It gives back what scroll there was on it, if any that
+   * `stale` is out of a lair he has cleared before, and has no scroll; `again` is one that he has killed
+   * before, there or anywhere, and has less gold. It gives back what scroll there was on it, if any that
    * he `reads`, which is the satchel's to lay down.
    */
-  slain({ x, y, kind, tough, level, byFlame, lone }: Omit<Kill, "pack">, stale: boolean, more: boolean, life: number, reads: (s: Spell) => boolean, her: { x: number; y: number }, t: number): Spell | null {
+  slain({ x, y, kind, tough, level, byFlame, lone }: Omit<Kill, "pack">, stale: boolean, again: boolean, more: boolean, life: number, reads: (s: Spell) => boolean, her: { x: number; y: number }, t: number): Spell | null {
     this.dry++;
     const own = CARRIES[kind];
     const big = tough > COMMON;
@@ -145,7 +146,7 @@ export class Drops {
     else if (big && this.roll() < likelier(tough) && (life < HURT || this.roll() < SPARED)) this.drop("heart", x, y, her, t);
     if (!big) return null;
     if (lone || great || this.roll() < (own === "gold" ? GREEDY : GILDED)) {
-      this.drop("gold", x, y, her, t, Math.max(1, Math.round(goldOn(tough, level, this.roll()) * (stale ? STALE_GOLD : 1))));
+      this.drop("gold", x, y, her, t, Math.max(1, Math.round(goldOn(tough, level, this.roll()) * (again ? STALE_GOLD : 1))));
     }
     if (stale || own === "gold" || !reads(own)) return null;
     return this.roll() < (lone ? LONE_READS : great ? 1 : BIG_READS) ? own : null;
@@ -245,6 +246,11 @@ export class Drops {
       return false;
     });
     return got;
+  }
+
+  /** All the gold that lies about. */
+  gold(): number {
+    return this.list.reduce((all, d) => all + (d.what === "gold" ? d.worth : 0), 0);
   }
 
   /** Whether there is a heart under her feet. */

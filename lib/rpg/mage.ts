@@ -48,7 +48,7 @@ const LUNGE = 170;
 
 /** How far past full hearts can take her at the first level, and at the most, which is from FULLEST on. */
 const PAST_FULL = [0.1, 0.9] as const;
-const FULLEST = 34;
+const FULLEST = 22;
 
 export interface Held {
   forward: boolean;

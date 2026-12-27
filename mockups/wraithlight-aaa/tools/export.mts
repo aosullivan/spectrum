@@ -16,6 +16,7 @@ import { BONES_POS, FORT_POS, FROST_POS, HOLLOW_POS, LASTPOST_POS, LOOKOUT_POS, 
 import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
 import { FORT_BOXES, WATCHTOWER_BOXES } from "@/lib/rpg/ruins";
 import { BORDERS } from "@/lib/rpg/borders";
+import { WRAITH } from "@/lib/rpg/wraith-art.generated";
 // @ts-ignore
 import { pack } from "./pack.mjs";
 
@@ -96,7 +97,9 @@ put("south", "Taken from lib/rpg by tools/export.mts: the ground from the keep t
   }); }
 
 // The game itself, all of it that runs without a page: who is where, who sees whom, what a blow does, and its sounds.
-const { modules, text } = pack("RPG", ["game", "sound", "voices", "footing", "projection"], "Made by tools/export.mts out of lib/rpg. Change that, not this.");
+const { modules, text } = pack("RPG", ["game", "sound", "voices", "footing", "projection"], "Made by tools/export.mts out of lib/rpg. Change that, not this.",
+  // The painted wraith is two thirds of a megabyte, and the page has a wraith of its own.
+  { "lib/rpg/wraith-art.generated": `exports.WRAITH_RGB = []; exports.WRAITH = ${JSON.stringify({ acts: Object.fromEntries(Object.entries(WRAITH.acts).map(([k, a]) => [k, { frames: a.frames, seconds: a.seconds }])) })};` });
 writeFileSync(here("../data/rpg.js"), text);
 console.log("rpg", modules.length, "modules", (text.length / 1e6).toFixed(2) + " MB");
 

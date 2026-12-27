@@ -1,5 +1,5 @@
 // The odd one out on its own. When there is one, what it is, where it is put down and how strong it is are all the game's
-// (lib/rpg/strays.ts, combat.ts): none before he is level 3, but in hard country at any time, and never more than one. This
+// (lib/rpg/strays.ts, combat.ts): none before he is level 2, but in hard country at any time, and never more than one. This
 // keeps it out of what is not in the game's own map, says when it has seen him, and gives it a look of its own. Load it before
 // fight.js. `WL.strays.on = false` and there are none, which is how the checks of everything else are played.
 "use strict";

@@ -98,4 +98,5 @@ WL.waste.sets.push(({ near, two, T, H, E, s }) => {
   // A light in the helm of him that falls on the slabs, and the light of their fire on all they have.
   WL.waste.lit.push((s, t, x, y) => { const a = Math.hypot(x - A.x, y - A.y), b = Math.hypot(x - B.x, y - B.y); fire.hidden = b > 1300; ring.hidden = logs.hidden = b > 700; fire.glow = 1 + 0.14 * Math.sin(t * 11) + 0.1 * Math.sin(t * 27); if (a < 420) s.lights.splice(2, 0, { at: [A.x - 6, za + 25, -A.y], r: 46, col: [0.25, 0.65, 1], k: 5 + 0.8 * Math.sin(t * 1.7), fog: 0.5 }); if (b < 600) s.lights.splice(2, 0, { at: [B.x, zb + 13, -B.y], r: 150, col: [1, 0.46, 0.14], k: 30 + 4 * Math.sin(t * 9) + 3 * Math.sin(t * 23), fog: 0.5 }); });
 });
+WL.waste.cart = cart;   // and another of the same on the moor (bands.js)
 })();

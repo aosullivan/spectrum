@@ -137,13 +137,14 @@ class Engine {
   /** `scene.skins`: who is about, the joints of each, and the parts he is made of. */
   drawSkins(scene, vp, casc) {
     const gl = this.gl, shadow = casc !== undefined; if (!scene.skins?.length || casc > 1) return; this.use(this.prog(shadow ? "skinDepth" : "skin", S.SKIN_V, shadow ? S.DEPTH_F : S.SKIN_F), vp && { uVP: vp });
-    if (!shadow) WL.missing = 0;
+    if (!shadow) WL.missing = 0; let faces = null;   // those with a real one (visage.js) are drawn after the rest
     for (const a of scene.skins) {
       // Whoever is about is asked for: roughly if there is nothing of him yet, and finely once there is.
       const rough = a.cast ?? a.parts, late = (l) => !!l[0]?.late, some = late(rough), parts = shadow || (a.cast && late(a.parts)) ? rough : a.parts;
       if (!shadow && WL.ask) { const eye = this.common.uEye, far = Math.hypot(a.bones[12] - eye[0], a.bones[14] - eye[2]), g = rough[0]; if (g?.name && (some || far < 700)) WL.ask(g.name, some ? g.fine : 1, far); if (!a.hidden && parts !== a.parts) WL.missing++; }
       if (some || (shadow ? a.noShadow : a.hidden)) continue; this.set("uBone", a.bones); this.set("uTrail", a.trail ?? [0, 0, 0]); if (!shadow) { this.set("uHit", a.hit ?? [0, 0, 1, 0]); this.set("uSkin", a.skin ?? [1, 1, 1]); this.set("uCloth", a.cloth ?? [1, 1, 1]); this.set("uSee", scene.see ?? [0, 0, 0, 0]); }
-      for (const g of parts) { gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); } }
+      for (const g of parts) { if (g.real && !shadow) { (faces ??= []).push([a, g]); continue; } gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0); } }
+    if (faces) WL.visage.draw(this, faces, scene);
   }
   /** Sparks, smoke and rings: twelve numbers to each, filled in again every frame. Where and how big; colour; what kind, which way up, and one more. */
   drawPuffs(f, n) {
