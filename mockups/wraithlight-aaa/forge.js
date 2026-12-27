@@ -12,8 +12,8 @@ const word = document.getElementById("opening"), t0 = performance.now(); let beg
 /** For a picture only the first few frames are ever drawn, so there everybody is made before it begins. */
 const posed = /[?&](t|scene|bench|cam)=/.test(location.search), key = (name, fine) => name + " " + fine, known = new Set(WORK.map((q) => key(...q)));
 const begin = () => { if (begun) return; begun = true; const s = document.createElement("script"); s.src = "main.js"; s.onload = () => requestAnimationFrame(() => requestAnimationFrame(uncover)); document.body.append(s); };
-/** The word comes off when nobody in the picture is still to come, or after some seconds whatever happens. */
-const uncover = () => { if (WL.missing && performance.now() - t0 < 6000) requestAnimationFrame(uncover); else word?.remove(); };
+/** The word comes off when nobody in the picture is still to come and the walls have their surfaces, or after some seconds whatever happens. */
+const uncover = () => { if ((WL.missing || WL.surfaces?.due) && performance.now() - t0 < 6000) requestAnimationFrame(uncover); else word?.remove(); };
 /** What is said to the other core: everything that was kept, and then how to answer. It says it is there before it reads the rest. */
 const said = () => `"use strict"; self.postMessage(0); self.window = self; self.WL = { parts: [], moulds: {}, cast: new Map(), part: (f) => f(), mould: (n, f) => ((WL.moulds[n] = f), f), people: { figures: {} } };\n${WL.parts.map((f) => `(${f})();`).join("\n")}
 const flat = (m, give) => { const o = { v: new Float32Array(m.v), i: new Uint32Array(m.i) }; give.push(o.v.buffer, o.i.buffer); if (m.edge) o.edge = m.edge; if (m.kit) { o.kit = {}; for (const k in m.kit) o.kit[k] = flat(m.kit[k], give); } return o; };
