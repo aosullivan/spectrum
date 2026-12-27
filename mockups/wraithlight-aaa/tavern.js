@@ -84,11 +84,9 @@ const at = (x, z) => ({ x: MID + x / K, y: MID - z / K }), TABLES = [[-38, 30], 
 }
 
 // ------------------------------------------------------------------ the room, about the middle of it, with the door to the south
-const OAK = [0.13, 0.072, 0.038], wood = (k = 1, c = OAK) => ({ col: q4(c, k), mat: [MAT.wood, 0.72, 0, 0] }), dye = (c, k = 1) => ({ col: q4(c, k), mat: [MAT.wood, 0.55, 0, 0] }), GILT = { col: [0.95, 0.58, 0.16, 1], mat: [MAT.gold, 0.3, 0, 0] }, COPPER = { col: [0.85, 0.3, 0.12, 1], mat: [MAT.gold, 0.28, 0, 0] }, TEAL = [0.035, 0.17, 0.18], CREAM = [0.72, 0.6, 0.4], BRICK = [0.4, 0.14, 0.075], STONE = [0.34, 0.31, 0.29], glaze = (c, k = 1) => ({ col: q4(c, k), mat: [MAT.plain, 0.16, 0.22, 0] }), GLOW = (c, k) => ({ col: [...c, 1], mat: [MAT.glow, 0.3, k, 0] });
+const OAK = [0.13, 0.072, 0.038], wood = (k = 1, c = OAK) => ({ col: q4(c, k), mat: [MAT.wood, 0.72, 0, 0] }), dye = (c, k = 1) => ({ col: q4(c, k), mat: [MAT.wood, 0.55, 2, 0] }), GILT = { col: [0.95, 0.58, 0.16, 1], mat: [MAT.gold, 0.3, 0, 0] }, COPPER = { col: [0.85, 0.3, 0.12, 1], mat: [MAT.gold, 0.28, 0, 0] }, TEAL = [0.035, 0.17, 0.18], CREAM = [0.72, 0.6, 0.4], BRICK = [0.4, 0.14, 0.075], STONE = [0.34, 0.31, 0.29], glaze = (c, k = 1) => ({ col: q4(c, k), mat: [MAT.plain, 0.16, 0.22, 0] }), GLOW = (c, k) => ({ col: [...c, 1], mat: [MAT.glow, 0.3, k, 0] });
 const WARES = [[0.03, 0.14, 0.36], [0.5, 0.05, 0.05], [0.7, 0.4, 0.05], [0.05, 0.28, 0.16], [0.72, 0.62, 0.44], [0.3, 0.08, 0.32], [0.04, 0.3, 0.34]];
-/** The grain goes up whatever is made with `box`; a board has it along, so each side of one that is longer than it is high is turned. */
-const along = (m, from) => { for (let i = from; i + 3 < m.p.length / 3; i += 4) if (m.m[i * 4] === MAT.wood && m.u[i * 2 + 4] > m.u[i * 2 + 5]) for (let k = i; k < i + 4; k++) [m.u[k * 2], m.u[k * 2 + 1]] = [m.u[k * 2 + 1], m.u[k * 2]]; return m; };
-const boards = (m) => { const box = m.box; m.box = (...a) => { const i = m.p.length / 3, o = box.apply(m, a); along(m, i); return o; }; return m; }, fresh = () => boards(new G.Mesh()), beam = (m, ...a) => { const i = m.p.length / 3; beamed(m, ...a); along(m, i); }, onWall = (m, k, d, make) => walled(m, k, d, (t) => make(boards(t)));
+const fresh = () => new G.Mesh(), beam = beamed, onWall = walled;
 /** The inside of a wall: `s` along it, `y` up it, and out from it into the room. */
 const inner = (m, k, make) => onWall(m, (k + 2) % 4, -HALF, make);
 /** Windows, by which wall and how far along it, as somebody inside has them. */

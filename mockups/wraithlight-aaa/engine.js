@@ -70,7 +70,7 @@ class Engine {
     this.spTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.spTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, 1024, 1024); cmp(gl.TEXTURE_2D); this.spFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.spFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.spTex, 0);
   }
   bake() {
-    const gl = this.gl, n = 1024, t = (this.det = gl.createTexture()); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, n, n, 4);
+    const gl = this.gl, n = 1024, t = (this.det = gl.createTexture()); gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, n, n, WL.layers ?? 4);
     const f = gl.createFramebuffer(), P = this.prog("bake", S.QUAD, S.BAKE); gl.useProgram(P.p); gl.bindVertexArray(this.empty); gl.viewport(0, 0, n, n); gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, f); for (let i = 0; i < 4; i++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t, 0, i); gl.uniform1f(P.u.uL.at, i); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR); if (this.aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);

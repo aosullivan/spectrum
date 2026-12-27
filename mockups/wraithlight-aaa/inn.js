@@ -40,7 +40,7 @@ function yard(f) {
 /** Beside the road, for whoever is coming up it: a post, an arm, and a gilt moon on a blue board. */
 function board(f) {
   const m = new G.Mesh(); m.box(-2, -8, -2, 2, 52, 2, wood(1.2)); m.tube([[0, 52, 0], [0, 54, 0], [0, 57, 0]], (u) => 2.7 * (1 - u) + 0.1, { sides: 4, seg: 1, ...wood(0.8) }); m.box(-24, 46, -1.2, 2, 48.4, 1.2, wood(1.2)); beam(m, [-1, 35, 0], [-12, 46, 0], 1.8, 1.8, wood(1)); for (const x of [-20, -7]) line(m, [x, 46, 0], [x, 42, 0], 0, 0.3, IRON, 2);
-  m.box(-23, 25, -0.9, -4, 42, 0.9, { col: [0.045, 0.09, 0.26, 1], mat: [MAT.wood, 0.7, 0, 0] }); for (const [a, b, c, d] of [[-24, 24, -3, 25.4], [-24, 41.6, -3, 43], [-24, 24, -22.6, 43], [-4.4, 24, -3, 43]]) m.box(a, b, -1.4, c, d, 1.4, wood(1.6));
+  m.box(-23, 25, -0.9, -4, 42, 0.9, { col: [0.045, 0.09, 0.26, 1], mat: [MAT.wood, 0.7, 2, 0] }); for (const [a, b, c, d] of [[-24, 24, -3, 25.4], [-24, 41.6, -3, 43], [-24, 24, -22.6, 43], [-4.4, 24, -3, 43]]) m.box(a, b, -1.4, c, d, 1.4, wood(1.6));
   for (const e of [-1, 1]) { const N = n(22, f, 9); m.grid(2, N, (u, v) => { const a = mix(-2.1, 2.1, v), R = 6.2, o = [Math.cos(a + Math.PI) * R, Math.sin(a + Math.PI) * R], q = Math.cos(a) * 3.4, i = [o[0] * 0.8 + 2.7 * Math.max(0, q / 3.4) + 1.1, o[1] * 0.86]; return [-13.2 + mix(o[0], i[0], u), 33.6 + mix(o[1], i[1], u), e * 1.2]; }, { flip: e < 0, ...GILT }); for (const [x, y, k] of [[-9.4, 36.5, 0.9], [-7.4, 31.4, 0.6]]) for (const a of [0, TAU / 8]) m.box(x - (a ? 0.25 : k), y - (a ? k : 0.25), e > 0 ? 0.9 : -1.3, x + (a ? 0.25 : k), y + (a ? k : 0.25), e > 0 ? 1.3 : -0.9, GILT); }
   return m;
 }

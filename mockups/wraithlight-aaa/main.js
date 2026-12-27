@@ -22,6 +22,6 @@
     const go = () => { if (window.FAILED) return; const k = Math.floor(i / each); if (k >= parts.length * 2) { const mid = (o) => { const v = E.log.filter((x) => x[0] === o).map((x) => x[1]).sort((a, b) => a - b); return +(v[v.length >> 1] ?? 0).toFixed(1); }; const all = mid(""); window.INFO = { size: w(), frameMs: all, costs: Object.fromEntries(parts.slice(1).map((p) => [p, +(all - mid(p)).toFixed(1)])), readings: E.log.length }; window.READY = true; return; } WL.off = parts[k % parts.length]; const t = performance.now() / 1000; s.update(t); E.render(s, s.cam, t, ...w()); if (i % each < 4) E.log.length && E.log.pop(); i++; requestAnimationFrame(go); };
     go();
   };
-  // A picture taken at once waits for the skin of whoever has some (visage.js).
-  const start = () => (q.has("bench") ? bench() : frame()); if (T !== null && WL.visage) WL.visage.all().then(start); else start();
+  // A picture taken at once waits for the skin of whoever has some (visage.js), and for the walls (surfaces.js).
+  const start = () => (q.has("bench") ? bench() : frame()); if (T !== null) Promise.all([WL.visage && WL.visage.all(), E.laid]).then(start); else start();
 })();
