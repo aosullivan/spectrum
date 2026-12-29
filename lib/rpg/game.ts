@@ -3,7 +3,7 @@
 // animation frame.
 
 import { makeDenizens, roam, type Denizen } from "@/lib/rpg/denizens";
-import { Fray, HOMES, LEVELS, STRAY, UNDER, fixedFor, isHunting, staffMeets, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
+import { actOf, Fray, HOMES, LEVELS, STRAY, UNDER, fixedFor, isHunting, staffMeets, poseOf, type Foe, type Outcome } from "@/lib/rpg/combat";
 import { Mage, TURN_RATE } from "@/lib/rpg/mage";
 import {
   BLAST_HARM,
@@ -42,7 +42,7 @@ import { inTown } from "@/lib/rpg/town";
 import { DOWSES, JARRED_FOR, RUNS_ON, WARES, keptAs, type WareId } from "@/lib/rpg/wares";
 import { WYRM, Wrath } from "@/lib/rpg/wyrm";
 import { TELL_OF_TOWER, TOLD_OF_TOWER, goalOf, goalsFrom, listed, type Goal, type Progress } from "@/lib/rpg/goals";
-import { atThisPace, CHARGES_AT, GATES, Gates, NEWS, STALE, askedFrom, gatesTo, inHandAt, leapsAt, learntBetween, levelOfErrand, mayBeAsked, odds, overHim, standing, upTo, wages, withErrand, type GateId } from "@/lib/rpg/levels";
+import { atThisPace, CHARGES_AT, GATES, Gates, NEWS, STALE, THIS_PACE, askedFrom, gatesTo, inHandAt, leapsAt, learntBetween, levelOfErrand, mayBeAsked, odds, overHim, standing, upTo, wages, withErrand, type GateId } from "@/lib/rpg/levels";
 import { BREAKS, FALLS, fallBy, outOfFall, resolveFall } from "@/lib/rpg/rockfall";
 import {
   actorInReach,
@@ -489,6 +489,8 @@ export class Game {
   private waves: Wave[] = [];
   /** The lairs she has cleared at least once. */
   private readonly cleared = new Set<string>();
+  /** Those he has killed before, by id: they come back when he falls, and are not worth as much again. */
+  private readonly taught = new Set<string>();
   /** What people have asked of her. */
   private readonly errands = new Errands((e) => this.fits(e));
   /** What is shut to him, and what has given way. */
@@ -679,7 +681,8 @@ export class Game {
       lying: this.satchel.ages(this.t),
       cleared: [...this.cleared],
       earned: this.mage.earned,
-      pace: 2,
+      pace: THIS_PACE,
+      taught: this.fray.foes.filter((f) => this.taught.has(f.id) && !this.cleared.has(f.pack)).map((f) => f.id),
       ...this.fray.toll(),
       errands: this.errands.standing(),
       awake: [...this.awake],
@@ -711,13 +714,14 @@ export class Game {
       if (w.id === this.waystone || (was.fires ? was.fires.includes(w.id) : w.by && was.seen.includes(w.by))) this.fires.add(w.id);
     }
     const dead = new Set(was.dead);
+    for (const id of was.taught ?? was.dead) this.taught.add(id);
     this.fray.resume(was.beaten, dead, this.t);
     was.awake.forEach((lit, i) => {
       if (lit && i < 3) this.awake[i] = true;
     });
     this.count();
     const { earned } = was;
-    this.mage.earned = Math.max(0, earned === undefined ? this.reckon() : was.pace ? earned : atThisPace(earned));
+    this.mage.earned = Math.max(0, earned === undefined ? this.reckon() : atThisPace(earned, was.pace ?? 1));
     // What he can read and has room for goes by that.
     this.satchel.resume(was.held, was.scrolls, was.lying, this.t);
     this.gold = Math.max(0, Math.floor(was.gold ?? 0));
@@ -1805,11 +1809,21 @@ export class Game {
     this.news.push("THE TINKER BY THE TOWN GATE TAKES GOLD");
   }
 
+  /** Gold comes to him, and is seen to off his left shoulder, where there is nothing in front of it. */
+  private pocket(worth: number): void {
+    const { fx, fy } = forward(this.cam.yaw);
+    this.grow(worth, this.cam.x + fx * 40 - fy * 26, this.cam.y + fy * 40 + fx * 26, this.stands());
+    this.cue("coins");
+  }
+
   /** What she has run over does what it does, there and then. */
   private snatch(dt: number): void {
     const more = this.fray.foes.some(isHunting);
     for (const f of this.fray.slain) {
-      const scroll = this.drops.slain(f, this.cleared.has(f.pack), more, this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
+      const stale = this.cleared.has(f.pack);
+      const scroll = this.drops.slain(f, stale, stale || this.taught.has(f.id), more, this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
+      // Not until now, or the first time would be taken for the second. There is always another stray.
+      if (!f.lone) this.taught.add(f.id);
       if (!scroll) continue;
       // A little to one side, or it would lie on top of what else there was.
       const at = clearOf(f.x, f.y, this.cam);
@@ -1824,10 +1838,7 @@ export class Game {
     this.drops.comeTo(this.cam.x, this.cam.y, room && !this.hunted(), dt, this.t);
     for (const { what, worth } of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
       if (what === "gold") {
-        const { fx, fy } = forward(this.cam.yaw);
-        // Off his left shoulder, where there is nothing in front of it.
-        this.grow(worth, this.cam.x + fx * 40 - fy * 26, this.cam.y + fy * 40 + fx * 26, this.stands());
-        this.cue("coins");
+        this.pocket(worth);
         continue;
       }
       if (what === "heart") {
@@ -1847,9 +1858,9 @@ export class Game {
   /** What she has killed goes to her account, by how much there was of it to be afraid of. */
   private study(): void {
     let { earned } = this.mage;
-    for (const { x, y, z, tough, pack, lone } of this.fray.slain) {
+    for (const { id, x, y, z, tough, pack, lone } of this.fray.slain) {
       // There is always another stray, so they are worth no more than an old lair is.
-      const stale = lone || this.cleared.has(pack);
+      const stale = lone || this.cleared.has(pack) || this.taught.has(id);
       earned += tough * (stale ? STALE : 1);
       // What there is next to nothing in is not worth holding up.
       if (!stale) this.gains.push({ x, y, z, worth: tough, at: this.t });
@@ -2000,7 +2011,10 @@ export class Game {
     // What she had cleared from about where she wakes does not wake with her.
     if (this.camp) this.fray.resume([], this.fray.near(this.cam.x, this.cam.y, CAMP_CLEAR, this.camp.dead), this.t);
     else this.fray.restore();
+    // Gold he had not got to yet comes with him: there will not be as much on whoever it was next time.
+    const won = this.drops.gold();
     this.drops.restore();
+    if (won) this.pocket(won);
     this.waves = [];
     this.word = null;
     this.wrath.soothe();
@@ -3215,6 +3229,7 @@ export class Game {
         there: f.there,
         stopped: f.state === "held" ? f.heldAt : undefined,
         stance: poseOf(f),
+        act: actOf(f, this.t),
         flash:
           f.smart > 0.05
             ? ("hurt" as const)

@@ -31,11 +31,11 @@ export const SPELLS: ReadonlyArray<{
 ];
 
 /** The level from which he can read each of them. */
-export const READS_AT = [1, 4, 7, 10] as const;
+export const READS_AT = [1, 3, 4, 6] as const;
 /** No more than this many of a colour, however strong he is. */
 export const MOST = 3;
 /** And how many of each he has room for, from which level. */
-const ROOM: ReadonlyArray<readonly [level: number, of: number]> = [[1, 1], [5, 2], [10, MOST]];
+const ROOM: ReadonlyArray<readonly [level: number, of: number]> = [[1, 1], [3, 2], [6, MOST]];
 
 /** How many of them somebody of `level` can read, from the first. */
 export const readsAt = (level: number): number => READS_AT.filter((at) => level >= at).length;

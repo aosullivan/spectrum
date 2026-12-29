@@ -49,12 +49,22 @@ function stand(E, D, F, clear) {
     things.push({ gpu: s.near.u, sway, noShadow: true, name: k }, { gpu: s.far.u, sway, noShadow: true, name: k }, { gpu: s.dark.u, sway, castOnly: true, maxCascade: 0 }, { gpu: s.dim.u, sway, castOnly: true, minCascade: 1, maxCascade: /fern|caps|fungi/.test(k) ? 1 : 2 });
   }
   const put = (q, rec) => { q.f.set(rec, q.n * 8); q.n++; };
-  const show = (eye, f, wide, sun) => {
+  /**
+   * How much there is to be seen of a stone, which is all of it or none. Anything else that comes between the eye and him
+   * has a hole worn in it to see him by; but a standing stone is as wide as the picture when it is that close, and most of the
+   * picture was the edge of the hole. It goes and comes back in a fifth of a second, and its shadow stays where it was.
+   */
+  const whole = (o, eye, see, dt) => {
+    const [x, y, z, h] = o.rec, wide = h * 0.2 * (/rock/.test(o.k) ? o.rec[7] * 2.6 : 1) + 13.5 + (o.gone ? 3 : 0), dx = see[0] - eye[0], dz = see[2] - eye[2], l2 = dx * dx + dz * dz || 1, u = clamp(((x - eye[0]) * dx + (z - eye[2]) * dz) / l2), way = u < 0.98 && Math.hypot(x - eye[0] - dx * u, z - eye[2] - dz * u) < wide && y + h > mix(eye[1], see[1], u) - 5;
+    o.gone = clamp((o.gone ?? 0) + (dt > 0 ? (way ? dt : -dt) / 0.2 : way ? 1 : -1)); return 1 - o.gone;
+  }, part = new Float32Array(8);
+  const show = (eye, f, wide, sun, see = null, dt = 0) => {
     for (const k in sets) for (const l in sets[k]) sets[k][l].n = 0;
     const sees = (dx, dz, pad) => { const on = dx * f[0] + dz * f[1]; return on > -pad && Math.abs(dx * f[1] - dz * f[0]) < Math.max(on, 0) * wide + pad; }, long = 1 / Math.tan(Math.asin(sun[1])), sl = Math.hypot(sun[0], sun[2]), sx = -sun[0] / sl, sz = -sun[2] / sl;
     for (const o of all) {
       const dx = o.rec[0] - eye[0], dz = o.rec[2] - eye[2], d = Math.hypot(dx, dz); if (d > o.far) continue; const s = sets[o.k];
-      if (sees(dx, dz, o.h * 0.8 + 6)) put(d < o.lod ? s.near : s.far, o.rec);
+      const k = see && d < 110 && /^(stone|rune|rock)/.test(o.k) ? whole(o, eye, see, dt) : 1;   // written into the one number that is only ever used to tell one stone from another
+      if (k > 0 && sees(dx, dz, o.h * 0.8 + 6)) { if (k < 1) { part.set(o.rec); part[6] = -(1 + Math.floor(k * 63)) - Math.min(0.999, o.rec[6]); } put(d < o.lod ? s.near : s.far, k < 1 ? part : o.rec); }
       if (d > 1700) continue; const L = Math.min(o.h * long, 480);
       let hits = false; for (let i = 0; i <= 3 && !hits; i++) hits = sees(dx + sx * L * i / 3, dz + sz * L * i / 3, 40 + L / 6); if (!hits) continue; put(s.dim, o.rec);
       const t = clamp(-(dx * sx + dz * sz), 0, L); if (Math.hypot(dx + sx * t, dz + sz * t) < 160) put(s.dark, o.rec);
@@ -121,29 +131,31 @@ WL.scenes.glide = (E, more) => {
   const dead = (pack) => him.foes.length > 0 && him.foes.filter((f) => f.pack === pack).every((f) => f.state === "dead"), road = him.foes.filter((f) => f.pack === "road"), mid = road.length ? { x: road.reduce((a, f) => a + f.homeX, 0) / road.length, y: road.reduce((a, f) => a + f.homeY, 0) / road.length } : { x: 150, y: 820 };
   const goals = [["Goblins by the road", mid, 0, "road"], ["The stone circle", P.circle, 95], ["The goblin camp", P.camp, 0, "camp"], WL.bones ? ["The graves", P.graves, 0, "graves"] : ["The graves", P.graves, 85], ...(WL.ravens && WL.rook ? [["The dead pines", P.rookery, 0, "rookery"]] : []), ...(WL.sands && WL.devils ? [["The great bones", WL.sands.places.bones, 0, "bones"]] : []), ...(WL.temple ? [["The buried temple", WL.sands.places.temple, 0, "temple"]] : []), ...(WL.mouth ? [["The devil's mouth", WL.sands.places.mouth, 0, "mouth"]] : []), ["The gate of the keep", P.gate, 62]].map(([name, at, r, pack]) => ({ name, at, r: r || 60, pack: him.foes.length ? pack : undefined, been: false }));
   let goal = 0, told = null; const next = () => { for (let i = 1; i <= goals.length; i++) { const j = (goal + i) % goals.length; if (!goals[j].been) return j; } return (goal + 1) % goals.length; };
-  s.held = WL.heldKeys(); let was = { x: him.x, y: him.y, yaw: him.yaw, z: him.z }, left = 0, woke = him.woke, wokeAt = -9, slump = 0, cy = null, lean = [0, 0], tug = [0, 0, 0], tugV = [0, 0, 0], back = 47, fov = 47, last = null, dip = 0, brawl = 0;
-  s.at = (x, y, yaw) => { him.put(x, y, yaw); was = { x, y, yaw, z: 0 }; cy = null; s.ready = false; };
+  /** Where there are people to ask things of him the places are only for when nobody does, and then a few of them at a time: `s.among` gives back which (people.js). */
+  const some = (on) => { const l = s.among(goals), i = l.indexOf(goals[goal]); if (l.length && (on || i < 0)) goal = goals.indexOf(l[(i + 1) % l.length]); };
+  s.held = WL.heldKeys(); const stood = () => ({ x: him.x, y: him.y, yaw: him.yaw, z: him.z, feet: him.feet ?? null }); let was = stood(), left = 0, woke = him.woke, wokeAt = -9, slump = 0, cy = null, lean = [0, 0], tug = [0, 0, 0], tugV = [0, 0, 0], back = 47, fov = 47, last = null, dip = 0, brawl = 0;
+  s.at = (x, y, yaw) => { him.put(x, y, yaw); was = { ...stood(), z: 0 }; cy = null; s.ready = false; };
   /** `dt` is how long the last frame was; he goes in the game's own sixtieths, and is drawn between two of them. */
   s.go = (dt, t) => {
-    left += Math.min(dt, 0.1); while (left >= STEP) { was = { x: him.x, y: him.y, yaw: him.yaw, z: him.z }; him.step(STEP, s.held); left -= STEP; }
+    left += Math.min(dt, 0.1); while (left >= STEP) { was = stood(); him.step(STEP, s.held); if (Math.hypot(him.x - was.x, him.y - was.y) > 200) was = stood(); left -= STEP; }
     // He has fallen, and woken at the stones: the eye is there already, not on its way.
-    if (him.woke !== woke) { woke = him.woke; wokeAt = t; was = { x: him.x, y: him.y, yaw: him.yaw, z: him.z }; cy = null; s.ready = false; }
+    if (him.woke !== woke) { woke = him.woke; wokeAt = t; was = stood(); cy = null; s.ready = false; }
     const k = left / STEP, x = mix(was.x, him.x, k), y = mix(was.y, him.y, k), yaw = mix(was.yaw, him.yaw, k), z = mix(was.z, him.z, k); him.seen = { x, y, yaw, z };
-    if (s.held.other) { s.held.other = false; goal = (goal + 1) % goals.length; }
-    for (const q of goals) if (!q.been && (q.pack ? dead(q.pack) : Math.hypot(x - q.at.x, y - q.at.y) < q.r)) { q.been = true; const n = goals.filter((o) => o.been).length; told = [q.name, n === goals.length ? "You have done everything there is to do, so far" : q.pack ? "All dead" : `${n} of ${goals.length} done`, t]; if (goals[goal] === q) goal = next(); }
-    if (goals[goal].been && !goals.every((q) => q.been)) goal = next();
+    if (s.among) { some(s.held.other); s.held.other = false; } else if (s.held.other) { s.held.other = false; goal = (goal + 1) % goals.length; }
+    for (const q of goals) if (!q.been && (q.pack ? dead(q.pack) : Math.hypot(x - q.at.x, y - q.at.y) < q.r)) { q.been = true; const n = goals.filter((o) => o.been).length; told = [q.name, s.peopled ? (q.pack ? "All dead" : "") : n === goals.length ? "You have done everything there is to do, so far" : q.pack ? "All dead" : `${n} of ${goals.length} done`, t]; if (goals[goal] === q && !s.among) goal = next(); }
+    if (!s.among && goals[goal].been && !goals.every((q) => q.been)) goal = next();
     // The figure: he leans into it, and the cloth comes after him.
     const f = [Math.sin(yaw), 0, -Math.cos(yaw)], rt = [Math.cos(yaw), 0, Math.sin(yaw)], along = (him.vx * f[0] - him.vy * f[2]) / 140, side = (him.vx * rt[0] - him.vy * rt[2]) / 140;
     lean = [near(lean[0], along * 0.2 + (z > 0 ? 0.05 : 0), 7, dt), near(lean[1], side * 0.2 + him.turn * 0.07 * (0.4 + Math.abs(along)), 7, dt)];
     const c0 = Math.cos(yaw), n0 = Math.sin(yaw), want = [-(side * 7 + him.turn * 1.8), z > 0 ? clamp(-(him.air?.vz ?? 0) / 150, -1, 1.2) * 1.6 : Math.min(1, Math.abs(along)) * 0.9, along * 9]; for (let i = 0; i < 3; i++) { tugV[i] += ((want[i] - tug[i]) * 70 - tugV[i] * 9) * Math.min(dt, 0.033); tug[i] += tugV[i] * Math.min(dt, 0.033); }
     hero.trail = [rt[0] * tug[0] - f[0] * tug[2], tug[1], rt[2] * tug[0] - f[2] * tug[2]];
-    const gy = ground(x, y), p = [x, gy + 1.9 + Math.sin(t * 1.5) * 0.35 * (1 - Math.min(1, Math.abs(along))) + z, -y];
+    const gy = him.feet === undefined && was.feet === null ? ground(x, y) : mix(was.feet ?? ground(x, y), him.feet ?? ground(x, y), k) /* boughs.js: it is not always the ground that he is on */, p = [x, gy + 1.9 + Math.sin(t * 1.5) * 0.35 * (1 - Math.min(1, Math.abs(along))) + z, -y];
     // Struck down he goes over on his face; a bolt pushes him back a little, and he goes right round with the staff.
     const sunk = B.sink === null ? 0 : smooth(0.05, 0.95, B.sink); slump = B.sink === null ? 0 : sunk; p[1] -= sunk * 2.4 + (B.drag ?? 0) * 10;
     hero.model = tilt(p, -yaw + B.whirl * TAU, lean[0] - B.kick * 0.13 + slump * 1.42 + (B.hurt ?? 0) * -0.16, lean[1] + slump * 0.2, WL.K); hero.glow = (1 + 0.12 * Math.sin(t * 5) + g.mage.charge * 1.5 + B.kick) * (1 - slump * 0.85); s.tip = apply(hero.model, M.tip);
     // The eye: behind him and a little to his left, never under the ground nor in a wall.
     if (cy === null) { cy = gy; last = yaw; fov = 47; back = 47; } cy = near(cy, gy + z * 0.8, 9, dt); last = turnTo(last, yaw, 13, dt); fov = near(fov, 47 + 7 * smooth(0.6, 1, along), 3, dt); brawl = near(brawl, g.fray.hunted() || g.down > 0 ? 1 : 0, g.fray.hunted() ? 3 : 1.3, dt); dip = near(dip, him.down && him.t - him.down < 0.14 ? -1.1 : 0, 16, dt);
-    const cf = [Math.sin(last), -Math.cos(last)], cr = [Math.cos(last), Math.sin(last)]; let clear = 47; for (let d = 12; d <= 47; d += 5) if (D.walls.some(([bx, by, w, h]) => Math.abs(x - cf[0] * d + cr[0] * 5.5 - bx) < w / 2 + 4 && Math.abs(-y - cf[1] * d + cr[1] * 5.5 + by) < h / 2 + 4)) { clear = Math.max(13, d - 6); break; }
+    const cf = [Math.sin(last), -Math.cos(last)], cr = [Math.cos(last), Math.sin(last)]; let clear = 47; for (let d = 12; d <= 47; d += 5) if (!him.tavern?.inside && D.walls.some(([bx, by, w, h]) => Math.abs(x - cf[0] * d + cr[0] * 5.5 - bx) < w / 2 + 4 && Math.abs(-y - cf[1] * d + cr[1] * 5.5 + by) < h / 2 + 4)) { clear = Math.max(13, d - 6); break; }
     back = clear < back ? near(back, clear, 18, dt) : near(back, clear, 3, dt); const b = back + 3 * smooth(0.6, 1, along) + 4 * brawl * Math.min(1, back / 47), o = mix(5.5, 18, brawl) * Math.min(1, back / 30), aside = mix(4.2, 12.5, brawl), eye = [x - cf[0] * b + cr[0] * o, cy + 17 + dip + brawl * 2, -y - cf[1] * b + cr[1] * o]; Object.assign(him.eye, { over: o, to: aside, back: b });
     let low = -1e9; for (const u of [1, 0.75, 0.5, 0.25]) low = Math.max(low, S.H(mix(x, eye[0], u), mix(-y, eye[2], u)) + 6 * u + 3); eye[1] = Math.max(eye[1], low); eye[0] += cr[0] * B.shake[0]; eye[2] += cr[1] * B.shake[0]; eye[1] += B.shake[1];
     B.draw(dt, t, k, { x, y, yaw, z }, s.tip, eye, cf); s.skins = B.skins;
@@ -151,7 +163,7 @@ WL.scenes.glide = (E, more) => {
     // The evening was set for looking into the sun; with it behind him the eye would close down a little.
     const into = cf[0] * s.sunDir[0] + cf[1] * s.sunDir[2]; s.sunCol = WL.DUSK.sunCol.map((v) => v * mix(WL.DUSK.away ?? 0.36, 1, smooth(-0.35, 0.75, into)));
     s.fogD = calm * (1 + him.mist * 9); s.where = { x, y, yaw };
-    const wide = Math.tan(fov * Math.PI / 360) * innerWidth / innerHeight * 1.06; S.show(eye, cf, wide, s.sunDir); W.show(eye, cf, wide, s.ready ? 6 : 1e9); s.ready = true;
+    const wide = Math.tan(fov * Math.PI / 360) * innerWidth / innerHeight * 1.06; S.show(eye, cf, wide, s.sunDir, s.see, dt); W.show(eye, cf, wide, s.ready ? 6 : 1e9); s.ready = true;
     E.place(birds.gpu, flocks.flatMap(([bx, by, up, n], w) => Array.from({ length: n }, (_, i) => { const a = t * (0.1 + G.h3(i, 1, 1 + w) * 0.07) + i * 1.9, r = 34 + G.h3(i, 2, 1 + w) * 95; return [bx + Math.cos(a) * r, up + G.h3(i, 3, 1 + w) * 80 + Math.sin(t * 0.7 + i) * 4, -by + Math.sin(a) * r * 0.7, 3.4 + G.h3(i, 4, 1) * 1.6, -a - Math.PI / 2, 1, i / 13, 1]; })));
     // The gate is lit to be seen from across the moor, and would blind him at the foot of it.
     const gate = smooth(70, 520, Math.hypot(x - P.gate.x, y - P.gate.y)); keep.glow = mix(0.22, 1, gate);
@@ -160,7 +172,7 @@ WL.scenes.glide = (E, more) => {
     s.motes[2] = by({ at: hearth, r: 0 }) ? { kind: 2, n: 46, at: [hearth[0], hearth[1] + 3, hearth[2]] } : undefined; if (!s.motes[2]) s.motes.length = 2;
     const q = goals[goal], far = Math.hypot(q.at.x - x, q.at.y - y), m = g.mage; s.hud = { goal: { text: q.name, far: String(Math.round(far / 10) * 10), bearing: Math.atan2(q.at.x - x, q.at.y - y) }, life: clamp(m.life), over: Math.max(0, m.life - 1), power: clamp(m.power), breath: him.toil.breath, level: m.level, gold: g.gold, scrolls: ["ward", "mend", "hush", "nova"].slice(0, g.satchel.known).map((id) => ({ id, left: g.satchel.count(id) })), ward: m.ward, dial, word: him.word(),
       told: g.down > 0 ? null : him.says && him.t < him.says[1] ? [him.says[0], "", null] : told && t - told[2] < 5 ? told : null, hurt: Math.max(B.hurt ?? 0, m.life < 0.36 && g.down <= 0 ? 0.3 + 0.12 * Math.sin(t * 5) : 0), dark: B.sink !== null ? smooth(1.7, 2.7, B.sink) : clamp(1 - (t - wokeAt) / 0.9) };
-    dial.dots = [...goals.map((q, i) => ({ ...q.at, col: i === goal ? "#ffd27a" : "#cfe8ff", fill: i === goal ? "#ffd27a" : q.been ? "#cfe8ff88" : "none", r: i === goal ? 5 : 4 })), ...him.foes.filter((f) => f.state !== "dead" && !(f.kind === "devil" && (f.state === "idle" || f.state === "home")) && Math.hypot(f.x - x, f.y - y) < 520).map((f) => ({ x: f.x, y: f.y, col: "#ff5a48", fill: "#ff5a48", r: 3 }))];
+    dial.dots = [...goals.filter((q, i) => !s.peopled || (s.among && i === goal)).map((q) => [q, goals.indexOf(q)]).map(([q, i]) => ({ ...q.at, col: i === goal ? "#ffd27a" : "#cfe8ff", fill: i === goal ? "#ffd27a" : q.been ? "#cfe8ff88" : "none", r: i === goal ? 5 : 4 })), ...him.foes.filter((f) => f.state !== "dead" && !(f.kind === "devil" && (f.state === "idle" || f.state === "home")) && Math.hypot(f.x - x, f.y - y) < 520).map((f) => ({ x: f.x, y: f.y, col: "#ff5a48", fill: "#ff5a48", r: 3 }))];
   };
   const dial = { reach: 900, lines: [{ at: [[0, -400], [0, 2262]], col: "#5fe6ff", w: 2.4 }, { at: [[-70, 2262], [70, 2262], [70, 2400], [-70, 2400], [-70, 2262]], col: "#ffd9a0", w: 1.6 }], dots: [] };
   s.update = (t) => s.go(0, t);
@@ -178,7 +190,7 @@ WL.play = (E, s, q) => {
   if (q.has("at")) s.at(...q.get("at").split(",").map(Number));
   s.go(0, 0); const draw = q.get("hud") === "0" ? () => {} : WL.hud(s), pin = q.has("ss") ? Number(q.get("ss")) : null, sizes = [1, 0.85, 0.72, 0.6, 0.5], say = document.createElement("div"); say.id = "say"; document.body.append(say);
   let size = 1, held = false, before = null, t = 0, idle = 0, slow = [], hold = 0, n = 0, moved = false; const log = (window.LOG = []), wide = () => [innerWidth, innerHeight].map((v) => Math.round(v * (pin ?? sizes[size])));
-  const help = "<p>Up or W goes forward, down or S goes back. Left and right turn. A and D slide.</p><p>Space throws lightning. Shift runs, F jumps, Q keeps you facing whoever is after you.</p><p>G picks another place. X turns the sound on. H hides the panel. P pauses.</p>"; say.innerHTML = help; say.className = "low";
+  const help = "<p>Up or W goes forward, down or S goes back. Left and right turn. A and D slide.</p><p>Space throws lightning. Shift runs, F jumps, Q keeps you facing whoever is after you.</p><p>G goes to the next thing there is to do. X turns the sound on. H hides the panel. P pauses.</p>"; say.innerHTML = help; say.className = "low";
   // The game's own sounds. No page may make any until a key has been pressed.
   const { SoundPlayer } = window.RPG("sound"), sound = new SoundPlayer(), game = s.him.g; sound.setSampled(true); sound.toggle(); window.SCENE.sound = sound;   // quiet until X is pressed
   let note = null;

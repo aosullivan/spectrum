@@ -19,9 +19,11 @@
 
 import { LIGHT_AZIMUTH, lowSun } from "@/lib/rpg/look";
 import { stillOf } from "@/lib/rpg/redrawn";
+import { standing } from "@/lib/rpg/painted";
 import { T } from "@/lib/rpg/palette";
 import type { Sprite } from "@/lib/rpg/screen";
 import type { Box } from "@/lib/rpg/structures";
+import type { Act } from "@/lib/rpg/wraithact";
 import { shadeOfBoughs } from "@/lib/rpg/enchanted";
 import { STANDING_BONES, alongRib } from "@/lib/rpg/desert";
 import { RUIN_BOXES } from "@/lib/rpg/ruins";
@@ -277,6 +279,7 @@ export interface ShadowCaster {
   y: number;
   sprite: Sprite;
   height: number;
+  act?: Act;
 }
 
 interface Laid {
@@ -302,7 +305,8 @@ export function setShadowCasters(list: readonly ShadowCaster[]): void {
     lastKey = -1;
   }
   walkers = list.map((raw) => {
-    const c = { ...raw, sprite: stillOf(raw.sprite) };
+    // What is painted throws the side of it that the light is on.
+    const c = raw.act ? { ...raw, ...standing(raw.act, raw.height, AX, AY) } : { ...raw, sprite: stillOf(raw.sprite) };
     const len = c.height * REACH;
     const width = (c.height * c.sprite.w) / c.sprite.h;
     return { x: c.x, y: c.y, sprite: c.sprite, len, width, r: len + width };

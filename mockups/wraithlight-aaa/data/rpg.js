@@ -200,6 +200,7 @@ class Game {
     drops = new drops_1.Drops();
     waves = [];
     cleared = new Set();
+    taught = new Set();
     errands = new errands_1.Errands((e) => this.fits(e));
     gates = new levels_1.Gates(() => this.mage.level, (id) => this.errands.done(id));
     breaking = new Map();
@@ -318,6 +319,8 @@ class Game {
             lying: this.satchel.ages(this.t),
             cleared: [...this.cleared],
             earned: this.mage.earned,
+            pace: levels_1.THIS_PACE,
+            taught: this.fray.foes.filter((f) => this.taught.has(f.id) && !this.cleared.has(f.pack)).map((f) => f.id),
             ...this.fray.toll(),
             errands: this.errands.standing(),
             awake: [...this.awake],
@@ -350,13 +353,16 @@ class Game {
                 this.fires.add(w.id);
         }
         const dead = new Set(was.dead);
+        for (const id of was.taught ?? was.dead)
+            this.taught.add(id);
         this.fray.resume(was.beaten, dead, this.t);
         was.awake.forEach((lit, i) => {
             if (lit && i < 3)
                 this.awake[i] = true;
         });
         this.count();
-        this.mage.earned = Math.max(0, was.earned ?? this.reckon());
+        const { earned } = was;
+        this.mage.earned = Math.max(0, earned === undefined ? this.reckon() : (0, levels_1.atThisPace)(earned, was.pace ?? 1));
         this.satchel.resume(was.held, was.scrolls, was.lying, this.t);
         this.gold = Math.max(0, Math.floor(was.gold ?? 0));
         this.mage.life = Math.max(0.1, Math.min(this.mage.most(), was.life));
@@ -587,7 +593,11 @@ class Game {
     }
     fits(e) {
         const { x, y } = e.within ?? e.at;
-        return (0, errands_1.met)(e, this.cleared, this.carried) || ((0, levels_1.mayBeAsked)((0, levels_1.levelOfErrand)(e), this.mage.level) && !this.gates.shut(x, y));
+        return (0, errands_1.met)(e, this.cleared, this.carried) || (!this.busy() && (0, levels_1.mayBeAsked)((0, levels_1.levelOfErrand)(e), this.mage.level) && !this.gates.shut(x, y));
+    }
+    busy() {
+        const { level } = this.mage;
+        return this.errands.open().filter((e) => !e.ready && (0, levels_1.upTo)((0, levels_1.levelOfErrand)(e), level)).length >= (0, levels_1.inHandAt)(level);
     }
     notYet(giver) {
         const e = this.errands.keeps(giver);
@@ -599,6 +609,8 @@ class Game {
             this.news.push(`A MISSION HERE AT LEVEL ${from}`);
         else if (this.gates.shut(x, y))
             this.news.push(`A MISSION HERE LATER   ${this.gates.lacks((0, levels_1.gatesTo)(x, y)[0])}`);
+        else if (this.busy())
+            this.news.push("A MISSION HERE ONCE YOU FINISH ONE YOU HAVE");
     }
     openBook() {
         const of = (0, goals_1.listed)((0, goals_1.goalsFrom)(this.progress(), ...this.aboveXY()), this.mage.level, this.goal);
@@ -1368,9 +1380,18 @@ class Game {
         this.seen.add(TOLD_OF_TINKER);
         this.news.push("THE TINKER BY THE TOWN GATE TAKES GOLD");
     }
+    pocket(worth) {
+        const { fx, fy } = (0, projection_1.forward)(this.cam.yaw);
+        this.grow(worth, this.cam.x + fx * 40 - fy * 26, this.cam.y + fy * 40 + fx * 26, this.stands());
+        this.cue("coins");
+    }
     snatch(dt) {
+        const more = this.fray.foes.some(combat_1.isHunting);
         for (const f of this.fray.slain) {
-            const scroll = this.drops.slain(f, this.cleared.has(f.pack), this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
+            const stale = this.cleared.has(f.pack);
+            const scroll = this.drops.slain(f, stale, stale || this.taught.has(f.id), more, this.mage.life, (s) => this.satchel.reads(s), this.cam, this.t);
+            if (!f.lone)
+                this.taught.add(f.id);
             if (!scroll)
                 continue;
             const at = (0, footing_1.clearOf)(f.x, f.y, this.cam);
@@ -1385,9 +1406,7 @@ class Game {
         this.drops.comeTo(this.cam.x, this.cam.y, room && !this.hunted(), dt, this.t);
         for (const { what, worth } of this.drops.taken(this.cam.x, this.cam.y, room, this.t)) {
             if (what === "gold") {
-                const { fx, fy } = (0, projection_1.forward)(this.cam.yaw);
-                this.grow(worth, this.cam.x + fx * 40 - fy * 26, this.cam.y + fy * 40 + fx * 26, this.stands());
-                this.cue("coins");
+                this.pocket(worth);
                 continue;
             }
             if (what === "heart") {
@@ -1408,8 +1427,8 @@ class Game {
     }
     study() {
         let { earned } = this.mage;
-        for (const { x, y, z, tough, pack, lone } of this.fray.slain) {
-            const stale = lone || this.cleared.has(pack);
+        for (const { id, x, y, z, tough, pack, lone } of this.fray.slain) {
+            const stale = lone || this.cleared.has(pack) || this.taught.has(id);
             earned += tough * (stale ? levels_1.STALE : 1);
             if (!stale)
                 this.gains.push({ x, y, z, worth: tough, at: this.t });
@@ -1553,7 +1572,10 @@ class Game {
             this.fray.resume([], this.fray.near(this.cam.x, this.cam.y, CAMP_CLEAR, this.camp.dead), this.t);
         else
             this.fray.restore();
+        const won = this.drops.gold();
         this.drops.restore();
+        if (won)
+            this.pocket(won);
         this.waves = [];
         this.word = null;
         this.wrath.soothe();
@@ -2738,6 +2760,7 @@ class Game {
             there: f.there,
             stopped: f.state === "held" ? f.heldAt : undefined,
             stance: (0, combat_1.poseOf)(f),
+            act: (0, combat_1.actOf)(f, this.t),
             flash: f.smart > 0.05
                 ? "hurt"
                 : f.state === "warn" && f.warning - f.clock < (0, combat_1.fixedFor)(f) && f.warning - f.clock > (0, combat_1.fixedFor)(f) - 0.07
@@ -3193,58 +3216,10 @@ function roam(denizens, t, dt) {
 },
 "lib/rpg/bestiary":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LAMPLIGHTER = exports.DEVIL = exports.CAT = exports.NPC_TINKER = exports.NPC_NOMAD = exports.NPC_WITCH = exports.BULL = exports.TROLL_OLD = exports.TROLL_COOK = exports.TROLL = exports.SKY_LORD = exports.HERO_SHADE = exports.NPC_SEER = exports.NPC_SHADE = exports.NPC_HERMIT = exports.WATER_SPIRIT = exports.WATER_SPIRIT_FRAMES = exports.ELF_ARCHER = exports.GARGOYLE = exports.ROOK = exports.RAVEN = exports.SPIDER = exports.ORC = exports.GOBLIN = exports.GHOUL = exports.DRAGON = void 0;
+exports.LAMPLIGHTER = exports.DEVIL = exports.CAT = exports.NPC_TINKER = exports.NPC_NOMAD = exports.NPC_WITCH = exports.BULL = exports.TROLL_OLD = exports.TROLL_COOK = exports.TROLL = exports.SKY_LORD = exports.HERO_SHADE = exports.NPC_SEER = exports.NPC_SHADE = exports.NPC_HERMIT = exports.WATER_SPIRIT = exports.WATER_SPIRIT_FRAMES = exports.ELF_ARCHER = exports.GARGOYLE = exports.ROOK = exports.RAVEN = exports.SPIDER = exports.GHOUL = void 0;
 const palette_1 = need("lib/rpg/palette");
 const reference_art_generated_1 = need("lib/rpg/reference-art.generated");
 const screen_1 = need("lib/rpg/screen");
-exports.DRAGON = (0, screen_1.sprite)([
-    "........rrr..r......................................................",
-    "........rr..rrr.....................................................",
-    "........rr.rrr..............................r.rhhhhhh...............",
-    ".......rr.rrr..................h.....r.rhhhhhhhhhhhr.r..............",
-    ".......rrrrr..................rhrhhhhhhhhhhhr.r.r.r.r.r.............",
-    "......rrrrr....................hhhhhhr.r.r.r.r.r.r.r.r..............",
-    "....rrrkrrrrr.................rhhhhhhhh.r.r.r.r.r.r.r.r.............",
-    "....rreerrrrr..................h.hhh.hhhhhhr.r.r.r.r.r.r............",
-    "...rrrrrrrrrrr..................r.hhh.r.rhhhhhh.r.r.r.r.r...........",
-    "...rrrrrrrrrrr.................r.r.rhh.r.r.r.hhhhhhr.r.r.r..........",
-    "...rrrrrrrrhrrr.................r.r.rhhhr.r.r.r.rhhhhhh.r.r.........",
-    "...rrrrrrrrrhhrr.................r.r.r.hhr.r.r.r.r.r.hhhhhhh........",
-    "....t.t.trtrrhhhr...............r.r.r.r.hhh.r.r.r.r.r.r.rhhhh.......",
-    ".........rrrrrrhhr...........h...rhr.r.r.hhh.r.r.r.r.r.r.r.r........",
-    "..........rrrrrrhhhr........hh...hh.r.r.r.rhh.r.r.r.r.r.r.r.........",
-    "...........rrrrrrrhhr...h...hh...hhr.r.h.r.rhhhr.r.r.r.r.r..........",
-    ".............rrrrrrrhr.hh...hhh..hhhr.hhr.r.r.hhr.r.r.r.r...........",
-    "..............rrrrrrrhhhh..hhhh.hhhh.rhh.r.r.r.hhh.r.r.r............",
-    "...............rrrrrrrhhhh.hhhh.hhhh..hhh.r.r.r.hhh.r.r.............",
-    "................rrrrrrhhhh......r....hhhh......r.rhh.r..............",
-    "..................rrrkhhhhhrrrrrrrrrrhhhhr.........hh...............",
-    "...................rrrkkrrrhrrkkrrrrrrrrrrrrr.......................",
-    "....................rrrkkrrrrrrrkkkrrrrrrrrrrr......................",
-    "....................rrrrkkrrrrrrrrkkkkrrrrrrrrr.....................",
-    "...................rrrrrrrkrrrrrrrrrrkkkkrrrrrr.....................",
-    "...................rrrrrrrrrrrrrrrrrrrrrkkkrrrr.....................",
-    "...................rrrrrrrrrrrrrrrrrrrrrrrrkkrrr....................",
-    "..................rrrrrrrrrrrrrrrrrrrrrrrrrrrrr.....................",
-    "...................rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..................",
-    "...................rkkrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..............",
-    "...................rrrkkkrhrhrhrhrhrhrhrhrhrrrrrrrrrrrrr............",
-    "....................rrrhkkkhrhrhrhrhrhrkrhrhrrrrrrrrrrrrrr..........",
-    ".....................rhrhkkkkrhrhrhrhrhkhrh..rrrrrrrrrrrrrr.........",
-    "........................rkrhrkkhrhrhrhrkkhr......rrrrrrrrrrrr.......",
-    "........................kkhrhrhrhrhrhrhrkrh.........rrrrrrrrrrr.....",
-    "........................kkrh....r......hkhr...........rrrrrrrrrr....",
-    ".......................rkrrr...........rkkrr............rrrrrrrrr...",
-    ".......................rkrrr...........rrkrr..............rrrrrrrr..",
-    ".......................rkrr.............rkrr...............rrrrrrr..",
-    "......................rrrrr.............rrrrr................rrrrrr.",
-    ".....................rrrrrr.............rrrrrr...............rrrrrrr",
-    "....................rrrrrr...............rrrrrr...............rrrrrr",
-    "...................rrrrrr.................rrrrrr...............rrrrr",
-    "....................rrrr...................rrrr................rrrrr",
-    ".....................r.......................r..................rrrr",
-    ".................................................................rrr",
-], { r: palette_1.R, h: palette_1.BR, e: palette_1.BY, t: palette_1.W, k: palette_1.K });
 exports.GHOUL = (0, screen_1.sprite)([
     ".....WWWWW.....",
     "....Wwwwwww....",
@@ -3266,42 +3241,6 @@ exports.GHOUL = (0, screen_1.sprite)([
     "....ww...ww....",
     "...Www...wwW...",
 ], { w: palette_1.W, W: palette_1.BW, k: palette_1.K });
-exports.GOBLIN = (0, screen_1.sprite)([
-    ".m......m...",
-    "..mm..mm....",
-    "...hhhh.....",
-    "..hkhhkh....",
-    "..hhhhhhw.w.",
-    "...mmmm.www.",
-    "..mmmmmm.w..",
-    ".mmmmmmm.w..",
-    "mmmmmmmm.w..",
-    ".mmmmmmm.w..",
-    "..mmmmmm.w..",
-    "..mm..mm.w..",
-    "..mm..mm.w..",
-    "..m....m.w..",
-    ".mm....mm...",
-    ".mm....mm.h.",
-], { m: palette_1.M, h: palette_1.BM, k: palette_1.K, w: palette_1.W });
-exports.ORC = (0, screen_1.sprite)([
-    "...mmmmmm...",
-    "..mmmmmmmm..",
-    "..mmrmmrmm..",
-    "..mmmmmmmm..",
-    "..mwmmmmwm..",
-    "...mmmmmm...",
-    ".mmmmmmmmmm.",
-    "mmmmmmmmmmmm",
-    "mmmmmmmmmmmm",
-    "mmmmmmmmmmmm",
-    ".mmmmmmmmmm.",
-    "..mmmmmmmm..",
-    "..mmm..mmm..",
-    "..mmm..mmm..",
-    "..mm....mm..",
-    ".mmm....mmm.",
-], { m: palette_1.M, r: palette_1.BR, w: palette_1.W });
 exports.SPIDER = (0, screen_1.sprite)([
     "w.............w.",
     ".w...........w..",
@@ -3601,8 +3540,8 @@ exports.LAMPLIGHTER = { ...reference_art_generated_1.REFERENCE_WRAITH };
 },
 "lib/rpg/palette":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FAIR_ENCHANTED = exports.FAIR_GROVE = exports.FAIR_EAST = exports.FAIR_WEST = exports.FAIR_MOOR = exports.LOW_SUN_DESERT = exports.LOW_SUN_WASTE = exports.LOW_SUN_FELLS = exports.LOW_SUN_MIRE = exports.LOW_SUN_ENCHANTED = exports.LOW_SUN_GROVE = exports.LOW_SUN_EAST = exports.LOW_SUN_WEST = exports.LOW_SUN_MOOR = exports.TORCHLIT = exports.EMBER_DUSK = exports.MOONLIT = exports.JEWEL = exports.DEEP_CONTRAST = exports.PAL_TELEVISION = exports.ULA_STANDARD = exports.T = exports.PALETTE_N = exports.DIM0 = exports.RAMP_L_N = exports.RAMP_L0 = exports.RAMP_F_N = exports.RAMP_F0 = exports.RAMP_K_N = exports.RAMP_K0 = exports.RAMP_S_N = exports.RAMP_S0 = exports.RAMP_G_N = exports.RAMP_G0 = exports.BW = exports.BY = exports.BC = exports.BG = exports.BM = exports.BR = exports.BB = exports.E = exports.W = exports.Y = exports.C = exports.G = exports.M = exports.R = exports.B = exports.K = void 0;
-exports.HOVEL = exports.CHASM = exports.LABYRINTH = exports.TROLLHOLE = exports.GULCH = exports.HEAVENS = exports.UNDERWORLD = exports.BLACK_TOWER = exports.CRYPT = exports.PALETTE_RGB = exports.LOW_MOON_DESERT = exports.LOW_MOON_WASTE = exports.LOW_MOON_FELLS = exports.LOW_MOON_MIRE = exports.LOW_MOON_ENCHANTED = exports.LOW_MOON_GROVE = exports.LOW_MOON_EAST = exports.LOW_MOON_WEST = exports.LOW_MOON_MOOR = exports.ROOM_COLD_NIGHT = exports.ROOM_WARM_NIGHT = exports.HALL = exports.ROOM_COLD = exports.ROOM_WARM = exports.FAIR_DESERT = exports.FAIR_WASTE = exports.FAIR_MIRE = void 0;
+exports.FAIR_MIRE = exports.FAIR_ENCHANTED = exports.FAIR_GROVE = exports.FAIR_EAST = exports.FAIR_WEST = exports.FAIR_MOOR = exports.LOW_SUN_DESERT = exports.LOW_SUN_WASTE = exports.LOW_SUN_FELLS = exports.LOW_SUN_MIRE = exports.LOW_SUN_ENCHANTED = exports.LOW_SUN_GROVE = exports.LOW_SUN_EAST = exports.LOW_SUN_WEST = exports.LOW_SUN_MOOR = exports.EMBER_DUSK = exports.MOONLIT = exports.JEWEL = exports.DEEP_CONTRAST = exports.PAL_TELEVISION = exports.ULA_STANDARD = exports.T = exports.PALETTE_N = exports.DIM0 = exports.RAMP_L_N = exports.RAMP_L0 = exports.RAMP_F_N = exports.RAMP_F0 = exports.RAMP_K_N = exports.RAMP_K0 = exports.RAMP_S_N = exports.RAMP_S0 = exports.RAMP_G_N = exports.RAMP_G0 = exports.BW = exports.BY = exports.BC = exports.BG = exports.BM = exports.BR = exports.BB = exports.E = exports.W = exports.Y = exports.C = exports.G = exports.M = exports.R = exports.B = exports.K = void 0;
+exports.HOVEL = exports.CHASM = exports.LABYRINTH = exports.TROLLHOLE = exports.GULCH = exports.HEAVENS = exports.UNDERWORLD = exports.BLACK_TOWER = exports.CRYPT = exports.PALETTE_RGB = exports.LOW_MOON_DESERT = exports.LOW_MOON_WASTE = exports.LOW_MOON_FELLS = exports.LOW_MOON_MIRE = exports.LOW_MOON_ENCHANTED = exports.LOW_MOON_GROVE = exports.LOW_MOON_EAST = exports.LOW_MOON_WEST = exports.LOW_MOON_MOOR = exports.ROOM_COLD_NIGHT = exports.ROOM_WARM_NIGHT = exports.HALL = exports.ROOM_COLD = exports.ROOM_WARM = exports.FAIR_DESERT = exports.FAIR_WASTE = void 0;
 exports.applyKey = applyKey;
 exports.dimmed = dimmed;
 exports.isLeyLight = isLeyLight;
@@ -3699,7 +3638,6 @@ exports.DEEP_CONTRAST = table("000000", "000098", "980000", "980098", "009800", 
 exports.JEWEL = table("000000", "00208c", "b01818", "a8208c", "00963c", "00a4a8", "c8a020", "c8ccc4", "0c1806", "2854ff", "ff382c", "ff48d0", "30e058", "40e8f0", "ffe048", "ffffff", "0a1405", "12220a", "1c3410", "264a16", "030509", "091126", "111d46", "1a2e6a");
 exports.MOONLIT = table("06080f", "1a2a96", "ac2030", "96309e", "128a64", "189cbe", "bebe96", "b0bece", "0e1820", "3c58ff", "f04848", "dc5af0", "3cebb4", "60f0ff", "ecf0be", "ecf6ff", "0b1418", "12222a", "1a323c", "24444c", "05070e", "0b1424", "12203e", "1c305a");
 exports.EMBER_DUSK = table("0e0806", "2e1c8c", "d02c14", "c83078", "78a028", "3ca0a0", "e2a428", "d0c4b0", "1c1208", "5c48f0", "ff5828", "ff60a8", "ace848", "78ece0", "ffd058", "fff8e8", "150d06", "221709", "31220e", "422f14", "0a0510", "180b28", "281444", "3c2060");
-exports.TORCHLIT = table("07080c", "3c4c72", "b02820", "8c3898", "3c9050", "3a9eae", "d09a30", "a8a69a", "141008", "6a86c0", "ff5040", "d858e8", "52d878", "7ae8f2", "ffd75e", "f2f2ee", "150d06", "221709", "31220e", "422f14", "0a0510", "180b28", "281444", "3c2060");
 const LOW_SUN_INKS = [
     "140a18", "40307c", "c83428", "b03880", "5c7c34", "28a8b0", "f09a30", "d8b8a4",
     "1c0f1c", "6c58d0", "ff5c38", "ff68a8", "b0d050", "78f4f0", "ffd460", "fff4e0",
@@ -3872,143 +3810,10 @@ exports.HOVEL = table("0e0a0c", "40486c", "a83c30", "8c4884", "5c8c38", "48988c"
 },
 "lib/rpg/reference-art.generated":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.REFERENCE_GOBLIN = exports.REFERENCE_BRUTE = exports.REFERENCE_WRAITH = exports.REFERENCE_SKELETON = exports.REFERENCE_DRAGON = exports.REFERENCE_HERO_STAFF = exports.REFERENCE_HERO_BACK = void 0;
+exports.REFERENCE_GOBLIN = exports.REFERENCE_BRUTE = exports.REFERENCE_WRAITH = exports.REFERENCE_SKELETON = exports.REFERENCE_DRAGON = void 0;
 const palette_1 = need("lib/rpg/palette");
 const screen_1 = need("lib/rpg/screen");
 const SHEET_INKS = { c: palette_1.C, C: palette_1.BC, g: palette_1.G, G: palette_1.BG, m: palette_1.M, M: palette_1.BM, r: palette_1.R, R: palette_1.BR, w: palette_1.W, W: palette_1.BW, y: palette_1.Y, Y: palette_1.BY, k: palette_1.K };
-exports.REFERENCE_HERO_BACK = (0, screen_1.sprite)([
-    "...............................",
-    "...........kkkkkkkk............",
-    "..........kkwwwwwwkkk..........",
-    ".........kkwwWWWWWWwkk.........",
-    "........kkwWWWWWwwWWwk.........",
-    "........kwWWWWWWwwwWwkk........",
-    "........kWWWWWWWwwwwWwk........",
-    "........kWWWWWWWwwwwwWk........",
-    "........kWWWWWWwwwwkwwk........",
-    "........kWWWWWWwwwkkwwk........",
-    "........kWWWWWWwwkkkwwk........",
-    "........kWWwWWWwwkkkwwk........",
-    ".......kkWWwWwwwkkkkkwkk.......",
-    ".......kwWwwWWwwkkkkkWwk.......",
-    ".......kwWwkwWwkkkkkkwwk.......",
-    ".......kkwWwkwwkkkkkwwkk.......",
-    "......kkkwWWwwwkkkwwWwkkk......",
-    ".....kkwWwWWWwwwwwwwwwwwkk.....",
-    "....kkwWWWWWwwWwwwkkkwkwwkk....",
-    "....kwWWWWWwwwwwkkkwwkkwwwk....",
-    "....kWWWWWWWWWwwwwwwkwwkwwk....",
-    "....kWWWWWWwwwwwwkkkwwwkwwk....",
-    "...kkWWWWWWwkkwwkkkwwwkwwwkk...",
-    "...kwWWWWWWwwwwwwwwwwkwwwwwkk..",
-    "..kkwWWWWWwwwWWWWwwkkwwkwwwwk..",
-    "..kwWWWWWWWwwwwwwwkkwwwkwwWwk..",
-    "..kkWWwwwwwWWWwkkkkwwwkwwkwwk..",
-    "...kWWwkwwwWwWWwwwkwwkkwkkwwk..",
-    "...kWWwkWwkWWwWWwkwwkkwwkkwwk..",
-    "..kkWWwkwWwwWWwwwwwwkwwwkkwwk..",
-    "..kwWWwkwWwkwWWwWWwkwwwwkkwwk..",
-    "..kWWWWwwWWwkwWWWwkkwkwwkkwwk..",
-    "..kwWWWwkWWWwkwwwwkwwwwkkwwwk..",
-    ".kkwWWwkkwWWWwkkkkwwkwwkkwwwkk.",
-    ".kwWWWwkwwWWwwwwwwwwwwkkkkkWwk.",
-    ".kwWWWwkwkWWwkwWWwwkwwkkkkkwWk.",
-    ".kwWWWkwwkwWWwwwwwkwwwkkkwwwwk.",
-    ".kwWWWkkwwkWWWwkkkwwwkkkkwwwwk.",
-    ".kwWWWkkwwkwWwWwwwwwwkkkkkwwwk.",
-    ".kkwWwkkwWwkwWwWwwwwkkkkkkwwWk.",
-    "..kwWwkkwWWkkwWwwwwkkwwkkkwwwk.",
-    "..kwWwkkWWWwkkwWwwkkkwwkkkwwkk.",
-    "..kkwwkwWwWwkkkwwkkwwkwwkkwwk..",
-    "..kkwwkkWwWwwWwkkkkwkkwwkkkwkk.",
-    "..kwwkkkWWWwkWWwkkwwwwwwkkkwwk.",
-    "..kwWkkwWwWwwWWWwwwwwwwwkkkwwk.",
-    "..kWwkkwWwWWWWWWwwwwwwwwkkwWwk.",
-    "..kwwkkwWWWWWWWWwwwwwwkwwkkwkk.",
-    "..kwWkkWWWWWWWWWwwwwwwkwwkwwkk.",
-    "..kWWkwWwWWWWWWWwwwwwwkkwkkwwk.",
-    "..kwwkwWWWWWWWWWwwwwkkwwwwkwkk.",
-    "..kkkkWwWWWWWWWwwwwkkkkwkwwkk..",
-    "....kwWwWWWWWWWwwwkk..kkkwwk...",
-    "....kwwwWWWWWWWWwkk.....kwwk...",
-    "....kkkkwWWWWwkkkkk.....kkkk...",
-    ".......kkkwWwkkkkwkk...........",
-    ".........kkkwkkkwWwk...........",
-    "...........kwWwkwwwkk..........",
-    ".........kkkWWwwWwwwkkkk.......",
-    "........kkccWWWkwWwrkcckkk.....",
-    ".....kkkkcCCWWwkccckkkccckkk...",
-    ".....kccccccccccckckkccccCck...",
-    ".....kcCccccccccckkkkcCcccck...",
-    ".....kkkkkkkkkkkkk..kkkkkkkk...",
-    "...............................",
-], SHEET_INKS);
-exports.REFERENCE_HERO_STAFF = (0, screen_1.sprite)([
-    "...........",
-    "..kkkk.....",
-    "..kCck.....",
-    "kkkcckkkk..",
-    "ckkckkcck..",
-    "ckcCckcck..",
-    "cccCCcckk..",
-    "cCCCCCckkk.",
-    "CCCCCCCcck.",
-    "CCCWCCCCck.",
-    "CCCWCCCckk.",
-    "CCCCCCCck..",
-    "cCCCCccck..",
-    "kccCCckkk..",
-    "kccCckk....",
-    "kwwWwk.....",
-    "kwwwWkk....",
-    "kwWwWwk....",
-    "kkWwWwk....",
-    ".kWwwkk....",
-    ".kWwwk.....",
-    ".kwwwk.....",
-    ".kWWwk.....",
-    ".kWWkk.....",
-    ".kWWk......",
-    ".kWWk......",
-    ".kWWk......",
-    ".kWWk......",
-    ".kWWk......",
-    "kkwwkk.....",
-    "wwWwwkk....",
-    "WwWWWwk....",
-    "wkwWWwk....",
-    "kkwWWkk....",
-    ".kwwwk.....",
-    ".kwwkk.....",
-    ".kWWk......",
-    ".kWWk......",
-    ".kWwk......",
-    ".kWWk......",
-    "kkWwk......",
-    "kwWwk......",
-    "kWWwk......",
-    "wWwkk......",
-    "wWwkk......",
-    "kwWwk......",
-    "kwWwk......",
-    "kWwwk......",
-    "kwWwk......",
-    "kwWwk......",
-    "wWwwk......",
-    "kwWwk......",
-    "kwWwk......",
-    "kwWwk......",
-    "kWwwk......",
-    "kwwwk......",
-    "kWWWkk.....",
-    "kCccck.....",
-    "kcCCck.....",
-    "kcCckk.....",
-    "kkCck......",
-    ".kcck......",
-    ".kkkk......",
-    "...........",
-], SHEET_INKS);
 exports.REFERENCE_DRAGON = (0, screen_1.sprite)([
     ".....................................................rRr..RRRRRRRRrrRrrrr.....................................rrRRRRRRrrrRRRr...............",
     "....................................................RRkkRRRRRRrrrr...................................r.......r..........rRRRRRRR............",
@@ -4601,6 +4406,7 @@ class Screen {
         this.veil = 0;
         this.glazed = false;
         this.haunted = false;
+        this.glows.length = 0;
         this.horizonRow.fill(size_1.HORIZON);
     }
     px(x, y, colour) {
@@ -4862,9 +4668,48 @@ class Screen {
         this.haunted = true;
         return this.mist;
     }
+    glows = [];
+    behinds = [];
+    blitNearest(spr, bx, by, dw, dh, depth, z, inks, glow) {
+        const w = Math.max(1, Math.round(dw));
+        const h = Math.max(1, Math.round(dh));
+        const x0 = Math.round(bx - w / 2);
+        const y0 = Math.round(by - h);
+        const at = [];
+        let whole = 0;
+        const some = Math.max(1, Math.round(Math.sqrt((w * h) / 900)));
+        for (let dy = 0; dy < h; dy++) {
+            const py = y0 + dy;
+            const row = Math.min(spr.h - 1, Math.floor(((dy + 0.5) * spr.h) / h)) * spr.w;
+            for (let dx = 0; dx < w; dx++) {
+                const colour = spr.data[row + Math.min(spr.w - 1, Math.floor(((dx + 0.5) * spr.w) / w))];
+                if (colour === palette_1.T)
+                    continue;
+                const px = x0 + dx;
+                const counts = glow !== undefined && dx % some === 0 && dy % some === 0;
+                if (counts)
+                    whole++;
+                if (px < 0 || px >= size_1.SCREEN_W || py < 0 || py >= size_1.HUD_TOP)
+                    continue;
+                if (depth && depth[px] < z)
+                    continue;
+                const i = py * size_1.SCREEN_W + px;
+                if (this.groundZ && z > 0 && this.groundZ[i] < z - this.groundSlack)
+                    continue;
+                this.fb[i] = inks ? inks[colour] : colour;
+                if (counts)
+                    at.push(i);
+            }
+        }
+        if (!glow || at.length === 0)
+            return;
+        const behind = (this.behinds[this.glows.length] ??= new Uint16Array(size_1.SCREEN_W * size_1.HUD_TOP));
+        behind.set(this.fb.subarray(0, behind.length));
+        this.glows.push({ ...glow, at, whole, behind });
+    }
     resolve(out) {
         if ((0, look_1.sixteenBit)()) {
-            (0, sixteen_1.compose)(this.fb, this.palette, this.glazed ? this.under : null, this.haunted ? this.mist : null, out);
+            (0, sixteen_1.compose)(this.fb, this.palette, this.glazed ? this.under : null, this.haunted ? this.mist : null, this.glows, out);
             return;
         }
         for (let i = 0; i < this.fb.length; i++) {
@@ -5281,7 +5126,7 @@ function fbm(hash, x, y, cell) {
 },
 "lib/rpg/sixteen":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.mixesUsed = exports.INKS = exports.MIX0 = exports.CHALK_N = exports.CHALK0 = exports.HEATH_N = exports.HEATH0 = exports.TIMBER_N = exports.TIMBER0 = exports.HIDE0 = exports.TRIM0 = exports.UNDER0 = exports.CLOAK0 = exports.STONE_N = exports.STONE0 = exports.MAP = exports.DROP = exports.EDGE_DARK = exports.EDGE_MID = exports.EDGE_LIGHT = exports.PANE_N = exports.PANE0 = exports.SKY = void 0;
+exports.mixesUsed = exports.INKS = exports.MIX0 = exports.WRAITH_N = exports.WRAITH0 = exports.CHALK_N = exports.CHALK0 = exports.HEATH_N = exports.HEATH0 = exports.TIMBER_N = exports.TIMBER0 = exports.HIDE0 = exports.TRIM0 = exports.UNDER0 = exports.CLOAK0 = exports.STONE_N = exports.STONE0 = exports.MAP = exports.DROP = exports.EDGE_DARK = exports.EDGE_MID = exports.EDGE_LIGHT = exports.PANE_N = exports.PANE0 = exports.SKY = void 0;
 exports.stone = stone;
 exports.mixInk = mixInk;
 exports.mapInk = mapInk;
@@ -5293,6 +5138,7 @@ const palette_1 = need("lib/rpg/palette");
 const dither_1 = need("lib/rpg/dither");
 const look_1 = need("lib/rpg/look");
 const size_1 = need("lib/rpg/size");
+const wraith_art_generated_1 = need("lib/rpg/wraith-art.generated");
 exports.SKY = 64;
 exports.PANE0 = exports.SKY + 1;
 exports.PANE_N = 14;
@@ -5346,7 +5192,9 @@ exports.CHALK0 = exports.HEATH0 + exports.HEATH_N;
 const CHALK_SUN = [[44, 28, 66], [84, 54, 96], [128, 86, 116], [176, 124, 124], [216, 166, 138], [244, 210, 166], [254, 240, 206]];
 const CHALK_MOON = [[18, 20, 46], [36, 40, 76], [62, 68, 110], [94, 104, 146], [132, 146, 184], [176, 190, 220], [222, 232, 250]];
 exports.CHALK_N = CHALK_SUN.length;
-exports.MIX0 = exports.CHALK0 + exports.CHALK_N;
+exports.WRAITH0 = exports.CHALK0 + exports.CHALK_N;
+exports.WRAITH_N = wraith_art_generated_1.WRAITH_RGB.length;
+exports.MIX0 = exports.WRAITH0 + exports.WRAITH_N;
 exports.INKS = 512;
 const MIXES = exports.INKS - exports.MIX0 - 1;
 const mixInkAt = (i) => (exports.MIX0 + i < palette_1.T ? exports.MIX0 + i : exports.MIX0 + i + 1);
@@ -5451,6 +5299,10 @@ function loadColours(palette) {
     lay(exports.TIMBER0, (0, look_1.lowMoon)() ? TIMBER_MOON : TIMBER_SUN);
     lay(exports.HEATH0, (0, look_1.lowMoon)() ? HEATH_MOON : HEATH_SUN);
     lay(exports.CHALK0, (0, look_1.lowMoon)() ? CHALK_MOON : CHALK_SUN);
+    wraith_art_generated_1.WRAITH_RGB.forEach((hex, i) => {
+        const c = parseInt(hex, 16);
+        set(exports.WRAITH0 + i, c >> 16, (c >> 8) & 255, c & 255);
+    });
     for (let i = 0; i < mixA.length; i++)
         blend(mixInkAt(i), mixA[i], mixB[i], mixT[i]);
 }
@@ -5510,6 +5362,39 @@ function kindred(run) {
     return run;
 }
 const TAP = [1, 2, 2, 2, 1];
+const WARM = [1.75, 0.98, 0.34];
+const warmth = new Float32Array(size_1.SCREEN_W * size_1.HUD_TOP);
+function gatherWarmth(fb, glows) {
+    let any = false;
+    for (const g of glows) {
+        let shows = 0;
+        for (const i of g.at)
+            if (fb[i] === g.behind[i])
+                shows++;
+        const power = g.power * Math.min(1, shows / Math.max(1, g.whole));
+        if (power < 0.02)
+            continue;
+        if (!any)
+            warmth.fill(0);
+        any = true;
+        const x0 = Math.max(0, Math.floor(g.x - Math.max(g.reach, g.poolX)));
+        const x1 = Math.min(size_1.SCREEN_W - 1, Math.ceil(g.x + Math.max(g.reach, g.poolX)));
+        const y0 = Math.max(0, Math.floor(Math.min(g.y - g.reach, g.footY - g.poolY)));
+        const y1 = Math.min(size_1.HUD_TOP - 1, Math.ceil(Math.max(g.y + g.reach, g.footY + g.poolY)));
+        for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
+                const i = y * size_1.SCREEN_W + x;
+                if (fb[i] !== g.behind[i])
+                    continue;
+                const near = Math.max(0, 1 - ((x - g.x) ** 2 + (y - g.y) ** 2) / g.reach ** 2);
+                const pool = Math.max(0, 1 - ((x - g.x) / g.poolX) ** 2 - ((y - g.footY) / g.poolY) ** 2);
+                warmth[i] += power * Math.max(0.6 * near * near, pool * pool);
+            }
+        }
+    }
+    return any;
+}
+const TAKES = Float32Array.from({ length: exports.INKS }, (_, c) => (c === exports.SKY ? 0.3 : c >= exports.WRAITH0 && c < exports.MIX0 ? 0 : 0.82));
 const CELL = 8;
 const GW = size_1.SCREEN_W / CELL;
 const GH = size_1.HUD_TOP / CELL;
@@ -5579,10 +5464,11 @@ const FIVE = Uint8Array.from({ length: 512 }, (_, v) => {
     const five = Math.min(31, Math.round((v * 31) / 255));
     return Math.round((five * 255) / 31);
 });
-function compose(fb, palette, under, mist, out) {
+function compose(fb, palette, under, mist, glows, out) {
     loadColours(palette);
     mist?.settle(fb, under);
     const lit = gatherGlow(fb);
+    const warm = glows.length > 0 && gatherWarmth(fb, glows);
     for (let y = 0; y < size_1.SCREEN_H; y++) {
         const view = y < size_1.HUD_TOP;
         if (y < size_1.HORIZON)
@@ -5650,6 +5536,13 @@ function compose(fb, palette, under, mist, out) {
                 g += glow[a + 1] * w0 + glow[a + 4] * w1 + glow[d + 1] * w2 + glow[d + 4] * w3;
                 b += glow[a + 2] * w0 + glow[a + 5] * w1 + glow[d + 2] * w2 + glow[d + 5] * w3;
             }
+            if (warm && view && warmth[i] > 0 && TAKES[c] > 0) {
+                const w = Math.min(1, warmth[i]) * TAKES[c];
+                const l = Math.min(150, 52 + r * 0.36 + g * 0.6 + b * 0.16);
+                r = Math.min(255, r + (l * WARM[0] - r) * w);
+                g = Math.min(255, g + (l * WARM[1] - g) * w);
+                b = Math.min(255, b + (l * WARM[2] - b) * w);
+            }
             if (mist?.over(i) && (c < exports.PANE0 || c >= exports.PANE0 + exports.PANE_N)) {
                 seen[0] = r;
                 seen[1] = g;
@@ -5677,6 +5570,8 @@ exports.SCREEN_H = 192;
 exports.HORIZON = 60;
 exports.HUD_TOP = 152;
 
+},
+"lib/rpg/wraith-art.generated":(exports,need)=>{exports.WRAITH_RGB = []; exports.WRAITH = {"acts":{"idle":{"frames":8,"seconds":0.12},"drift":{"frames":8,"seconds":0.09},"attack":{"frames":8,"seconds":0.09},"hit":{"frames":4,"seconds":0.09},"death":{"frames":10,"seconds":0.11}}};
 },
 "lib/rpg/boughs":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -8773,7 +8668,7 @@ function shadeOfBoughs(x0, y0, side, ax, ay) {
 },
 "lib/rpg/art":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.BOULDER_MOSSY = exports.FUNGI_SHELF = exports.DEAD_BRACKEN = exports.STONE_LEANING = exports.MENHIR_LEY = exports.MENHIR = exports.TREE_BONE_FAR = exports.TREE_DEAD_PINE = exports.TREE_GNARLED_B = exports.TREE_GNARLED_C = exports.TREE_GNARLED_A = exports.KEEP_FAR = exports.KEEP_MID = exports.KEEP_NEAR = void 0;
+exports.BOULDER_MOSSY = exports.FUNGI_SHELF = exports.DEAD_BRACKEN = exports.STONE_LEANING = exports.MENHIR_LEY = exports.MENHIR = exports.TREE_BONE_FAR = exports.TREE_DEAD_PINE = exports.TREE_GNARLED_B = exports.TREE_GNARLED_C = exports.TREE_GNARLED_A = exports.KEEP_MID = exports.KEEP_NEAR = void 0;
 const palette_1 = need("lib/rpg/palette");
 const screen_1 = need("lib/rpg/screen");
 exports.KEEP_NEAR = (0, screen_1.sprite)([
@@ -8867,20 +8762,6 @@ exports.KEEP_MID = (0, screen_1.sprite)([
     ".WKKKKKKKKWKKKKKWKKKKWccWKKKKWKKKKKWKKKKKKKKW.",
     ".WWWWWWWWWWWWWWWWWWWWWccWWWWWWWWWWWWWWWWWWWWW.",
 ], { W: palette_1.W, K: palette_1.K, c: palette_1.BC, h: palette_1.BW, y: palette_1.Y });
-exports.KEEP_FAR = (0, screen_1.sprite)([
-    "WW.WW...........WW.WW",
-    "WW.WW...........WW.WW",
-    "WWWWW...........WWWWW",
-    "WKKKW..WW.W.WW..WKKKW",
-    "WKKKW..WWWWWWW..WKKKW",
-    "WKKKW..WKKKKKW..WKKKW",
-    "WKKKWWWWKKKKKWWWWKKKW",
-    "WKKKWKKWKKKKKWKKWKKKW",
-    "WKKKWKKWKKKKKWKKWKKKW",
-    "WKKKWKKWKKcKKWKKWKKKW",
-    "WKKKWKKWKKhKKWKKWKKKW",
-    "WWWWWWWWWWcWWWWWWWWWW",
-], { W: palette_1.W, K: palette_1.K, c: palette_1.BC, h: palette_1.BW });
 exports.TREE_GNARLED_A = (0, screen_1.sprite)([
     ".....b.........b...........",
     ".....bw........bw.b....b...",
@@ -9288,7 +9169,7 @@ exports.BANNER_RED = (0, screen_1.sprite)([
 },
 "lib/rpg/assets":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Y = exports.W = exports.M = exports.K = exports.G = exports.C = exports.BY = exports.BW = exports.BM = exports.BG = exports.BC = exports.B = exports.GEM_EMPTY = exports.GEM_FULL = exports.SPELL_DOT = exports.RUNE_WARD = exports.RUNE_MOON = exports.RUNE_GATE = exports.RUNE_LEY = exports.MOON = exports.BOULDER = exports.STONE_L = exports.STONE_M = exports.STONE_S = exports.DOLMEN = exports.WRAITH = exports.HERO = void 0;
+exports.Y = exports.W = exports.M = exports.K = exports.G = exports.C = exports.BY = exports.BW = exports.BM = exports.BG = exports.BC = exports.B = exports.SPELL_DOT = exports.MOON = exports.STONE_L = exports.STONE_M = exports.STONE_S = exports.DOLMEN = void 0;
 exports.textWidth = textWidth;
 exports.glyph = glyph;
 const palette_1 = need("lib/rpg/palette");
@@ -9370,94 +9251,6 @@ function glyph(ch, colour) {
     }
     return spr;
 }
-exports.HERO = (0, screen_1.sprite)([
-    "............................................",
-    "............................................",
-    "............................................",
-    "............................................",
-    "............................................",
-    "......................h............c........",
-    "...................hwwwwkw..................",
-    "..................hwwwwwwww.................",
-    ".................hwwwwwwkwkw...c...c........",
-    "................hwwhhkkwwkwkw....ccccc......",
-    "................hwhhhhkkkwkwk...ccchcccc....",
-    "................hwhhhhkkkkwkw...cchhhcc.....",
-    "................hwkhhhkkkkkwk...chhhhhc.....",
-    "...............hwwkkkkkkkkwwwk..cchhhcc.....",
-    "................hwkkkkkkkkkwk...ccchccc.....",
-    "................hwkkkkkkkkwkw.c..ccccc......",
-    "................hwkkkkkkkkkwk....wwc........",
-    "................hwwkkkkkkkwkw....www........",
-    ".................hwwkkkkkwkw.....www........",
-    "..................hwwwwwwww......www........",
-    "................hwwwwwwwkwkw......ww........",
-    ".............hccccccccccccccckwk..ww........",
-    ".............hwwwwwwwwwwwwkwkwkw..ww........",
-    ".............hwwwwwwwwwwwwwwwwwk..ww........",
-    ".............hwwwwwwwwwwkwkwkwk...ww........",
-    ".............hwwwwkwwwkwwwkwwkw...ww........",
-    ".............hwwwkwwwwkwwwkwkwkw..ww........",
-    "............hwwwwkwwwwkwwwkwwwwk..ww........",
-    "...........hwwwwwkwwkwkwkwkwkwkwk.ww........",
-    "...........hwwwwwkwwwwkwwwkwwkwkwkww........",
-    "..........hwwwwwwkwwwwkwwwkwkwkwkwww........",
-    "..........hwwwwwwkwwwwkwwwkwwwwkwwww........",
-    "...........hwwwwwkwwwwkwkwkwkwkwkwww........",
-    "...........hwwwwwkwwwwkwwwkwwkwkwkww........",
-    "..........hwwwwwwkwwwwkwwwkwkwkwkwww........",
-    "..........hwwwwwkwwwwwkwwwwkwwwkwwww........",
-    ".........hwwwwwwkwwwkwkwkwkkkwkwkwww........",
-    ".........hwwwwwwkwwwwwkwwwwkwkwwwkww........",
-    ".........hwwwwwwkwwwwwkwwwkkkwkwkwww........",
-    "..........hwwwwwkwwwwwkwwwwkwwwkwwww........",
-    "...........hwwwwkwwwwwkwkwkkkwkwkwww........",
-    "...........hwwwwkwwwwwkwwwwkwkwkwkww........",
-    "..........hwwwwwkwwwwwkwwwkkkwkwkwww........",
-    "..........hwwwwwkwwwwwkwwwwkwwwkwwww........",
-    "..........hwwwwwkwwwwwkwkwkkkwkwkwww........",
-    "...........hwwwwkwwwwwkwwwwkwkwkwkww........",
-    ".............hwkwwwwwwkwwwkwkwkwk.ww........",
-    "..............hkwwwwwwkwwwwwkwwk..ww........",
-    "..............hkwwwwwwkwkwkwkwk...ww........",
-    ".............hwkwwwwwwkwwwwwkkwk..ww........",
-    ".............hwkwwwwwwkwwwkwkwkw..ww........",
-    ".............hwwwwwwwwwwwwwwwwwk..ww........",
-    "..............hcccccccccccccccc...ww........",
-    "................hcccccccccccc.....ww........",
-    ".................hwwwwwwkwk.......ww........",
-    "....................www...........ww........",
-    "....................www...........www.......",
-    "....................cww...........www.......",
-    ".....................wwwc.........www.......",
-    ".....................www..........www.......",
-    ".....................www..........www.......",
-    ".....................www...........w........",
-    ".....................www....................",
-    "............................................",
-], { w: palette_1.W, k: palette_1.K, h: palette_1.BW, c: palette_1.BC });
-exports.WRAITH = (0, screen_1.sprite)([
-    "........CCCC........",
-    "......CCccccCC......",
-    ".....CccccccccC.....",
-    ".....CckkcckkcC.....",
-    ".....CccccccccC.....",
-    "......CccccccC......",
-    ".......CccccC.......",
-    "....CCccccccccCC....",
-    "...CccccccccccccC...",
-    "...CccccccccccccC...",
-    "..CccccccccccccccC..",
-    "..CccccccccccccccC..",
-    "..Ccccc.cc.cccccC...",
-    "...Cccc..cc..cccC...",
-    "...Ccc...cc...ccC...",
-    "....Cc...cc...cC....",
-    ".....c...cc...c.....",
-    ".....c....c....c....",
-    "......c.......c.....",
-    ".......c.....c......",
-], { c: palette_1.C, C: palette_1.BC, k: palette_1.K });
 exports.DOLMEN = (0, screen_1.sprite)([
     "WWWWWWWWWWW",
     "Wwwwwwwwwww",
@@ -9470,7 +9263,6 @@ exports.DOLMEN = (0, screen_1.sprite)([
 exports.STONE_S = (0, screen_1.sprite)([".W.", "Www", "www", "wwk", "ww."], { w: palette_1.W, W: palette_1.BW, k: palette_1.K });
 exports.STONE_M = (0, screen_1.sprite)([".Ww.", "Wwww", "Wwww", "wwwk", "wwww", ".wwk"], { w: palette_1.W, W: palette_1.BW, k: palette_1.K });
 exports.STONE_L = (0, screen_1.sprite)(["..W..", ".Www.", "Wwwww", "Wwwww", "wwwwk", "wwwww", "wwwwk", ".wkw."], { w: palette_1.W, W: palette_1.BW, k: palette_1.K });
-exports.BOULDER = (0, screen_1.sprite)(["..wwww..", ".wkkkkw.", "wkkkkkkw", "wkkkkkkw", ".wkkkkw.", "..wwww.."], { w: palette_1.W, k: palette_1.K });
 exports.MOON = (0, screen_1.sprite)([
     "......ww..",
     "....www...",
@@ -9486,13 +9278,7 @@ exports.MOON = (0, screen_1.sprite)([
     "....www...",
     "......ww..",
 ], { w: palette_1.W, H: palette_1.BW });
-exports.RUNE_LEY = (0, screen_1.sprite)(["...w...", "..w.w..", ".w...w.", "..w.w..", "...w...", "...w...", "...w...", "...w...", "...w..."], { w: palette_1.W });
-exports.RUNE_GATE = (0, screen_1.sprite)(["..www..", ".w...w.", "w.....w", "w.....w", "w.....w", "w.....w", "w.....w", "w.....w", "w.....w"], { w: palette_1.W });
-exports.RUNE_MOON = (0, screen_1.sprite)(["...ww..", "..w....", ".w.....", ".w.....", ".w.....", ".w.....", ".w.....", "..w....", "...ww.."], { w: palette_1.W });
-exports.RUNE_WARD = (0, screen_1.sprite)(["w.....w", ".w...w.", "..w.w..", "...w...", "..w.w..", ".w...w.", "w.....w", "...w...", "...w..."], { w: palette_1.W });
 exports.SPELL_DOT = (0, screen_1.sprite)([".c.", "cCc", ".c."], { c: palette_1.C, C: palette_1.BW });
-exports.GEM_FULL = (0, screen_1.sprite)(["..m..", ".mmm.", "mmHmm", ".mmm.", "..m.."], { m: palette_1.M, H: palette_1.BW });
-exports.GEM_EMPTY = (0, screen_1.sprite)(["..m..", ".m.m.", "m...m", ".m.m.", "..m.."], { m: palette_1.M });
 
 },
 "lib/rpg/brink":(exports,need)=>{
@@ -11048,6 +10834,8 @@ const sculpt_1 = need("lib/rpg/sculpt");
 const woods_1 = need("lib/rpg/woods");
 const scenery_1 = need("lib/rpg/scenery");
 const sixteen_1 = need("lib/rpg/sixteen");
+const painted_1 = need("lib/rpg/painted");
+const wraith_art_generated_1 = need("lib/rpg/wraith-art.generated");
 const palette_1 = need("lib/rpg/palette");
 const screen_1 = need("lib/rpg/screen");
 exports.FOCAL = 110;
@@ -11108,6 +10896,20 @@ const frosted = (() => {
     return map;
 })();
 const FLASH = { hurt: lightUp(palette_1.BW), glint: lightUp(palette_1.BY), held: frosted };
+const onPainted = (to) => {
+    const map = Uint16Array.from({ length: sixteen_1.MIX0 }, (_, i) => i);
+    wraith_art_generated_1.WRAITH_RGB.forEach((hex, i) => {
+        const c = parseInt(hex, 16);
+        map[sixteen_1.WRAITH0 + i] = i < 3 ? sixteen_1.WRAITH0 + i : to((c >> 16) * 0.3 + ((c >> 8) & 255) * 0.55 + (c & 255) * 0.15);
+    });
+    return map;
+};
+const FLASH_PAINTED = {
+    hurt: onPainted(() => palette_1.BW),
+    glint: onPainted(() => palette_1.BY),
+    held: onPainted((l) => (l < 46 ? palette_1.B : l < 90 ? palette_1.BB : l < 150 ? palette_1.BM : palette_1.BW)),
+};
+const PAINTED_ASPECT = 0.6;
 function collectBillboards(cam, items, t = 0, depth = null, terrain = null) {
     const { fx, fy } = forward(cam.yaw);
     const { ex, ey } = eyeOf(cam);
@@ -11142,7 +10944,7 @@ function collectBillboards(cam, items, t = 0, depth = null, terrain = null) {
         }
         let sprite = it.sprite;
         const side = (0, lowsun_1.sunSide)(it.x, it.y, ex, ey);
-        const figure = (0, redrawn_1.redrawn)(it.sprite, it.frames !== undefined);
+        const figure = it.act ? undefined : (0, redrawn_1.redrawn)(it.sprite, it.frames !== undefined);
         const wood = it.scenery && (0, look_1.lowSun)() ? (0, woods_1.scenerySprite)(it.sprite, h, side) : null;
         if (figure) {
             sprite = (0, sculpt_1.sculpt)(figure, Math.min(h, 200), side, (0, lowsun_1.rimInk)(), (it.stopped ?? t) + it.height * 1.37, it.stance);
@@ -11186,11 +10988,12 @@ function collectBillboards(cam, items, t = 0, depth = null, terrain = null) {
             flash: it.flash,
             mirror: it.mirror,
             hoverPx: ((it.elevate ?? 0) * exports.FOCAL) / zDraw,
+            painted: it.act && paintedAs(it.act, dx, dy, eyeY / zDraw, it.stopped ?? t),
         });
     }
     const lowest = screen_1.HUD_TOP + (terrain ? (cam.elev ?? 0) * 12 : 0);
     const footOf = (it) => it.framedAtHud ? Math.max(it.h + 2, Math.min(it.baseY, screen_1.HUD_TOP)) : Math.min(it.baseY, lowest);
-    const widthOf = (it) => (it.h * it.sprite.w) / it.sprite.h;
+    const widthOf = (it) => it.h * (it.painted ? PAINTED_ASPECT : it.sprite.w / it.sprite.h);
     const standing = drawn.map((it) => {
         const w = widthOf(it);
         const footY = footOf(it);
@@ -11225,7 +11028,7 @@ function collectBillboards(cam, items, t = 0, depth = null, terrain = null) {
         return {
             z: it.z,
             paint: (s) => {
-                if (it.mirror) {
+                if (it.mirror && !it.painted) {
                     const squash = 0.55;
                     const surfaceY = it.baseY + (it.hoverPx ?? 0);
                     const rh = it.h * squash;
@@ -11244,21 +11047,34 @@ function collectBillboards(cam, items, t = 0, depth = null, terrain = null) {
                     s.blitLit(it.wood, it.screenX, footY, w, it.h, it.sunSide, light.rim, light.map, depth, it.z);
                     return;
                 }
-                if (it.ghost) {
+                if (it.painted) {
+                    const { cell, below, tall, light, flat } = it.painted;
+                    const k = it.h / tall;
+                    s.blitNearest(cell, it.screenX, footY + below * k, cell.w * k, cell.h * k, depth, it.z, it.flash ? FLASH_PAINTED[it.flash] : null, {
+                        x: it.screenX, y: footY - it.h * 0.55, footY: footY + (it.hoverPx ?? 0), power: light,
+                        reach: it.h * 1.5 + 4, poolX: it.h * 2.1 + 4, poolY: (it.h * 2.1 + 4) * flat,
+                    });
+                }
+                else if (it.ghost) {
                     (0, mist_1.drawGhost)(s, it.sprite, it.screenX, footY, it.h, it.ghost, it.there ?? 1, t, depth, it.z, it.flash ? FLASH[it.flash] : null);
                 }
                 else {
                     s.blitScaled(art, it.screenX, footY, w, it.h, dither, undefined, depth, it.z, shade, inks);
                 }
-                if (it.energy !== undefined) {
-                    drawEnergyBar(s, it.screenX, footY - it.h - 5, w, it.energy);
-                }
+                const over = footY - it.h - 5 - (it.painted ? 2 + it.h * 0.07 : 0);
+                if (it.energy !== undefined)
+                    drawEnergyBar(s, it.screenX, over, w, it.energy);
                 if (it.mark)
-                    drawMark(s, it.screenX, footY - it.h - 5, w, it.mark, it.energy !== undefined);
+                    drawMark(s, it.screenX, over, w, it.mark, it.energy !== undefined);
             },
         };
     });
     return doors.length > 0 ? [...standing, ...doors] : standing;
+}
+function paintedAs(act, dx, dy, slope, t) {
+    const { cell, sheet } = (0, painted_1.cellOf)(act, (0, painted_1.wayRound)(act.faceX, act.faceY, dx, dy));
+    const burns = 0.94 + 0.04 * Math.sin(t * 7.3) + 0.02 * Math.sin(t * 17.9);
+    return { cell, below: sheet.below, tall: sheet.tall, light: act.light * burns, flat: Math.max(0.16, Math.min(0.5, slope)) };
 }
 function inWall(it, cam, eyeY, z, depth) {
     return {
@@ -11595,7 +11411,6 @@ function stillOf(spr) {
 },
 "lib/rpg/cast":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CAST_LIST = void 0;
 exports.figureFor = figureFor;
 const bestiary_1 = need("lib/rpg/bestiary");
 const flora_1 = need("lib/rpg/flora");
@@ -12790,7 +12605,6 @@ const CAST = new Map([
 function figureFor(spr) {
     return CAST.get(spr);
 }
-exports.CAST_LIST = [...CAST.values()];
 
 },
 "lib/rpg/sculpt":(exports,need)=>{
@@ -13817,7 +13631,7 @@ exports.ITEM_LAMP = { ...exports.ITEM_LANTERN };
 },
 "lib/rpg/woods":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WOODS_LIST = exports.isRock = void 0;
+exports.isRock = void 0;
 exports.leafOf = leafOf;
 exports.scenerySprite = scenerySprite;
 const art_1 = need("lib/rpg/art");
@@ -14115,7 +13929,6 @@ function scenerySprite(spr, h, side) {
         i++;
     return (slots[side][i] ??= (0, sculpt_1.sculpt)(fig, SIZES[i], side, undefined));
 }
-exports.WOODS_LIST = [...WOODS];
 
 },
 "lib/rpg/text":(exports,need)=>{
@@ -14229,6 +14042,56 @@ function sceneryMap(spr, z) {
         }
     }
     return look_1.LOOK.silver && !leaf ? SILVER : null;
+}
+
+},
+"lib/rpg/painted":(exports,need)=>{
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.wayRound = wayRound;
+exports.cellOf = cellOf;
+exports.standing = standing;
+const palette_1 = need("lib/rpg/palette");
+const sixteen_1 = need("lib/rpg/sixteen");
+const wraith_art_generated_1 = need("lib/rpg/wraith-art.generated");
+const WAYS = 8;
+const cells = new Map();
+function unpack(sheet, text) {
+    const data = new Uint16Array(sheet.w * sheet.h).fill(palette_1.T);
+    let at = 0;
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        const code = c - 35 - (c > 92 ? 1 : 0);
+        const colour = Math.floor(code / 3);
+        const n = (colour === 0 ? sheet.clear : sheet.solid)[code % 3];
+        if (colour > 0)
+            data.fill(sixteen_1.WRAITH0 + colour - 1, at, at + n);
+        at += n;
+    }
+    return { w: sheet.w, h: sheet.h, data };
+}
+function wayRound(hx, hy, vx, vy) {
+    const toward = -(hx * vx + hy * vy);
+    const right = hx * vy - hy * vx;
+    return (Math.round(Math.atan2(right, toward) / (Math.PI / 4)) + WAYS) % WAYS;
+}
+function cellOf(act, way) {
+    const sheet = wraith_art_generated_1.WRAITH;
+    const { frames, cells: all } = sheet.acts[act.name];
+    const i = way * frames + Math.min(frames - 1, act.frame);
+    const key = `${act.name}${i}`;
+    let cell = cells.get(key);
+    if (!cell)
+        cells.set(key, (cell = unpack(sheet, all[i])));
+    return { cell, sheet };
+}
+const feet = new WeakMap();
+function standing(act, height, vx, vy) {
+    const { cell, sheet } = cellOf(act, wayRound(act.faceX, act.faceY, vx, vy));
+    const h = sheet.h - sheet.below;
+    let sprite = feet.get(cell);
+    if (!sprite)
+        feet.set(cell, (sprite = { w: cell.w, h, data: cell.data.subarray(0, cell.w * h) }));
+    return { sprite, height: (height * h) / sheet.tall };
 }
 
 },
@@ -14778,7 +14641,7 @@ exports.Wrath = Wrath;
 },
 "lib/rpg/combat":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.isHunting = exports.Fray = exports.UNDER = exports.SNUFF_WIDE = exports.THROW_TIME = exports.DROP_WIDE = exports.SLAM_WIDE = exports.SLAM_AHEAD = exports.staffMeets = exports.FOR_GOOD = exports.STRAY = exports.HOMES = exports.LEVELS = exports.KINDS = void 0;
+exports.isHunting = exports.actOf = exports.Fray = exports.UNDER = exports.SNUFF_WIDE = exports.THROW_TIME = exports.DROP_WIDE = exports.SLAM_WIDE = exports.SLAM_AHEAD = exports.staffMeets = exports.FOR_GOOD = exports.STRAY = exports.HOMES = exports.LEVELS = exports.KINDS = void 0;
 exports.fixedFor = fixedFor;
 exports.toughness = toughness;
 exports.poseOf = poseOf;
@@ -14793,9 +14656,11 @@ const ruins_1 = need("lib/rpg/ruins");
 const footing_1 = need("lib/rpg/footing");
 const gulch_1 = need("lib/rpg/gulch");
 const lamplight_1 = need("lib/rpg/lamplight");
+const look_1 = need("lib/rpg/look");
 const realms_1 = need("lib/rpg/realms");
 const levels_1 = need("lib/rpg/levels");
 const strays_1 = need("lib/rpg/strays");
+const wraithact_1 = need("lib/rpg/wraithact");
 const world_1 = need("lib/rpg/world");
 exports.KINDS = {
     goblin: {
@@ -14878,7 +14743,10 @@ const LAIRS = {
         { kind: "goblin", x: world_1.CAMP_POS.x + 40, y: world_1.CAMP_POS.y + 36, h: 18, phase: 5.4 },
         { kind: "goblin", x: world_1.CAMP_POS.x + 16, y: world_1.CAMP_POS.y - 48, h: 19, phase: 1.8 },
     ],
-    rookery: [0, 1, 2, 3, 4, 5].map((i) => ({ kind: "raven", ...world_1.ROOKERY_POS, h: 13 + (i % 2), phase: i * 1.05 })),
+    rookery: [
+        { kind: "raven", ...world_1.ROOKERY_POS, h: 25, phase: 0, life: 14, might: 1.8, size: 1.5 },
+        ...[1, 2, 3, 4, 5, 6, 7].map((i) => ({ kind: "raven", ...world_1.ROOKERY_POS, h: 13 + (i % 2), phase: i * 0.78 })),
+    ],
     web: [
         { kind: "spider", x: -1070, y: 1079, h: 14, phase: 2.2 },
         { kind: "spider", x: -1118, y: 1035, h: 15, phase: 5 },
@@ -15108,8 +14976,8 @@ exports.STRAY = "stray";
 const FIRST_STRAY = 25;
 const NEXT_STRAY = 55;
 const LOST_STRAY = 12;
-const STRAYS_FROM = 3;
-const STRAYS_IN = 5;
+const STRAYS_FROM = 2;
+const STRAYS_IN = 3;
 const FORGOTTEN = 1350;
 const STRAY_LEASH = 420;
 const STRAY_NOTICE = 180;
@@ -15118,7 +14986,7 @@ exports.FOR_GOOD = new Set([GATE, "brood", "giant", "king", "gaoler", "crown", "
 function fixedFor(f) {
     return exports.KINDS[f.kind].lock * f.size ** 1.5;
 }
-const STURDY = { least: 1.3, each: 0.04, most: 1.8, great: 1.5 };
+const STURDY = { least: 1.3, each: 0.13, most: 1.8, great: 1.5 };
 const sturdy = (pack, level) => (ordinary(pack) ? Math.min(STURDY.most, STURDY.least + STURDY.each * (level - 1)) : STURDY.great);
 const DRAGS = 0.3;
 const DRAGS_MOSTLY = 0.2;
@@ -15338,7 +15206,10 @@ class Fray {
         f.x = f.homeX;
         f.y = f.homeY;
         f.life = f.whole;
-        f.rest = f.smart = f.lost = f.firm = f.stung = f.shoveX = f.shoveY = 0;
+        f.rest = f.smart = f.lost = f.firm = f.stung = f.shoveX = f.shoveY = f.pace = 0;
+        f.hurtAt = -9;
+        f.wasX = f.x;
+        f.wasY = f.y;
         f.up = f.perch;
         f.z = f.homeZ;
         if (f.stands !== undefined)
@@ -15531,6 +15402,8 @@ class Fray {
             const dx = her.x - f.x;
             const dy = her.y - f.y;
             const d = Math.hypot(dx, dy) || 0.001;
+            if (f.kind === "wraith")
+                this.face(f, dt, dx / d, dy / d);
             let ux = dx / d;
             let uy = dy / d;
             let off = d;
@@ -15789,6 +15662,7 @@ class Fray {
         this.unhand(200);
         foe.life -= 2 * (0, levels_1.bites)(this.against, foe.level);
         foe.smart = 0.2;
+        foe.hurtAt = t;
         this.cues.push("loose");
         if (!this.spent(foe, t))
             this.cry(foe, "hurt");
@@ -15940,7 +15814,7 @@ class Fray {
             const low = Math.sin(p * Math.PI);
             f.up = (k.flies ?? 0) * (1 - low) + 9 * low;
             f.elevate = f.up;
-            return low > 0.62 && d < GOBLIN_WIDE + HER;
+            return low > 0.62 && d < GOBLIN_WIDE * f.size + HER;
         }
         if (f.kind === "gargoyle") {
             f.up = DROP_FROM * (1 - p * p);
@@ -16028,6 +15902,7 @@ class Fray {
         }
         f.life -= (0, levels_1.bites)(this.against, f.level);
         f.smart = 0.14;
+        f.hurtAt = t;
         this.cues.push("hit");
         if (this.spent(f, t))
             return "kill";
@@ -16047,6 +15922,7 @@ class Fray {
         this.stir(f);
         f.life -= harm * (0, levels_1.bites)(this.against, f.level);
         f.smart = 0.2;
+        f.hurtAt = t;
         this.cues.push("hit");
         if (this.spent(f, t))
             return "kill";
@@ -16111,6 +15987,7 @@ class Fray {
             this.stir(f);
             f.life -= harm * (0, levels_1.bites)(this.against, f.level);
             f.smart = 0.16;
+            f.hurtAt = t;
             this.cues.push("hit");
             if (this.spent(f, t)) {
                 out.push("kill");
@@ -16157,7 +16034,7 @@ class Fray {
         if (f.kind === "lamplighter")
             this.settle(f);
         if (this.slain.length < 32)
-            this.slain.push({ x: f.x, y: f.y, z: f.stands, kind: f.kind, tough: f.tough, level: f.level, byFlame, pack: f.pack, lone: f === this.stray });
+            this.slain.push({ id: f.id, x: f.x, y: f.y, z: f.stands, kind: f.kind, tough: f.tough, level: f.level, byFlame, pack: f.pack, lone: f === this.stray });
         if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
             this.ended.push({ pack: f.pack, x: f.x, y: f.y });
             if (exports.FOR_GOOD.has(f.pack))
@@ -16183,6 +16060,7 @@ class Fray {
             this.stir(f);
             f.life -= harm(d) * (0, levels_1.bites)(this.against, f.level);
             f.smart = 0.14;
+            f.hurtAt = t;
             if (f.life <= 0) {
                 this.kill(f, t, true);
                 if (!fell.has(f.kind))
@@ -16263,6 +16141,24 @@ class Fray {
         if (f.state === "warn" && f !== this.stray)
             this.enter(f, "hunt");
     }
+    face(f, dt, ux, uy) {
+        const [mx, my] = [f.x - f.wasX, f.y - f.wasY];
+        f.wasX = f.x;
+        f.wasY = f.y;
+        if (f.state === "held" || dt <= 0)
+            return;
+        const gone = Math.hypot(mx, my);
+        const pace = gone > 12 ? 0 : gone / dt;
+        f.pace += (pace - f.pace) * Math.min(1, dt * 9);
+        const after = HUNTING.has(f.state);
+        if (!after && f.pace < 2)
+            return;
+        const [tx, ty] = after ? [ux, uy] : gone > 0 && gone <= 12 ? [mx / gone, my / gone] : [f.faceX, f.faceY];
+        const off = Math.atan2(f.faceX * ty - f.faceY * tx, f.faceX * tx + f.faceY * ty);
+        const turn = Math.max(-TURNS * dt, Math.min(TURNS * dt, off));
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        [f.faceX, f.faceY] = [f.faceX * c - f.faceY * s, f.faceX * s + f.faceY * c];
+    }
     fallen(t) {
         const out = [];
         for (const f of this.foes) {
@@ -16272,6 +16168,11 @@ class Fray {
             const floor = f.stands === undefined ? 0 : Math.max(-900, (0, footing_1.floorAt)(f.x, f.y));
             const up = f.z + f.up - floor;
             const elevate = up > 0 ? Math.max(0, up - 170 * age * age) || undefined : undefined;
+            if (isPainted(f)) {
+                if (age < wraithact_1.GONE_AFTER)
+                    out.push({ x: f.x, y: f.y, stands: f.stands === undefined ? undefined : floor, sprite: f.sprite, height: f.height, elevate, act: (0, exports.actOf)(f, t) });
+                continue;
+            }
             const body = (0, death_1.deathBillboard)({ x: f.x, y: f.y, stands: f.stands === undefined ? undefined : floor, sprite: f.sprite, height: f.height, elevate }, f.diedAt, t, exports.KINDS[f.kind].death);
             if (body)
                 out.push(body);
@@ -16291,7 +16192,7 @@ function born(r, pack, i, level) {
         x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
         state: "idle", clock: 0, warning: k.warn, life: whole, whole, might, size: r.size ?? 1, level, tough: toughness(r.kind, listed, might), rest: 0,
         aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
-        smart: 0, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
+        smart: 0, hurtAt: -9, faceX: 0, faceY: -1, pace: 0, wasX: r.x, wasY: r.y, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
         up: perch, perch, elevate: perch || undefined, heldAt: 0,
         z: r.z ?? 0, homeZ: r.z ?? 0, stands: r.z, seenX: 0, seenY: 0,
         drift: (0, screen_1.hash)(r.x + i * 7, r.y) & 1 ? 1 : -1, diedAt: 0,
@@ -16305,6 +16206,10 @@ const eased = (x, y) => {
 const notices = (f) => (f.pack === exports.STRAY ? STRAY_NOTICE : exports.KINDS[f.kind].notice * (keen(f)?.notice ?? 1));
 const ordinary = (pack) => pack === GATE || !exports.FOR_GOOD.has(pack);
 const keen = (f) => (!ordinary(f.pack) ? null : f.stands === undefined ? KEEN : ROOFED);
+const TURNS = 7;
+const isPainted = (f) => f.kind === "wraith" && f.sprite === reference_art_generated_1.REFERENCE_WRAITH && (0, look_1.sixteenBit)();
+const actOf = (f, t) => (isPainted(f) ? (0, wraithact_1.wraithAct)(f, t, exports.KINDS[f.kind].strike) : undefined);
+exports.actOf = actOf;
 const BARS = new Set(["alert", "hunt", "warn", "recover"]);
 const HUNTING = new Set(["alert", "hunt", "warn", "strike", "recover", "reel", "held", "grip"]);
 const isHunting = (f) => HUNTING.has(f.state);
@@ -21266,8 +21171,8 @@ function clearOfGround(l) {
 },
 "lib/rpg/levels":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.Gates = exports.NEWS = exports.PASSES = exports.GATES = exports.leapsAt = exports.CHARGES_AT = exports.readyFor = exports.upTo = exports.overHim = exports.weighs = exports.bites = exports.mayBeAsked = exports.wages = exports.levelOf = exports.withErrand = exports.takes = exports.STALE = exports.TOP = void 0;
-exports.standing = standing;
+exports.Gates = exports.NEWS = exports.PASSES = exports.GATES = exports.leapsAt = exports.CHARGES_AT = exports.readyFor = exports.upTo = exports.overHim = exports.weighs = exports.bites = exports.inHandAt = exports.mayBeAsked = exports.wages = exports.levelOf = exports.withErrand = exports.THIS_PACE = exports.takes = exports.standing = exports.STALE = exports.TOP = void 0;
+exports.atThisPace = atThisPace;
 exports.levelAt = levelAt;
 exports.levelOfErrand = levelOfErrand;
 exports.askedFrom = askedFrom;
@@ -21278,23 +21183,47 @@ const borders_1 = need("lib/rpg/borders");
 const lands_1 = need("lib/rpg/lands");
 const realms_1 = need("lib/rpg/realms");
 exports.TOP = 50;
-const FIRST = 12;
-const STEEPER = 1.85;
-const toNext = (level) => FIRST + (level - 1) * STEEPER;
-const ERRAND = 1 / 3;
+const CLIMB = { first: 48, steeper: 6.4 };
+const nextOn = (c, level) => c.first + (level - 1) * c.steeper;
+const toNext = (level) => nextOn(CLIMB, level);
+const ERRAND = 1 / 9;
 exports.STALE = 1 / 4;
-function standing(earned) {
+const HAIR = 1e-6;
+function standingOn(c, earned) {
     let level = 1;
     let left = earned;
-    while (level < exports.TOP && left >= toNext(level))
-        left -= toNext(level++);
-    return { level, along: level < exports.TOP ? left / toNext(level) : 1 };
+    while (level < exports.TOP && left >= nextOn(c, level) - HAIR)
+        left -= nextOn(c, level++);
+    return { level, along: level < exports.TOP ? Math.max(0, left / nextOn(c, level)) : 1 };
 }
-const takes = (level) => Array.from({ length: Math.min(exports.TOP, level) - 1 }, (_, i) => toNext(i + 1)).reduce((a, b) => a + b, 0);
+const takesOn = (c, level) => Array.from({ length: Math.min(exports.TOP, level) - 1 }, (_, i) => nextOn(c, i + 1)).reduce((a, b) => a + b, 0);
+const standing = (earned) => standingOn(CLIMB, earned);
+exports.standing = standing;
+const takes = (level) => takesOn(CLIMB, level);
 exports.takes = takes;
-const withErrand = (earned) => earned + toNext(standing(earned).level) * ERRAND;
+const PACES = [
+    { climb: { first: 12, steeper: 1.85 }, became: [[1, 1], [4, 3], [6, 4], [8, 5], [9, 6], [11, 7], [13, 8], [15, 10], [17, 11], [20, 13], [21, 14], [24, 16], [50, 34], [51, 35]] },
+    { climb: { first: 24, steeper: 3.2 }, became: [[1, 1], [3, 2], [4, 3], [6, 4], [8, 5], [9, 6], [13, 8], [16, 10], [20, 13], [50, 34], [51, 35]] },
+];
+exports.THIS_PACE = PACES.length + 1;
+function atThisPace(earned, pace) {
+    let now = earned;
+    for (let i = Math.max(1, pace); i < exports.THIS_PACE; i++) {
+        const { climb, became } = PACES[i - 1];
+        const next = PACES[i]?.climb ?? CLIMB;
+        const { level, along } = standingOn(climb, now);
+        const at = level + (level < exports.TOP ? along : 0);
+        const k = Math.max(1, became.findIndex(([was]) => was > at));
+        const [[from, to], [upTo, beyond]] = [became[k - 1], became[k]];
+        const is = Math.min(exports.TOP, to + ((at - from) / (upTo - from)) * (beyond - to));
+        const whole = Math.floor(is + HAIR);
+        now = takesOn(next, whole) + Math.max(0, is - whole) * nextOn(next, whole);
+    }
+    return now;
+}
+const withErrand = (earned) => earned + toNext((0, exports.standing)(earned).level) * ERRAND;
 exports.withErrand = withErrand;
-const STEPS = [1, 3, 5, 8, 11, 14, 17, 20, 22, 24];
+const STEPS = [1, 1.5, 2, 3, 3.5, 5.5, 6, 7.5, 8.5, 9.5];
 const at = (step) => {
     const i = Math.max(0, Math.min(STEPS.length - 2, Math.floor(step) - 1));
     return Math.round(STEPS[i] + (STEPS[i + 1] - STEPS[i]) * (Math.min(step, STEPS.length) - 1 - i));
@@ -21335,11 +21264,14 @@ function levelOfErrand(e) {
     }
     return level;
 }
-const wages = (level) => 5 * Math.round((25 + 8 * level) / 5);
+const wages = (level) => 5 * Math.round((20 + 23 * level) / 5);
 exports.wages = wages;
-const KNOWS_HIS_WAY = 8;
-const mayBeAsked = (its, his) => apart(its, his) <= (his < KNOWS_HIS_WAY ? 1 : 2);
+const KNOWS_HIS_WAY = 3;
+const KNOWN_ABOUT = 5;
+const mayBeAsked = (its, his) => apart(its, his) <= (his < KNOWS_HIS_WAY ? 0.5 : his < KNOWN_ABOUT ? 1 : 2);
 exports.mayBeAsked = mayBeAsked;
+const inHandAt = (level) => (level < 2 ? 1 : level < 4 ? 2 : 3);
+exports.inHandAt = inHandAt;
 function askedFrom(its) {
     let level = 1;
     while (!(0, exports.mayBeAsked)(its, level))
@@ -21363,8 +21295,8 @@ const upTo = (its, his) => apart(its, his) <= 1;
 exports.upTo = upTo;
 const readyFor = (its, his) => apart(its, his) <= 0.5;
 exports.readyFor = readyFor;
-exports.CHARGES_AT = 4;
-const LEAPS = [[9, 2], [13, 3], [17, 4], [21, Infinity]];
+exports.CHARGES_AT = 2;
+const LEAPS = [[4, 2], [5, 3], [6, 4], [8, Infinity]];
 const leapsAt = (level) => LEAPS.reduce((most, [from, to]) => (level >= from ? to : most), 0);
 exports.leapsAt = leapsAt;
 function learntBetween(was, now) {
@@ -21560,6 +21492,41 @@ function sheltered(x, y) {
 }
 
 },
+"lib/rpg/wraithact":(exports,need)=>{
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.GONE_AFTER = void 0;
+exports.wraithAct = wraithAct;
+const wraith_art_generated_1 = need("lib/rpg/wraith-art.generated");
+const { idle: IDLE, drift: DRIFT, attack: ATTACK, hit: HIT, death: DEATH } = wraith_art_generated_1.WRAITH.acts;
+const RAISE = { frames: ATTACK.frames / 2, seconds: ATTACK.seconds };
+const HELD_LIGHT = 0.3;
+const MOVES_AT = 7;
+const runs = (of, t) => Math.floor(t / of.seconds) % of.frames;
+const once = (of, t) => Math.min(of.frames - 1, Math.max(0, Math.floor(t / of.seconds)));
+exports.GONE_AFTER = DEATH.frames * DEATH.seconds;
+function wraithAct(f, now, strike) {
+    const { faceX, faceY } = f;
+    const t = f.state === "held" ? f.heldAt : now;
+    const own = t + f.phase;
+    const act = (name, frame, light = 1) => ({ name, frame, faceX, faceY, light });
+    if (f.state === "dead")
+        return act("death", once(DEATH, now - f.diedAt), Math.max(0, 1 - (now - f.diedAt) / exports.GONE_AFTER));
+    if (f.state === "warn")
+        return act("attack", once(RAISE, f.clock), 1 + 0.25 * Math.min(1, f.clock / f.warning));
+    if (f.state === "strike")
+        return act("attack", RAISE.frames + once(RAISE, f.clock));
+    if (f.state === "recover" && strike + f.clock < RAISE.frames * RAISE.seconds)
+        return act("attack", RAISE.frames + once(RAISE, strike + f.clock));
+    if (f.state === "held" && f.heldAs)
+        return act("attack", f.heldAs === "strike" ? RAISE.frames : RAISE.frames - 1, HELD_LIGHT);
+    if (f.state === "held")
+        return act("idle", runs(IDLE, own), HELD_LIGHT);
+    if (t - f.hurtAt < HIT.frames * HIT.seconds)
+        return act("hit", once(HIT, t - f.hurtAt));
+    return f.pace > MOVES_AT ? act("drift", runs(DRIFT, own)) : act("idle", runs(IDLE, own));
+}
+
+},
 "lib/rpg/mage":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Mage = exports.FIRE_COOLDOWN = exports.CHARGE_TIME = exports.BOLT_COST = exports.SLIDE_SPEED = exports.BOOST_SPEED = exports.GLIDE_SPEED = exports.TURN_RATE = void 0;
@@ -21589,6 +21556,7 @@ const MERCY = 0.95;
 const THROWN = 190;
 const LUNGE = 170;
 const PAST_FULL = [0.1, 0.9];
+const FULLEST = 22;
 class Mage {
     life = 1;
     earned = 0;
@@ -21768,7 +21736,7 @@ class Mage {
     }
     most() {
         const [least, most] = PAST_FULL;
-        return 1 + least + ((most - least) * (this.level - 1)) / (levels_1.TOP - 1);
+        return 1 + least + (most - least) * Math.min(1, (this.level - 1) / (FULLEST - 1));
     }
     mend(amount, most = 1) {
         if (this.life > 0 && this.life < most)
@@ -21792,9 +21760,9 @@ exports.SPELLS = [
     { id: "hush", name: "FREEZE" },
     { id: "nova", name: "FLAME" },
 ];
-exports.READS_AT = [1, 6, 11, 16];
+exports.READS_AT = [1, 3, 4, 6];
 exports.MOST = 3;
-const ROOM = [[1, 1], [8, 2], [15, exports.MOST]];
+const ROOM = [[1, 1], [3, 2], [6, exports.MOST]];
 const readsAt = (level) => exports.READS_AT.filter((at) => level >= at).length;
 exports.readsAt = readsAt;
 const roomAt = (level) => ROOM.reduce((most, [from, of]) => (level >= from ? of : most), 1);
@@ -22119,7 +22087,7 @@ const GILDED = 0.35;
 const LONE_READS = 0.35;
 const BIG_READS = 0.08;
 const STALE_GOLD = 0.25;
-const goldOn = (tough, level, luck) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 16);
+const goldOn = (tough, level, luck) => tough * (0.7 + 0.6 * luck) * (0.5 + level / 6);
 const KEG_WIDE = 9;
 const REACH = 17;
 const FALLS = 0.45;
@@ -22145,7 +22113,7 @@ class Drops {
         this.dice = (this.dice * 16807) % 2147483647;
         return this.dice / 2147483647;
     }
-    slain({ x, y, kind, tough, level, byFlame, lone }, stale, life, reads, her, t) {
+    slain({ x, y, kind, tough, level, byFlame, lone }, stale, again, more, life, reads, her, t) {
         this.dry++;
         const own = CARRIES[kind];
         const big = tough > COMMON;
@@ -22154,14 +22122,14 @@ class Drops {
         const heart = (life > 0.9 ? 0.08 : 0.2 + (1 - life) * 0.34) + (life < 0.6 ? this.dry * 0.05 : 0) + (own === "mend" ? HEARTIER : 0);
         if (luck < heart)
             this.drop("heart", x, y, her, t);
-        else if (own !== "gold" && own !== "mend" && !byFlame && luck < heart + WILDS)
+        else if (own !== "gold" && own !== "mend" && more && !byFlame && luck < heart + WILDS)
             this.drop(own, x, y, her, t);
         else if (big && this.roll() < likelier(tough) && (life < HURT || this.roll() < SPARED))
             this.drop("heart", x, y, her, t);
         if (!big)
             return null;
         if (lone || great || this.roll() < (own === "gold" ? GREEDY : GILDED)) {
-            this.drop("gold", x, y, her, t, Math.max(1, Math.round(goldOn(tough, level, this.roll()) * (stale ? STALE_GOLD : 1))));
+            this.drop("gold", x, y, her, t, Math.max(1, Math.round(goldOn(tough, level, this.roll()) * (again ? STALE_GOLD : 1))));
         }
         if (stale || own === "gold" || !reads(own))
             return null;
@@ -22252,6 +22220,9 @@ class Drops {
             return false;
         });
         return got;
+    }
+    gold() {
+        return this.list.reduce((all, d) => all + (d.what === "gold" ? d.worth : 0), 0);
     }
     heartAt(x, y, t) {
         return this.list.some((d) => d.what === "heart" && t - d.at >= FALLS && Math.hypot(d.x - x, d.y - y) <= REACH);
@@ -22469,6 +22440,7 @@ exports.LEY_STONES = [
 exports.ALL_AWAKE = "ALL THREE STONES ARE AWAKE AND THE LEY IS WHOLE. IT WILL MEND YOU WHEREVER YOU STAND.";
 exports.TITLES = {
     ...Object.fromEntries(exports.LEY_STONES.map((s) => [s.keeper, s.title])),
+    rookery: "THE OLD RAVEN",
     gaoler: "THE GAOLER",
     crown: "THE STONE WARDEN",
     queen: "THE PALE QUEEN",
@@ -22571,9 +22543,10 @@ exports.ERRANDS = [
         id: "rookery", giver: "reeve", who: "REEVE", short: "CLEAR THE ROOKERY", goal: "CLEAR THE DEAD PINES BY THE TOWN", lair: "rookery", at: world_1.ROOKERY_POS,
         ask: [
             "THE RAVENS IN THE DEAD PINES HAVE HAD THE HENS, AND NOW THEY ARE LOOKING AT THE CHILDREN.",
+            "THERE IS AN OLD ONE AMONG THEM AS BIG AS A DOG, AND THE REST DO AS IT DOES. IT HAS SEEN OFF EVERYBODY I SENT.",
             "IT IS JUST OUTSIDE THE WALL, TO THE NORTH AND WEST. SEE TO THEM AND THE TOWN WILL SEE TO YOU.",
         ],
-        waiting: "THE DEAD PINES, OUTSIDE THE WALL, NORTH AND WEST. YOU WILL HEAR THEM FIRST.",
+        waiting: "THE DEAD PINES, OUTSIDE THE WALL, NORTH AND WEST. WHEN THE OLD ONE COMES DOWN, SLIDE OUT OF ITS WAY.",
         thanks: "NOT A FEATHER ON THE ROOFS THIS MORNING. THE TOWN PAYS WHAT IT OWES. HERE.",
         pays: "gold",
     },
@@ -27426,6 +27399,7 @@ exports.setShadowCasters = setShadowCasters;
 exports.shadowAt = shadowAt;
 const look_1 = need("lib/rpg/look");
 const redrawn_1 = need("lib/rpg/redrawn");
+const painted_1 = need("lib/rpg/painted");
 const palette_1 = need("lib/rpg/palette");
 const enchanted_1 = need("lib/rpg/enchanted");
 const desert_1 = need("lib/rpg/desert");
@@ -27634,7 +27608,7 @@ function setShadowCasters(list) {
         lastKey = -1;
     }
     walkers = list.map((raw) => {
-        const c = { ...raw, sprite: (0, redrawn_1.stillOf)(raw.sprite) };
+        const c = raw.act ? { ...raw, ...(0, painted_1.standing)(raw.act, raw.height, AX, AY) } : { ...raw, sprite: (0, redrawn_1.stillOf)(raw.sprite) };
         const len = c.height * REACH;
         const width = (c.height * c.sprite.w) / c.sprite.h;
         return { x: c.x, y: c.y, sprite: c.sprite, len, width, r: len + width };
@@ -29477,8 +29451,12 @@ function goingAt(x, y) {
     return land === "fells" ? "cold" : land === "desert" ? "heat" : "open";
 }
 const RUNS = 6;
-const RESTS = 4;
-const SECOND_WIND = 0.3;
+const RESTS = 6;
+const EASY = 0.75;
+const EASY_REST = 1.5;
+const CATCHES = 0.6;
+const GASPS = 2;
+const SECOND_WIND = 0.5;
 const HEAT = 1.8;
 const LIGHTER = 0.55;
 const FREEZES = 26;
@@ -29495,21 +29473,25 @@ class Toil {
     bitten = false;
     parched = false;
     winded = false;
+    gasp = 0;
     get spent() {
         return this.winded;
     }
     told = new Map();
     step(dt, on, running, hunted, kit) {
         const hot = on === "heat" && !kit.shade && !hunted;
-        const free = hunted || on === "trodden" || on === "fire";
-        const runs = running && (free || !this.winded);
-        this.breath = runs && !free
-            ? Math.max(0, this.breath - (dt / RUNS) * (hot ? HEAT : 1) * (kit.feather ? LIGHTER : 1))
-            : Math.min(1, this.breath + dt / RESTS / (hot ? HEAT : 1));
-        if (this.breath <= 0)
-            this.winded = true;
-        else if (this.breath >= SECOND_WIND)
-            this.winded = false;
+        const easy = on === "trodden" || on === "fire";
+        const runs = running && !this.winded;
+        if (runs) {
+            this.breath = Math.max(0, this.breath - (dt / RUNS) * (easy ? EASY : hot ? HEAT : 1) * (kit.feather ? LIGHTER : 1));
+            this.winded = this.breath <= 0;
+            this.gasp = this.winded ? GASPS : CATCHES;
+        }
+        else if ((this.gasp -= dt) <= 0) {
+            this.breath = Math.min(1, this.breath + (dt / RESTS) * (easy ? EASY_REST : hot ? 1 / HEAT : 1));
+            if (this.breath >= SECOND_WIND)
+                this.winded = false;
+        }
         const cold = on === "cold" && !kit.cloak;
         if (cold && !hunted)
             this.chill = Math.min(1, this.chill + dt / FREEZES);
@@ -29518,7 +29500,7 @@ class Toil {
         this.bitten = cold && !hunted && this.chill >= 1;
         this.parched = hot;
         this.drag = on === "deep" && !hunted && !kit.ring ? WADES : 1;
-        return runs && (free || !this.winded);
+        return runs;
     }
     says(t) {
         const news = this.bitten ? "THE COLD HURTS   FIND A PATH OR A FIRE"
@@ -29534,7 +29516,7 @@ class Toil {
     }
     rest() {
         this.breath = this.drag = 1;
-        this.chill = 0;
+        this.chill = this.gasp = 0;
         this.winded = this.bitten = this.parched = false;
     }
 }
@@ -29544,6 +29526,7 @@ exports.Toil = Toil;
 "lib/rpg/saved":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.readSaved = readSaved;
+const levels_1 = need("lib/rpg/levels");
 const number = (v) => typeof v === "number" && Number.isFinite(v);
 const listOf = (v, is) => Array.isArray(v) && v.every(is);
 const word = (v) => typeof v === "string";
@@ -29557,6 +29540,8 @@ function readSaved(text) {
             (s.goal === undefined || word(s.goal)) &&
             (s.fires === undefined || listOf(s.fires, word)) &&
             (s.earned === undefined || number(s.earned)) &&
+            (s.pace === undefined || (number(s.pace) && s.pace >= 1 && s.pace <= levels_1.THIS_PACE)) &&
+            (s.taught === undefined || listOf(s.taught, word)) &&
             (s.gold === undefined || number(s.gold)) &&
             (s.scrolls === undefined || (typeof s.scrolls === "object" && s.scrolls !== null && Object.values(s.scrolls).every(number))) &&
             (s.opened === undefined || listOf(s.opened, word)) &&
@@ -30614,7 +30599,7 @@ function drawAreaMap(s, state) {
 },
 "lib/rpg/sound":(exports,need)=>{
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SoundPlayer = exports.AIR_NAMES = exports.CUE_NAMES = void 0;
+exports.SoundPlayer = void 0;
 exports.render = render;
 const music_1 = need("lib/rpg/music");
 const sampled_1 = need("lib/rpg/sampled");
@@ -30925,8 +30910,6 @@ const AIRS = {
         ],
     },
 };
-exports.CUE_NAMES = Object.keys(CUES);
-exports.AIR_NAMES = Object.keys(AIRS);
 function render(name, rate) {
     const program = (0, voices_1.isCry)(name) ? (0, voices_1.chipCry)(name) : name in CUES ? CUES[name] : AIRS[name];
     const out = new Float32Array(Math.ceil(program.frames * FRAME * rate));

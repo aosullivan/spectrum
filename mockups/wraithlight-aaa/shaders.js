@@ -70,7 +70,8 @@ int gTap=8;
 float spot1(vec3 P, vec3 N, vec2 fc){ if(uSpotOn<.5) return 1.; vec4 q=uSpot*vec4(P+N*.35,1.); if(q.w<=0.) return 1.; vec3 u=q.xyz/q.w*.5+.5; if(any(lessThan(u.xy,vec2(.002)))||any(greaterThan(u.xy,vec2(.998)))) return 1.; float s=0.,a=ign(fc)*6.283; for(int i=0;i<gTap;i++){ float t=(float(i)+.5)/float(gTap); float b=a+float(i)*2.39996; s+=texture(uSpotMap,vec3(u.xy+vec2(cos(b),sin(b))*sqrt(t)*.0045,u.z-.0006)); } return s/float(gTap); }
 vec3 amb(vec3 N){ vec3 u=mix(uMid*.55+uHor*.22,uZen*.9+uMid*.35,smoothstep(-.1,.9,N.y)); vec2 s=normalize(uSunDir.xz); float w=pow(max(dot(normalize(N+vec3(0,.001,0)).xz,s)*.5+.5,0.),2.); u+=mix(uHor,uGold,.5)*w*.36*(1.-abs(N.y)*.5); return mix(uBounce,u,smoothstep(-.9,.35,N.y))*(uNight>.5?1.:1.45); }
 float ggx(float nh, float a){ float a2=a*a; float d=nh*nh*(a2-1.)+1.; return a2/(PI*d*d); }
-vec3 light(vec3 L, vec3 lc, vec3 N, vec3 V, vec3 alb, float ro, float me, float tr){ float nl=dot(N,L); vec3 Hh=normalize(L+V); float nh=max(dot(N,Hh),0.),nv=max(dot(N,V),.05),vh=max(dot(V,Hh),0.); float d=clamp((nl+tr*.35)/(1.+tr*.35),0.,1.); vec3 f0=mix(vec3(.04),alb,me); vec3 F=f0+(1.-f0)*pow(1.-vh,5.); float a=max(ro*ro,.02); float k=a*.5; float g=1./((max(nl,.05)*(1.-k)+k)*(nv*(1.-k)+k)*4.);
+vec3 gSoft=vec3(0.); // how far round the edge of a thing light gets, by going through it
+vec3 light(vec3 L, vec3 lc, vec3 N, vec3 V, vec3 alb, float ro, float me, float tr){ float nl=dot(N,L); vec3 Hh=normalize(L+V); float nh=max(dot(N,Hh),0.),nv=max(dot(N,V),.05),vh=max(dot(V,Hh),0.); vec3 d=clamp((nl+tr*.35+gSoft)/(1.+tr*.35+gSoft),0.,1.); vec3 f0=mix(vec3(.04),alb,me); vec3 F=f0+(1.-f0)*pow(1.-vh,5.); float a=max(ro*ro,.02); float k=a*.5; float g=1./((max(nl,.05)*(1.-k)+k)*(nv*(1.-k)+k)*4.);
  vec3 o=alb*(1.-me)*d/PI*(1.-F)+F*ggx(nh,a)*g*max(nl,0.); if(tr>0.) o+=alb*alb*tr*pow(max(dot(-V,L),0.),5.)*1.7+alb*tr*max(-nl,0.)*.2; return o*lc; }
 vec3 leyAt(vec3 P){ return vec3(-P.x,H(vec2(0.,P.z))+1.2-P.y,0.); }
 vec3 lit(vec3 P, vec3 N, vec3 V, vec3 alb, float ro, float me, float tr, float ao, float sh, vec2 fc){
@@ -107,18 +108,18 @@ const QUAD = HEAD + `out vec2 vUV; void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1
 const MESH_V = HEAD + LIB + `
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aU; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM; layout(location=5) in vec4 iA; layout(location=6) in vec4 iB;
 uniform mat4 uModel; uniform float uSway; uniform vec2 uFade; uniform vec3 uTrail;
-out vec3 vP,vN,vL; out vec2 vU; out vec4 vC; flat out vec3 vM; flat out vec2 vI;
+out vec3 vP,vN,vL; out vec2 vU; out vec4 vC; flat out vec3 vM; flat out vec2 vI; flat out float vGo;
 void main(){ vec3 p=aP,n=aN; float c=cos(iB.x),s=sin(iB.x); vec3 k=vec3(iA.w*iB.w,iA.w,iA.w*iB.w); if(uFade.y>0.) k*=1.-smoothstep(uFade.x,uFade.y,distance(iA.xz,uEye.xz)); p*=k; p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); n=vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c); p+=iA.xyz;
  vec4 w=uModel*vec4(p,1.); n=mat3(uModel)*n;
  if(aM.w>0.){ float ph=uT*1.7+dot(w.xz,vec2(.11,.07))+iB.z*6.; float g=vn(w.xz*.012+uWind*uT*.05); vec2 d=uWind*(sin(ph)*.45+sin(ph*1.9+w.y*.22)*.22+g*.9); w.xz+=d*aM.w*uSway*iA.w; w.y+=sin(ph*1.3+w.x*.3)*aM.w*uSway*iA.w*.1; }
  w.xyz+=uTrail*aM.w*aM.w*(1.+.25*sin(uT*7.+w.y*.6));
- vP=w.xyz; vN=n; vL=aP; vU=aU; vC=vec4(aC.rgb*iB.y,aC.a); vM=aM.xyz; vI=vec2(iB.z,iA.w); gl_Position=uVP*w; }`;
+ vP=w.xyz; vN=n; vL=aP; vU=aU; vC=vec4(aC.rgb*iB.y,aC.a); vM=aM.xyz; vGo=iB.z<-.5?(floor(-iB.z)-1.)/63.:1.; vI=vec2(iB.z<-.5?fract(-iB.z):iB.z,iA.w); gl_Position=uVP*w; }`;
 const MESH_F = HEAD + LIB + NMAP + `
-in vec3 vP,vN,vL; in vec2 vU; in vec4 vC; flat in vec3 vM; flat in vec2 vI; out vec4 o; uniform float uGlow; uniform vec4 uSee;
+in vec3 vP,vN,vL; in vec2 vU; in vec4 vC; flat in vec3 vM; flat in vec2 vI; flat in float vGo; out vec4 o; uniform float uGlow; uniform vec4 uSee;
 float seg(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,r=b-a; return length(q-r*clamp(dot(q,r)/dot(r,r),0.,1.)); }
 void main(){ vec3 V=normalize(uEye-vP),N=normalize(vN); if(!gl_FrontFacing) N=-N; int id=int(vM.x+.5);
  // Whatever comes between the eye and him thins out, and so does what is right against the eye.
- if(uSee.w>0.){ vec3 h=uSee.xyz-uEye,q=vP-uEye; float l=length(h),t=dot(q,h)/(l*l); float k=smoothstep(3.,14.,length(q)); if(t<.93) k=min(k,smoothstep(uSee.w*.5,uSee.w*1.5,length(q-h*t))); if(ign(gl_FragCoord.xy)>=k) discard; } vec3 al=max(vC.rgb,0.); float ro=vM.y,me=0.,tr=0.,ao=clamp(vC.a,0.,1.); vec3 em=vec3(0.); float fringe=0.; float dist=length(uEye-vP);
+ if(uSee.w>0.){ vec3 h=uSee.xyz-uEye,q=vP-uEye; float l=length(h),t=dot(q,h)/(l*l); float k=smoothstep(3.,14.,length(q)); if(t<.93) k=min(k,smoothstep(uSee.w*.5,uSee.w*1.5,length(q-h*t))); k=min(k,vGo); if(ign(gl_FragCoord.xy)>=k) discard; } vec3 al=max(vC.rgb,0.); float ro=vM.y,me=0.,tr=0.,ao=clamp(vC.a,0.,1.); vec3 em=vec3(0.); float fringe=0.; float dist=length(uEye-vP);
  if(id==1){ vec3 q=vP*.055+vI.x; vec4 a=tri(0.,q,N,.9); vec4 b=tri(0.,q*4.3,N,.55); float hgt=a.z*.7+b.z*.3; al*=mix(.5,1.35,smoothstep(.25,.75,hgt))*mix(vec3(.92,.95,1.05),vec3(1.12,1.02,.88),a.w); float li=smoothstep(.54,.66,fb(vP.xz*.21+vP.y*.17+vI.x*9.)+(b.w-.5)*.3); al=mix(al,mix(vec3(.46,.44,.3),vec3(.5,.36,.13),step(.6,h11(vI.x*31.+floor(a.w*3.)))),li*.6*smoothstep(-.4,.3,N.y)); float mo=smoothstep(.35,.85,N.y+(a.z-.5)*1.1)+smoothstep(.24,.0,vL.y+.12*a.w)*.8; al=mix(al,vec3(.075,.12,.03)*(.6+b.z),clamp(mo,0.,1.)*.78); ao*=mix(.55,1.,smoothstep(.2,.6,hgt)); ro=.86;
   if(vM.z>.5&&abs(vL.z)>.02){ vec2 p=vec2(vL.x,vL.y); float w=.0045,g=seg(p,vec2(0.,.3),vec2(0.,.8)); for(int i=0;i<11;i++){ float y=.33+float(i)*.043; float k=h11(float(i)*7.3+floor(vI.x*50.)); float L=.05; vec2 A=k<.35?vec2(0.):k<.7?vec2(-L,0.):vec2(-L,-.018),B=k<.35?vec2(L,0.):k<.7?vec2(0.):vec2(L,.018); if(k<.9) g=min(g,seg(p,vec2(A.x,y+A.y),vec2(B.x,y+B.y))); } float px=fwidth(vL.y)*1.2; float cut=smoothstep(w+px,w-px*.2,g); al*=1.-cut*.6; em+=vec3(.1,.8,1.)*(cut*4.2+exp(-g*g*900.)*.16)*uGlow*(.75+.25*sin(uT*1.3+vI.x*20.)); } }
  else if(id==2){ mat3 F=frame(N,vP,vU); vec4 a=texture(uDet,vec3(vU*.5+vI.x,1.)); N=normalize(F*vec3((.5-a.xy)*2.4,1.)); al*=mix(.35,1.5,a.z)*mix(vec3(.9,.95,1.1),vec3(1.12,1.,.85),a.w); al=mix(al,vec3(.085,.115,.04),smoothstep(.5,.75,fb(vP.xz*.3+vP.y*.12)+N.y*.24)*.5); ao*=mix(.45,1.,a.z); }
@@ -164,8 +165,11 @@ void main(){ vec3 V=normalize(uEye-vP),nb=normalize(vB); if(!gl_FrontFacing) nb=
  else if(id==0){ al*=.75+.4*vn3(vL*1.3); tr=.3; }
  else if(id==16){ vec2 q=vU; float d=length(q); float slit=abs(q.x)/(.035+.13*sqrt(max(0.,1.-min(1.,abs(q.y)*1.9)))); float iris=smoothstep(.86,.7,d); vec3 c=mix(vec3(1.,.2,.01),vec3(1.,.72,.06),smoothstep(.75,.1,d)); al=mix(vec3(.5,.35,.16),c*.4,iris); float pu=smoothstep(.75,1.1,slit); al*=mix(.02,1.,mix(1.,pu,iris)); em=c*iris*pu*uHit.z; ro=.08; }
  // People: skin with the blood showing through it, eyes with a round pupil, and wood.
- else if(id==18){ vec4 a=tri(2.,vL*.09+1.,nb,.12); vec4 b=tri(0.,vL*.5,nb,.16); N=normalize(vR*nb); al*=mix(.82,1.16,a.z*.5+b.z*.5); tr=.42; ro=mix(vM.y*.8,vM.y*1.2,b.w); ao*=mix(.85,1.,b.z); fringe=.5; }
- else if(id==17){ float d=length(vU),w=fwidth(d)+.02; float iris=smoothstep(.56+w,.56-w,d),pu=smoothstep(.27-w,.27+w,d); float ray=.75+.5*vn(vec2(atan(vU.y,vU.x)*7.,d*3.)); vec3 c=al*ray*mix(1.5,.5,smoothstep(.2,.56,d))*mix(.25,1.,smoothstep(.57,.46,d)); al=mix(vec3(.5,.45,.41)*smoothstep(1.3,.6,d),c*pu,iris)*mix(1.,.4,smoothstep(.05,.5,vU.y)); em=vec3(.4,.44,.48)*smoothstep(.1+w,.1-w,length(vU-vec2(-.19,.2))); ro=.1; fringe=0.; }
+ else if(id==18){ vec4 a=tri(0.,vL*.62+.3,nb,.1); vec4 b=tri(0.,vL*1.7,nb,.07); N=normalize(vR*nb); float mot=vn3(vL*.9)*.6+vn3(vL*2.3)*.4; al*=mix(vec3(1.),mix(vec3(.96,1.02,1.03),vec3(1.05,.95,.94),mot),.8)*mix(.95,1.05,b.z); tr=.3; ro=vM.y*mix(.86,1.14,b.w); fringe=.4;
+  gSoft=vec3(.42,.13,.07); // red goes furthest through skin
+  if(vM.z>.5){ float x=abs(vU.x),l=smoothstep(.075,.02,abs(vU.y+4.3))*smoothstep(1.72,1.45,x); al=mix(al,vec3(.05,.012,.01),l*.92); ro=mix(ro,.9,l); }
+  al*=mix(vec3(1.),vec3(1.02,.7,.62),(1.-ao)*.8); ao=mix(ao,1.,.25); em+=amb(N)*al*ao*vec3(.22,.02,-.03); }
+ else if(id==17){ float d=length(vU),w=fwidth(d)+.015; float iris=smoothstep(.52+w,.52-w,d),pu=smoothstep(.22-w,.22+w,d); float ray=.7+.6*vn(vec2(atan(vU.y,vU.x)*9.,d*4.)); vec3 c=al*ray*mix(1.7,.8,smoothstep(.2,.5,d))*mix(1.,1.5,smoothstep(.1,-.45,vU.y))*mix(.12,1.,smoothstep(.53,.43,d)); al=mix(mix(vec3(.66,.6,.55),vec3(.5,.3,.25),smoothstep(.72,1.02,d)),c*pu,iris)*mix(1.,.3,smoothstep(.12,.46,vU.y)); em=vec3(.5,.54,.58)*smoothstep(.085+w,.085-w,length(vU-vec2(-.17,.17))); ro=.12; fringe=0.; }
  else if(id==6){ mat3 F=frame(N,vP,vU); vec4 a=texture(uDet,vec3(vU*vec2(.5,.16),1.)); N=normalize(F*vec3((.5-a.xy)*1.4,1.)); al*=mix(.5,1.5,a.z); ro=mix(.7,.45,a.z); }
  // The dead: old bone, pitted and cracked along the grain, and whatever it is that looks out of the skull.
  else if(id==19){ vec4 a=tri(2.,vL*vec3(.13,.05,.13)+2.,nb,.4); vec4 b=tri(0.,vL*.34,nb,.35); N=normalize(vR*nb); float pit=smoothstep(.6,.76,vn3(vL*2.1)),crack=smoothstep(.02,.0,abs(vn3(vL*vec3(1.1,.13,1.1)+7.)-.5))*smoothstep(.45,.6,vn3(vL*.4)); al*=mix(.66,1.26,a.z*.6+b.z*.4)*(1.-.28*pit)*(1.-.5*crack); tr=.22; ro=mix(vM.y*.75,vM.y*1.3,b.w); ao*=mix(.7,1.,b.z); fringe=.45; }

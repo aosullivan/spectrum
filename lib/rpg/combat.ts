@@ -58,9 +58,11 @@ import { WATCHTOWER_TOP } from "@/lib/rpg/ruins";
 import { airAt, floorAt, inSight, openTo, resolveMove, standsAt } from "@/lib/rpg/footing";
 import { midAt } from "@/lib/rpg/gulch";
 import { Lamps, type Lamp } from "@/lib/rpg/lamplight";
+import { sixteenBit } from "@/lib/rpg/look";
 import { placeIn, whichRealm } from "@/lib/rpg/realms";
 import { bites, levelAt, levelOf, weighs } from "@/lib/rpg/levels";
 import { layStray, type Stray } from "@/lib/rpg/strays";
+import { GONE_AFTER, wraithAct, type Act } from "@/lib/rpg/wraithact";
 import { CAMP_POS, GRAVES_POS, HENGE_POS, KEEP_POS, ROOKERY_POS } from "@/lib/rpg/world";
 
 export type Kind = "goblin" | "orc" | "ghoul" | "spider" | "wraith" | "raven" | "gargoyle" | "troll" | "bull" | "devil" | "lamplighter";
@@ -487,7 +489,7 @@ const LOST_STRAY = 12;
  * be learning on. In country of this level and over they are there whatever he
  * is, and as strong as it is, to keep away whoever has come too soon.
  */
-const STRAYS_FROM = 3;
+const STRAYS_FROM = 2;
 const STRAYS_IN = 3;
 /** How far off it is as good as left behind. */
 const FORGOTTEN = 1350;
@@ -536,8 +538,16 @@ export interface Foe extends Billboard {
   /** Speed it was given by being hit, dying away. */
   shoveX: number;
   shoveY: number;
-  /** Seconds left of having just been hurt. */
+  /** Seconds left of having just been hurt, and when it last was. */
   smart: number;
+  hurtAt: number;
+  /** The way it is facing, for what has a back to it, and how fast it is going. */
+  faceX: number;
+  faceY: number;
+  pace: number;
+  /** Where it was a moment ago. */
+  wasX: number;
+  wasY: number;
   /** Seconds since she was last near enough to bother with. */
   lost: number;
   /** Seconds it cannot be shaken for. */
@@ -652,7 +662,7 @@ export function fixedFor(f: { kind: Kind; size: number }): number {
  * then his lightning leaps (levels.ts). The great ones have it only for what a
  * charge gained at the same time.
  */
-const STURDY = { least: 1.3, each: 0.065, most: 1.8, great: 1.5 } as const;
+const STURDY = { least: 1.3, each: 0.13, most: 1.8, great: 1.5 } as const;
 const sturdy = (pack: string, level: number) => (ordinary(pack) ? Math.min(STURDY.most, STURDY.least + STURDY.each * (level - 1)) : STURDY.great);
 
 /** What being taken all the way down by a devil costs. */
@@ -712,6 +722,7 @@ export type Outcome = "hit" | "block" | "kill" | "through";
 
 /** Something that has died: where, how much there was of it, and whether it was fire that did it. */
 export interface Kill {
+  id: string;
   x: number;
   y: number;
   /** How high it stood, if it was not on the ground. */
@@ -1020,7 +1031,10 @@ export class Fray {
     f.x = f.homeX;
     f.y = f.homeY;
     f.life = f.whole;
-    f.rest = f.smart = f.lost = f.firm = f.stung = f.shoveX = f.shoveY = 0;
+    f.rest = f.smart = f.lost = f.firm = f.stung = f.shoveX = f.shoveY = f.pace = 0;
+    f.hurtAt = -9;
+    f.wasX = f.x;
+    f.wasY = f.y;
     f.up = f.perch;
     f.z = f.homeZ;
     if (f.stands !== undefined) f.stands = f.z;
@@ -1221,6 +1235,7 @@ export class Fray {
       const dx = her.x - f.x;
       const dy = her.y - f.y;
       const d = Math.hypot(dx, dy) || 0.001;
+      if (f.kind === "wraith") this.face(f, dt, dx / d, dy / d);
       let ux = dx / d;
       let uy = dy / d;
       let off = d;
@@ -1476,6 +1491,7 @@ export class Fray {
     this.unhand(200);
     foe.life -= 2 * bites(this.against, foe.level);
     foe.smart = 0.2;
+    foe.hurtAt = t;
     this.cues.push("loose");
     if (!this.spent(foe, t)) this.cry(foe, "hurt");
     return true;
@@ -1747,6 +1763,7 @@ export class Fray {
     }
     f.life -= bites(this.against, f.level);
     f.smart = 0.14;
+    f.hurtAt = t;
     this.cues.push("hit");
     if (this.spent(f, t)) return "kill";
     this.cry(f, "hurt");
@@ -1767,6 +1784,7 @@ export class Fray {
     this.stir(f);
     f.life -= harm * bites(this.against, f.level);
     f.smart = 0.2;
+    f.hurtAt = t;
     this.cues.push("hit");
     if (this.spent(f, t)) return "kill";
     this.cry(f, "hurt");
@@ -1834,6 +1852,7 @@ export class Fray {
       this.stir(f);
       f.life -= harm * bites(this.against, f.level);
       f.smart = 0.16;
+      f.hurtAt = t;
       this.cues.push("hit");
       if (this.spent(f, t)) {
         out.push("kill");
@@ -1884,7 +1903,7 @@ export class Fray {
     this.enter(f, "dead");
     f.diedAt = t;
     if (f.kind === "lamplighter") this.settle(f);
-    if (this.slain.length < 32) this.slain.push({ x: f.x, y: f.y, z: f.stands, kind: f.kind, tough: f.tough, level: f.level, byFlame, pack: f.pack, lone: f === this.stray });
+    if (this.slain.length < 32) this.slain.push({ id: f.id, x: f.x, y: f.y, z: f.stands, kind: f.kind, tough: f.tough, level: f.level, byFlame, pack: f.pack, lone: f === this.stray });
     if (this.foes.every((o) => o.pack !== f.pack || o.state === "dead")) {
       this.ended.push({ pack: f.pack, x: f.x, y: f.y });
       if (FOR_GOOD.has(f.pack)) this.beaten.add(f.pack);
@@ -1917,6 +1936,7 @@ export class Fray {
       this.stir(f);
       f.life -= harm(d) * bites(this.against, f.level);
       f.smart = 0.14;
+      f.hurtAt = t;
       if (f.life <= 0) {
         this.kill(f, t, true);
         // One voice for however many of a kind went together.
@@ -2004,6 +2024,25 @@ export class Fray {
     if (f.state === "warn" && f !== this.stray) this.enter(f, "hunt");
   }
 
+  /** It turns to her when it is after her, and otherwise the way it is going; stopped, it does not turn. */
+  private face(f: Foe, dt: number, ux: number, uy: number): void {
+    const [mx, my] = [f.x - f.wasX, f.y - f.wasY];
+    f.wasX = f.x;
+    f.wasY = f.y;
+    if (f.state === "held" || dt <= 0) return;
+    const gone = Math.hypot(mx, my);
+    // Not when it has been somewhere else all at once.
+    const pace = gone > 12 ? 0 : gone / dt;
+    f.pace += (pace - f.pace) * Math.min(1, dt * 9);
+    const after = HUNTING.has(f.state);
+    if (!after && f.pace < 2) return;
+    const [tx, ty] = after ? [ux, uy] : gone > 0 && gone <= 12 ? [mx / gone, my / gone] : [f.faceX, f.faceY];
+    const off = Math.atan2(f.faceX * ty - f.faceY * tx, f.faceX * tx + f.faceY * ty);
+    const turn = Math.max(-TURNS * dt, Math.min(TURNS * dt, off));
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    [f.faceX, f.faceY] = [f.faceX * c - f.faceY * s, f.faceX * s + f.faceY * c];
+  }
+
   /** The bodies, while there is anything left of them. */
   fallen(t: number): Billboard[] {
     const out: Billboard[] = [];
@@ -2014,6 +2053,10 @@ export class Fray {
       const floor = f.stands === undefined ? 0 : Math.max(-900, floorAt(f.x, f.y));
       const up = f.z + f.up - floor;
       const elevate = up > 0 ? Math.max(0, up - 170 * age * age) || undefined : undefined;
+      if (isPainted(f)) {
+        if (age < GONE_AFTER) out.push({ x: f.x, y: f.y, stands: f.stands === undefined ? undefined : floor, sprite: f.sprite, height: f.height, elevate, act: actOf(f, t) });
+        continue;
+      }
       const body = deathBillboard({ x: f.x, y: f.y, stands: f.stands === undefined ? undefined : floor, sprite: f.sprite, height: f.height, elevate }, f.diedAt, t, KINDS[f.kind].death);
       if (body) out.push(body);
     }
@@ -2034,7 +2077,7 @@ function born(r: Resident, pack: string, i: number, level: number): Foe {
     x: r.x, y: r.y, homeX: r.x, homeY: r.y, phase: r.phase,
     state: "idle", clock: 0, warning: k.warn, life: whole, whole, might, size: r.size ?? 1, level, tough: toughness(r.kind, listed, might), rest: 0,
     aimX: 0, aimY: 1, landX: 0, landY: 0, shoveX: 0, shoveY: 0,
-    smart: 0, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
+    smart: 0, hurtAt: -9, faceX: 0, faceY: -1, pace: 0, wasX: r.x, wasY: r.y, lost: 0, firm: 0, landed: false, throws: false, stung: 0, hoarse: 0,
     up: perch, perch, elevate: perch || undefined, heldAt: 0,
     z: r.z ?? 0, homeZ: r.z ?? 0, stands: r.z, seenX: 0, seenY: 0,
     drift: hash(r.x + i * 7, r.y) & 1 ? 1 : -1, diedAt: 0,
@@ -2054,6 +2097,13 @@ const notices = (f: Foe) => (f.pack === STRAY ? STRAY_NOTICE : KINDS[f.kind].not
 /** Whether a lair is one of the many, and not one of the great ones'. What goes about alone is. */
 const ordinary = (pack: string) => pack === GATE || !FOR_GOOD.has(pack);
 const keen = (f: Foe) => (!ordinary(f.pack) ? null : f.stands === undefined ? KEEN : ROOFED);
+
+/** How fast a thing with a back to it can turn round, in radians a second. */
+const TURNS = 7;
+/** Whether there is a painted sheet of it (painted.ts), and a screen that can show one. */
+const isPainted = (f: Foe): boolean => f.kind === "wraith" && f.sprite === REFERENCE_WRAITH && sixteenBit();
+/** What a painted one is to be seen doing. */
+export const actOf = (f: Foe, t: number): Act | undefined => (isPainted(f) ? wraithAct(f, t, KINDS[f.kind].strike) : undefined);
 
 /** The states in which a thing is in the way of whoever would walk past it. */
 const BARS: ReadonlySet<State> = new Set(["alert", "hunt", "warn", "recover"]);

@@ -1,0 +1,52 @@
+{
+ "cell": [
+  128,
+  128
+ ],
+ "pivot": [
+  64,
+  108
+ ],
+ "rows": [
+  "S",
+  "SE",
+  "E",
+  "NE",
+  "N",
+  "NW",
+  "W",
+  "SW"
+ ],
+ "animations": {
+  "idle": {
+   "file": "wraith_idle.png",
+   "frames": 8,
+   "frame_ms": 120,
+   "loop": true
+  },
+  "drift": {
+   "file": "wraith_drift.png",
+   "frames": 8,
+   "frame_ms": 90,
+   "loop": true
+  },
+  "attack": {
+   "file": "wraith_attack.png",
+   "frames": 8,
+   "frame_ms": 90,
+   "loop": false
+  },
+  "hit": {
+   "file": "wraith_hit.png",
+   "frames": 4,
+   "frame_ms": 90,
+   "loop": false
+  },
+  "death": {
+   "file": "wraith_death.png",
+   "frames": 10,
+   "frame_ms": 110,
+   "loop": false
+  }
+ }
+}

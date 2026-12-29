@@ -22,6 +22,7 @@ import { bayer } from "@/lib/rpg/dither";
 import { lowMoon, sixteenBit } from "@/lib/rpg/look";
 import type { Mist } from "@/lib/rpg/mist";
 import { HORIZON, HUD_TOP, SCREEN_H, SCREEN_W } from "@/lib/rpg/size";
+import { WRAITH_RGB } from "@/lib/rpg/wraith-art.generated";
 
 /** The sky: one index, whose colour `compose` changes on every line. */
 export const SKY = 64;
@@ -99,7 +100,10 @@ export const CHALK0 = HEATH0 + HEATH_N;
 const CHALK_SUN = [[44, 28, 66], [84, 54, 96], [128, 86, 116], [176, 124, 124], [216, 166, 138], [244, 210, 166], [254, 240, 206]] as const;
 const CHALK_MOON = [[18, 20, 46], [36, 40, 76], [62, 68, 110], [94, 104, 146], [132, 146, 184], [176, 190, 220], [222, 232, 250]] as const;
 export const CHALK_N = CHALK_SUN.length;
-export const MIX0 = CHALK0 + CHALK_N;
+/** What the wraith was painted in, dark to light: the same everywhere, since it goes about in its own light. */
+export const WRAITH0 = CHALK0 + CHALK_N;
+export const WRAITH_N = WRAITH_RGB.length;
+export const MIX0 = WRAITH0 + WRAITH_N;
 /**
  * As many colours as there can be, and the places for mixes among them: every
  * one after the fixed ones but T. That is twice what the machine had, but they
@@ -231,6 +235,10 @@ function loadColours(palette: PaletteTable): void {
   lay(TIMBER0, lowMoon() ? TIMBER_MOON : TIMBER_SUN);
   lay(HEATH0, lowMoon() ? HEATH_MOON : HEATH_SUN);
   lay(CHALK0, lowMoon() ? CHALK_MOON : CHALK_SUN);
+  WRAITH_RGB.forEach((hex, i) => {
+    const c = parseInt(hex, 16);
+    set(WRAITH0 + i, c >> 16, (c >> 8) & 255, c & 255);
+  });
   for (let i = 0; i < mixA.length; i++) blend(mixInkAt(i), mixA[i], mixB[i], mixT[i]);
 }
 
@@ -301,6 +309,59 @@ export function kindred(run: Uint16Array): Uint16Array {
  * stipple repeats every eight, but nearly all of it is in the four.
  */
 const TAP = [1, 2, 2, 2, 1];
+
+// ------------------------------------------------ light that something carries
+
+/** Something in the picture that gives off a warm light, and where on the glass that falls. */
+export interface Glow {
+  /** The middle of it, and where on the ground it stands. */
+  x: number;
+  y: number;
+  footY: number;
+  /** How far it reaches round the middle; how far over the ground, across and up the picture. */
+  reach: number;
+  poolX: number;
+  poolY: number;
+  power: number;
+  /** Some of the pixels it was drawn in, and how many of those there would be if nothing hid it. */
+  at: number[];
+  whole: number;
+  /** The picture as it was then. What has changed since is nearer than it is, and has its back to the light. */
+  behind: Uint16Array;
+}
+
+/** The colour of its light. Only laid on by adding, as a lamp's is, it turns heather pink. */
+const WARM = [1.75, 0.98, 0.34] as const;
+const warmth = new Float32Array(SCREEN_W * HUD_TOP);
+
+/** Lay the light of each of them, by as much of it as nothing has been drawn in front of. */
+function gatherWarmth(fb: Uint16Array, glows: readonly Glow[]): boolean {
+  let any = false;
+  for (const g of glows) {
+    let shows = 0;
+    for (const i of g.at) if (fb[i] === g.behind[i]) shows++;
+    const power = g.power * Math.min(1, shows / Math.max(1, g.whole));
+    if (power < 0.02) continue;
+    if (!any) warmth.fill(0);
+    any = true;
+    const x0 = Math.max(0, Math.floor(g.x - Math.max(g.reach, g.poolX)));
+    const x1 = Math.min(SCREEN_W - 1, Math.ceil(g.x + Math.max(g.reach, g.poolX)));
+    const y0 = Math.max(0, Math.floor(Math.min(g.y - g.reach, g.footY - g.poolY)));
+    const y1 = Math.min(HUD_TOP - 1, Math.ceil(Math.max(g.y + g.reach, g.footY + g.poolY)));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * SCREEN_W + x;
+        if (fb[i] !== g.behind[i]) continue;
+        const near = Math.max(0, 1 - ((x - g.x) ** 2 + (y - g.y) ** 2) / g.reach ** 2);
+        const pool = Math.max(0, 1 - ((x - g.x) / g.poolX) ** 2 - ((y - g.footY) / g.poolY) ** 2);
+        warmth[i] += power * Math.max(0.6 * near * near, pool * pool);
+      }
+    }
+  }
+  return any;
+}
+/** How much of it each ink takes. There is not much in the sky for it to fall on, and it is not lit by itself. */
+const TAKES = Float32Array.from({ length: INKS }, (_, c) => (c === SKY ? 0.3 : c >= WRAITH0 && c < MIX0 ? 0 : 0.82));
 
 // ------------------------------------------------------------------- lamps
 
@@ -383,18 +444,20 @@ const FIVE = Uint8Array.from({ length: 512 }, (_, v) => {
 /**
  * The finished picture. `under` is what lies beneath a window, where there is
  * one: windows let a third of it through. `mist` is what there is to be laid
- * over it that can be seen through.
+ * over it that can be seen through, and `glows` what is going about with a light.
  */
 export function compose(
   fb: Uint16Array,
   palette: PaletteTable,
   under: Uint16Array | null,
   mist: Mist | null,
+  glows: readonly Glow[],
   out: Uint8ClampedArray,
 ): void {
   loadColours(palette);
   mist?.settle(fb, under);
   const lit = gatherGlow(fb);
+  const warm = glows.length > 0 && gatherWarmth(fb, glows);
   for (let y = 0; y < SCREEN_H; y++) {
     const view = y < HUD_TOP;
     if (y < HORIZON) for (let c = 0; c < 3; c++) RGB[SKY * 3 + c] = SKY_LINES[y * 3 + c];
@@ -455,6 +518,14 @@ export function compose(
         r += glow[a] * w0 + glow[a + 3] * w1 + glow[d] * w2 + glow[d + 3] * w3;
         g += glow[a + 1] * w0 + glow[a + 4] * w1 + glow[d + 1] * w2 + glow[d + 4] * w3;
         b += glow[a + 2] * w0 + glow[a + 5] * w1 + glow[d + 2] * w2 + glow[d + 5] * w3;
+      }
+      if (warm && view && warmth[i] > 0 && TAKES[c] > 0) {
+        const w = Math.min(1, warmth[i]) * TAKES[c];
+        // No brighter than its red can go, or on sunlit grass it is yellow.
+        const l = Math.min(150, 52 + r * 0.36 + g * 0.6 + b * 0.16);
+        r = Math.min(255, r + (l * WARM[0] - r) * w);
+        g = Math.min(255, g + (l * WARM[1] - g) * w);
+        b = Math.min(255, b + (l * WARM[2] - b) * w);
       }
       if (mist?.over(i) && (c < PANE0 || c >= PANE0 + PANE_N)) {
         seen[0] = r;

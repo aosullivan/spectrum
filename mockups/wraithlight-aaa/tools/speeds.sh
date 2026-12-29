@@ -2,9 +2,10 @@
 # How long one frame takes in each place, in thousandths of a second; 16 is sixty a second.
 # Run it whenever anything all the places share has been changed (shaders, engine.js, play.js), and not only for the
 # new place: in December the desert's materials made the inn three times as slow, and it was days before anybody looked.
-#   sh tools/speeds.sh [page]
+#   sh tools/speeds.sh [page]        and ONLY="some words" before it for the places with those words in their names
 cd "$(dirname "$0")/.." || exit 1; page=${1:-quest.html}; out=$(mktemp -d)
 while read -r at name; do
+  case "$name" in *"$ONLY"*) ;; *) continue ;; esac
   printf '%-34s ' "$name"; LIMIT=40 node tools/shoot.mjs "file://$PWD/$page?save=0&t=4&bench=frame&ss=0.85&at=$at" "$out/a.png" 1728 1000 | grep -o '"frameMs":[^,}]*\|FAILED.*\|TIMEOUT.*' | head -1 | sed 's/"frameMs"://'
 done <<'P'
 21,200,0 beside the innkeeper
@@ -19,7 +20,7 @@ done <<'P'
 276,-1240,3.14 the pool
 1030,-1950,3.14 the buried temple
 50,-2470,3.14 the devil's mouth
-322,166,1.25 the baker and the reeve
+775,150,1.6 the reeve before the gate
 20800,60,0 inside the keep, the hall
 20455,168,-1.57 the guard room
 20262,168,-1.57 the cells
@@ -46,7 +47,8 @@ done <<'P'
 34250,648,-90 under the bridge in it
 38300,300,45 the bull's hall
 38560,200,90 the black quarter of the maze
-712,1700,40 the villager by the road
+722,1672,0 the villager's cottage
+430,868,0.8 the warden's lookout
 3180,1720,38 the burnt fort from the road
 3310,1945,0 the burnt king's hall
 3400,2070,-160 by the lantern
@@ -80,5 +82,10 @@ done <<'P'
 700,158,1.5 the road to the town
 1078,118,1.35 the square
 1172,84,0 the tavern and the fountain
+1282,2105,0 the enchanted forest, under the ladder
+1290,2330,0.6 the middle of the glade
+46159,300,0 a bridge in the trees
+46110,162,-1.75 the weaver's cottage
+46420,520,-2.3 the big deck, looking back
 P
 rm -r "$out"

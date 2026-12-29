@@ -1,8 +1,9 @@
 // Where the ravens live, and the road that is shut because of them. Three dead
 // pines north of the road to the town, bleached and leaning, with a nest in every
 // place that will hold one and everything in the nests that has gone missing from
-// the town; and on the road itself a striped pole, a cart, and a hen-coop with a
-// hole in it, where the reeve is waiting for somebody to come by (reeve.js).
+// the town; and before the town's west gate a striped pole, a cart, and a hen-coop with
+// a hole in it, where the reeve is waiting for somebody to come by (reeve.js). Without a
+// town (town.js, which says where they go) they are out on the road, further west.
 // With this loaded the mist opens round the pines, and nowhere else.
 //
 // Load it after play.js, fight.js, ravens.js and hut.js, and before anything that makes the scene.
@@ -10,7 +11,7 @@
 window.WL = window.WL || {};
 (() => {
 const G = WL.geo, { clamp, mix, smooth, add, sub, mul, norm, cross, len, dice, h3, MAT } = G, TAU = Math.PI * 2, noise = (...p) => 0.5 + 0.5 * G.noise(...p), q3 = (c, k, a = 1) => [c[0] * k, c[1] * k, c[2] * k, a], mix3 = (a, b, t) => [0, 1, 2].map((i) => mix(a[i], b[i], t));
-const PINES = [{ x: 630, y: 616, h: 96, seed: 3, turn: 0.4 }, { x: 584, y: 644, h: 74, seed: 8, turn: 2.6 }, { x: 670, y: 636, h: 83, seed: 5, turn: 4.4 }], ROOST = { x: 640, y: 610, r: 250 }, GATE = { x: 440, y: 214 };
+const PINES = [{ x: 630, y: 616, h: 96, seed: 3, turn: 0.4 }, { x: 584, y: 644, h: 74, seed: 8, turn: 2.6 }, { x: 670, y: 636, h: 83, seed: 5, turn: 4.4 }], ROOST = { x: 640, y: 610, r: 250 };
 const SNOW = [0.6, 0.665, 0.77], PALE = [0.46, 0.4, 0.34], RUST = [0.4, 0.17, 0.06], BARK = [0.13, 0.085, 0.06], LICHEN = [[0.52, 0.4, 0.03], [0.3, 0.42, 0.12], [0.62, 0.26, 0.03]], TWIG = [[0.2, 0.13, 0.08], [0.32, 0.23, 0.15], [0.13, 0.085, 0.06]];
 const outward = (g, c) => { let s = 0; for (let i = 0; i < g.p.length; i += 3) s += (g.p[i] - c[0]) * g.n[i] + (g.p[i + 1] - c[1]) * g.n[i + 1] + (g.p[i + 2] - c[2]) * g.n[i + 2]; if (s < 0) { g.n = g.n.map((v) => -v); for (let i = 0; i < g.i.length; i += 3) [g.i[i + 1], g.i[i + 2]] = [g.i[i + 2], g.i[i + 1]]; } return g; };
 /** A place on a run of points. */
@@ -76,24 +77,26 @@ function cart(fine) {
 }
 
 // ------------------------------------------------------------- him, and the moor
-const near = (p, r) => (x, y) => Math.hypot(x - p.x, y - p.y) < r, turned = (x, z) => [GATE.x + 34 + x * Math.sin(A) + z * Math.cos(A), GATE.y - 8 + x * Math.cos(A) - z * Math.sin(A)], A = -0.23;   // the way the road goes there
-const bare = [...PINES.map((p) => near(p, 9)), near({ x: 635, y: 535 }, 6), near({ x: turned(35, -24)[0], y: turned(35, -24)[1] }, 24), near({ x: turned(35, 6)[0], y: turned(35, 6)[1] }, 13), near(GATE, 13)], clear = (x, y) => bare.some((f) => f(x, y));
+/** The pole over the road: the middle of it, which way the road goes there (`turn`), whereabouts the cart is, across the road and along it from the pole, where the reeve stands, and where the pole is put once the town is open. */
+let AT = { x: 474, y: 206, turn: -0.23, cart: [35, -27], stand: { x: 440, y: 214 }, aside: { x: -58, z: 6, turn: Math.PI / 2 } };
+const near = (p, r) => (x, y) => Math.hypot(x - p.x, y - p.y) < r, turned = (x, z) => { const s = Math.sin(AT.turn), c = Math.cos(AT.turn); return [AT.x + x * s + z * c, AT.y + x * c - z * s]; }, by = (x, z) => { const [a, b] = turned(AT.cart[0] + x, AT.cart[1] + z); return { x: a, y: b }; };
+const patches = () => [...PINES.map((p) => near(p, 9)), near({ x: 635, y: 535 }, 6), near(by(0, 3), 24), near(by(0, 33), 13), near(AT.stand, 13)]; let bare = patches(); const clear = (x, y) => bare.some((f) => f(x, y)), move = (to) => { AT = to; bare = patches(); };
 // (The live tree that stood at 635, 535 was right in front of all this.)
 /** How far outside of the clearing round the pines somebody is: below nothing, inside it. */
 const beyond = (x, y) => Math.hypot(x - ROOST.x, y - ROOST.y) - ROOST.r;
 /** The pole over the road is set down beside it once the town is open (town.js): what stops him, what is seen, and its light. */
-const TOLL = [], ASIDE = { x: -58, z: 6 }; let aside = () => {}; const setAside = () => { TOLL.forEach((q, i) => { const [x, y] = turned(ASIDE.x, ASIDE.z - 34 + i * 8.6); q[0] = x; q[1] = y; }); };
-const own = WL.goer; WL.goer = (D, solids, more) => { const R = PINES.map((p) => [p.x, p.y, 9, 1e9]); TOLL.length = 0; for (let i = 0; i < 9; i++) { const [x, y] = turned(-34 + i * 8.6, 0); TOLL.push([x, y, 8.5, 11]); } R.push(...TOLL); for (const z of [-38, -26, -14, -4]) { const [x, y] = turned(35, z); R.push([x, y, 21, 1e9]); } return own(D, [...solids, ...R], more); };
+const TOLL = [], laid = (k) => turned(AT.aside.x + k * Math.cos(AT.aside.turn), AT.aside.z + k * Math.sin(AT.aside.turn)); let aside = () => {}; const setAside = () => { TOLL.forEach((q, i) => { [q[0], q[1]] = laid(i * 8.6 - 34); }); };
+const own = WL.goer; WL.goer = (D, solids, more) => { const R = PINES.map((p) => [p.x, p.y, 9, 1e9]); TOLL.length = 0; for (let i = 0; i < 9; i++) { const [x, y] = turned(-34 + i * 8.6, 0); TOLL.push([x, y, 8.5, 11]); } R.push(...TOLL); for (const z of [-11, 1, 13, 23]) { const { x, y } = by(0, z); R.push([x, y, 21, 1e9]); } return own(D, [...solids, ...R], more); };
 const scene = WL.scenes.glide;
 WL.scenes.glide = (E, more) => {
   const s = scene(E, more), F = s.far, ground = (x, y) => WL.heightAt(E.inFine(s, x, y) ? s.fine : F, x, -y), sets = [], r = dice(6);
   const place = (p, make, yaw, far) => { const model = WL.M4.trs([p.x, p.z ?? ground(p.x, p.y), -p.y], yaw, 1), two = [{ gpu: E.upload(make(1)), model, sway: 2, glow: 0.8 }, { gpu: E.upload(make(2.6)), model, sway: 2, glow: 0.8 }]; s.things.push(...two); sets.push({ p, two, far }); return two; };
-  for (const p of PINES) place(p, (k) => pine(p, k), p.turn, 1500); const [tx, ty] = turned(0, 0); const pole = place({ x: tx, y: ty }, toll, Math.PI / 2 + A, 1300); { const [x, y] = turned(35, -27), low = Math.min(...[[-13, 0], [13, 0], [-13, 8], [13, 8]].map(([a, b]) => { const p = turned(35 + a, -27 + b); return ground(p[0], p[1]); })); place({ x, y, z: low - 0.6 }, cart, Math.PI / 2 + A, 1300); }
+  for (const p of PINES) place(p, (k) => pine(p, k), p.turn, 1500); const [tx, ty] = turned(0, 0); const pole = place({ x: tx, y: ty }, toll, Math.PI / 2 + AT.turn, 1300); { const { x, y } = by(0, 0), low = Math.min(...[[-13, 0], [13, 0], [-13, 8], [13, 8]].map(([a, b]) => { const p = by(a, b); return ground(p.x, p.y); })); place({ x, y, z: low - 0.6 }, cart, Math.PI / 2 + AT.turn, 1300); }
   // Under the trees: feathers that were hens', bones that were too, and shell.
   const quill = (c, tip) => { const m = new G.Mesh(); for (const f of [false, true]) m.grid(7, 4, (u, v) => { const x = (v - 0.5) * 2, w = 0.17 * Math.sqrt(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.7)))); return [x * w, 0.05 + Math.sin(u * 3) * 0.12 + Math.abs(x) * 0.05, u - 0.5]; }, { flip: f, col: (u) => [...mix3(c, tip, smooth(0.5, 0.9, u)), 1], mat: [MAT.plain, 0.7, 0, 0] }); return m; }, rib = new G.Mesh(); rib.tube([[-0.5, 0.1, 0], [-0.2, 0.13, 0.03], [0.2, 0.13, -0.03], [0.5, 0.1, 0]], (u) => 0.045 + 0.06 * Math.pow(Math.abs(u - 0.5) * 2, 6), { sides: 7, seg: 14, col: [0.62, 0.55, 0.4, 1], mat: [MAT.plain, 0.5, 0, 0] });
-  const strew = (mesh, n, size, lift, k) => { const gpu = E.upload(mesh, true); E.place(gpu, Array.from({ length: n }, () => { const c = k === undefined ? PINES[Math.floor(r() * 3)] : { x: turned(20, -22)[0], y: turned(20, -22)[1] }, a = r() * TAU, d = (k === undefined ? 7 + Math.pow(r(), 1.4) * 62 : 10 + r() * 38), x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d; return [x, ground(x, y) + lift, -y, size * (0.7 + r() * 0.7), r() * TAU, 0.8 + r() * 0.4, r(), 1]; })); const t = { gpu, sway: 0, noShadow: true, maxCascade: 0 }; s.things.push(t); return t; };
+  const strew = (mesh, n, size, lift, k) => { const gpu = E.upload(mesh, true); E.place(gpu, Array.from({ length: n }, () => { const c = k === undefined ? PINES[Math.floor(r() * 3)] : by(-15 * Math.sign(AT.cart[0]), 5), a = r() * TAU, d = (k === undefined ? 7 + Math.pow(r(), 1.4) * 62 : 10 + r() * 38), x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d; return [x, ground(x, y) + lift, -y, size * (0.7 + r() * 0.7), r() * TAU, 0.8 + r() * 0.4, r(), 1]; })); const t = { gpu, sway: 0, noShadow: true, maxCascade: 0 }; s.things.push(t); return t; };
   const litter = [strew(quill([0.72, 0.68, 0.6], [0.72, 0.68, 0.6]), 90, 3.4, 0.5), strew(quill([0.5, 0.17, 0.035], [0.1, 0.05, 0.03]), 80, 3.6, 0.5), strew(quill([0.03, 0.04, 0.09], [0.02, 0.03, 0.07]), 50, 6.5, 0.5), strew(rib, 70, 4.6, 0.1)], spill = [strew(quill([0.72, 0.68, 0.6], [0.72, 0.68, 0.6]), 26, 3, 0.5, 1), strew(quill([0.55, 0.2, 0.04], [0.12, 0.06, 0.03]), 26, 3, 0.5, 1)];
-  const [lx, ly] = turned(3, 0), lamp = [lx, ground(lx, ly) + 9.4, -ly], go = s.go; aside = () => { const [x, y] = turned(ASIDE.x, ASIDE.z), z = Math.max(...[-25, 0, 25].map((k) => ground(...turned(ASIDE.x, ASIDE.z + k)))); for (const q of pole) q.model = WL.M4.trs([x, z, -y], A, 1); const [a, b] = turned(ASIDE.x, ASIDE.z - 3); lamp[0] = a; lamp[1] = z + 9.4; lamp[2] = -b; };
+  const [lx, ly] = turned(3, 0), lamp = [lx, ground(lx, ly) + 9.4, -ly], go = s.go; aside = () => { const [x, y] = laid(0), z = Math.max(...[-25, 0, 25].map((k) => ground(...laid(k)))); for (const q of pole) q.model = WL.M4.trs([x, z, -y], Math.PI / 2 + AT.turn - AT.aside.turn, 1); const [a, b] = laid(3); lamp[0] = a; lamp[1] = z + 9.4; lamp[2] = -b; };
   s.go = (dt, t) => {
     go(dt, t); for (const { p, two, far } of sets) { const d = Math.hypot(s.where.x - p.x, s.where.y - p.y), by = d < 240; two[0].hidden = !by; two[1].hidden = by || d > far; }
     const d = Math.hypot(s.where.x - ROOST.x, s.where.y - ROOST.y), e = Math.hypot(s.where.x - lx, s.where.y - ly); for (const l of litter) l.hidden = d > 330; for (const l of spill) l.hidden = e > 260;
@@ -101,5 +104,5 @@ WL.scenes.glide = (E, more) => {
   };
   return s;
 };
-WL.rook = { setAside, aside: () => aside(), TOLL, PINES, ROOST, GATE, clear, beyond, turned, pine, toll, cart };
+WL.rook = { setAside, aside: () => aside(), TOLL, PINES, ROOST, get at() { return AT; }, move, clear, beyond, turned, pine, toll, cart };
 })();

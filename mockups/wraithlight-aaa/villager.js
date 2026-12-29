@@ -22,7 +22,7 @@ function head(m, fine) {
   h.put(g, all("head"));
   // A band of rose linen over the hair, with its ends out behind; and a hoop in each ear.
   const band = new G.Mesh(); band.grid(h.q(10), h.q(110), (u, v) => { const a = v * TAU, back = 0.5 - 0.5 * Math.cos(a); return at(skin(to(a, mix(1.12, 0.9, u) - back * 1.15), 0.95 + 0.4 * Math.sin(u * Math.PI) + 0.08 * Math.sin(a * 23 + u * 4))); }, { wrap: true, uv: (u, v) => [v * 18, u * 2], col: (u, v) => q3(Math.abs(u - 0.5) < 0.12 && Math.sin(v * TAU * 22) > 0 ? GOLD : ROSE, 1, mix(0.7, 1, Math.sin(u * 3.1))), mat: [MAT.cloth, 0.85, 1, 0] }); outward(band, add(HA, [0, 4, 0])); m.hung(band, all("head"));
-  for (const s of [-1, 1]) { const e = new G.Mesh(), c = [s * 6.75, -4.6, 0.6]; e.tube(Array.from({ length: 19 }, (_, i) => at(add(c, [0.25 * Math.sin(i / 18 * TAU), Math.cos(i / 18 * TAU) * 1.35, Math.sin(i / 18 * TAU) * 1.35]))), 0.17, { sides: 6, seg: h.q(26), ...HOOP }); m.hung(e, all("head")); }
+  for (const s of [-1, 1]) { const e = new G.Mesh(), c = [s * 5.3, -3.75, 0.55]; e.tube(Array.from({ length: 19 }, (_, i) => at(add(c, [0.25 * Math.sin(i / 18 * TAU), Math.cos(i / 18 * TAU) * 1.35, Math.sin(i / 18 * TAU) * 1.35]))), 0.17, { sides: 6, seg: h.q(26), ...HOOP }); m.hung(e, all("head")); }
   return h;
 }
 
